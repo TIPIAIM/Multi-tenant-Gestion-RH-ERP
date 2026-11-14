@@ -1,4 +1,3 @@
-import TrainingNotificationToasts from "../features/trainings/TrainingNotificationToasts";
 import LeaveNotificationToasts from "../features/leaves/LeaveNotificationToasts";
 import RoadmapNotificationToasts from "../features/roadmaps/RoadmapNotificationToasts";
 import TaskNotificationToasts from "../features/tasks/TaskNotificationToasts";
@@ -7,8 +6,7 @@ import { featureForPath } from "../features/settings/module-access";
 import { useTenantSettings } from "../features/settings/settings.context";
 import { appearanceVariables } from "../features/settings/settings.appearance";
 import CommunicationMentionNotice from "../features/piece-transfers/CommunicationMentionNotice";
-import RecruitmentNotificationToasts from "../features/recruitment/RecruitmentNotificationToasts";
-
+//FADES-RH-COM
 import { 
     useEffect,
     useState,
@@ -33,6 +31,7 @@ import {
   import { useAuth } from "../features/auth/auth.context";
   import { getCurrentTenant } from "../features/tenant/tenant.api";
   import "./dashboard-layout.css";
+  import "./sidebar-hover.css";
   import "./communication-notifications.css";
   import { usePieceTransferNotifications } from "../features/piece-transfers/use-piece-transfer-notifications";
   export default function DashboardLayout() {
@@ -51,9 +50,13 @@ import {
 
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
-      try { return window.localStorage.getItem("fades-rh-sidebar-collapsed") === "true"; }
-      catch { return false; }
+      try { return window.localStorage.getItem("fades-rh-sidebar-collapsed") !== "false"; }
+      catch { return true; }
     });
+    const [isSidebarHovered, setIsSidebarHovered] = useState(false);
+    const [isSidebarFocused, setIsSidebarFocused] = useState(false);
+    const isSidebarPreview = isSidebarCollapsed && (isSidebarHovered || isSidebarFocused);
+    const isVisuallyCollapsed = isSidebarCollapsed && !isSidebarPreview;
     const sidebarRef = useRef<HTMLElement>(null);
     const menuButtonRef = useRef<HTMLButtonElement>(null);
     const profileRef = useRef<HTMLDivElement>(null);
@@ -71,7 +74,11 @@ import {
     }, [isSidebarCollapsed]);
     useEffect(() => {
       const desktop = window.matchMedia("(min-width: 1024px)");
-      const handleChange = () => { if (desktop.matches) setIsSidebarOpen(false); };
+      const handleChange = () => {
+        setIsSidebarHovered(false);
+        setIsSidebarFocused(false);
+        if (desktop.matches) setIsSidebarOpen(false);
+      };
       desktop.addEventListener("change", handleChange);
       return () => desktop.removeEventListener("change", handleChange);
     }, []);
@@ -151,7 +158,8 @@ import {
     const sidebarClassName = [
       "dashboard-sidebar",
       isSidebarOpen ? "is-open" : "",
-      isSidebarCollapsed ? "is-collapsed" : "",
+      isVisuallyCollapsed ? "is-collapsed" : "",
+      isSidebarPreview ? "is-preview" : "",
     ]
       .filter(Boolean)
       .join(" ");
@@ -180,7 +188,22 @@ import {
             onClick={() => setIsSidebarOpen(false)}
           />
         )}
-        <aside ref={sidebarRef} id="dashboard-sidebar" className={sidebarClassName} aria-label="Navigation principale">
+        <aside ref={sidebarRef} id="dashboard-sidebar" className={sidebarClassName} aria-label="Navigation principale"
+          onPointerEnter={(event) => {
+            if (event.pointerType === "mouse" && window.matchMedia("(min-width: 1024px) and (hover: hover) and (pointer: fine)").matches) {
+              setIsSidebarHovered(true);
+            }
+          }}
+          onPointerLeave={() => setIsSidebarHovered(false)}
+          onPointerCancel={() => setIsSidebarHovered(false)}
+          onPointerDown={() => setIsSidebarFocused(false)}
+          onFocusCapture={(event) => {
+            if (window.matchMedia("(min-width: 1024px)").matches && event.target.matches(":focus-visible")) setIsSidebarFocused(true);
+          }}
+          onBlurCapture={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setIsSidebarFocused(false);
+          }}
+        >
           <div className="sidebar-background-orb sidebar-orb-one" />
           <div className="sidebar-background-orb sidebar-orb-two" />
           <div className="sidebar-background-grid" />
@@ -195,8 +218,7 @@ import {
                     <Sparkles size={13} />
                     {brandName}
                   </span>
-                  <strong>Votre espace de travail</strong>
-                </div>
+                 </div>
               </div>
               <button
                 className="dashboard-sidebar-close"
@@ -209,19 +231,21 @@ import {
             </div>
             <button
               className="dashboard-sidebar-toggle"
+              aria-controls="dashboard-sidebar"
+              aria-pressed={!isSidebarCollapsed}
               type="button"
               onClick={() =>
                 setIsSidebarCollapsed((currentValue) => !currentValue)
               }
               aria-label={
                 isSidebarCollapsed
-                  ? "Développer la barre latérale"
-                  : "Réduire la barre latérale"
+                  ? "Garder la barre latérale ouverte"
+                  : "Activer le repli automatique"
               }
               title={
                 isSidebarCollapsed
-                  ? "Développer la barre latérale"
-                  : "Réduire la barre latérale"
+                  ? "Garder la barre latérale ouverte"
+                  : "Activer le repli automatique"
               }
             >
               {isSidebarCollapsed ? (
@@ -284,17 +308,12 @@ import {
                 className="dashboard-sidebar-user"
                 title={`${user.fullName} · ${roleLabels[user.role]}`}
               >
-                <span className="dashboard-avatar">
-                  <ConnectedUserAvatar />
-                </span>
-                <div className="dashboard-sidebar-user-copy">
-                  <strong>{user.fullName}</strong>
-                  <span>{roleLabels[user.role]}</span>
-                </div>
+               
+              
               </div>
               <div className="dashboard-security-status">
                 <ShieldCheck size={16} />
-                <span>Session sécurisée</span>
+                   <span>{roleLabels[user.role]}</span>
               </div>
             </div>
           </div>
@@ -314,15 +333,12 @@ import {
                 <Menu size={21} />
               </button>
               <div className="dashboard-page-heading">
-                <p>{brandName}</p>
+               
                 <h1>{pageTitle}</h1>
               </div>
             </div>
             <div className="dashboard-topbar-right">
-              <div className="dashboard-live-indicator">
-                <span />
-                <span>Système en ligne</span>
-              </div>
+             
               <NavLink to={unreadMessages > 0 ? "/piece-transfers?unread=1" : "/piece-transfers"}
                 className={`dashboard-communication-shortcut ${!notificationsKnown ? "is-unknown" : unreadMessages > 0 ? "has-unread" : "is-clear"}`}
                 aria-label={`Communications · ${notificationLabel}`} title={notificationLabel}>
@@ -344,10 +360,7 @@ import {
                   <span className="dashboard-profile-avatar">
                     <ConnectedUserAvatar />
                   </span>
-                  <span className="dashboard-profile-copy">
-                    <strong>{user.fullName}</strong>
-                    <small>{roleLabels[user.role]}</small>
-                  </span>
+                   
                   <ChevronDown size={17} />
                 </button>
                 {isProfileMenuOpen && (
@@ -380,8 +393,6 @@ import {
             <TaskNotificationToasts />
             <RoadmapNotificationToasts />
             <LeaveNotificationToasts />
-            <TrainingNotificationToasts />
-            <RecruitmentNotificationToasts />
             <Outlet />
           </main>
         </div>

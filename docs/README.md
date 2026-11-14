@@ -1,4 +1,4 @@
-# FADES-RH — Roadmap Ownership & Validation V10
+# Roadmap Ownership & Validation V10
 
 Cette version met à jour la logique Roadmap sans changer l'architecture du module.
 

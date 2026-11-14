@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, extname } from "node:path";
 
 import { pipeline } from "node:stream/promises";
-import archiver from "archiver";
+import { ZipArchive, type ZipEntryData } from "archiver";
 import { AppError } from "../../core/errors/app-error.js";
 import { FileExport, FileDeletion } from "./files.model.js";
 import { openStorage } from "./files.storage.js";
@@ -72,7 +72,7 @@ async function pack(
   volume: number,
 ) {
   const output = join(folder, `volume-${volume}.zip`),
-    zip = archiver("zip", { zlib: { level: 3 }, forceZip64: true });
+    zip = new ZipArchive({ zlib: { level: 3 }, forceZip64: true });
   const target = createWriteStream(output, { flags: "wx", mode: 0o600 });
   const done = pipeline(zip, target);
   void done.catch(() => {});
@@ -86,7 +86,7 @@ async function pack(
       name = `${original.slice(0, original.length - extension.length)} (${counter++})${extension}`;
     }
     names.add(name);
-    const entryData: archiver.ZipEntryData = {
+    const entryData: ZipEntryData = {
       name,
       store:
         /^(image\/(jpeg|png|webp|gif)|audio\/|video\/|application\/(zip|x-7z-compressed|gzip))/.test(

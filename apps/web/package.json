@@ -14,6 +14,7 @@
     "@hookform/resolvers": "^5.4.0",
     "@tanstack/react-query": "^5.101.2",
     "axios": "^1.18.1",
+    "chart.js": "^4.6.1",
     "docx": "^9.7.2",
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
@@ -23,6 +24,7 @@
     "react-dom": "^19.2.7",
     "react-hook-form": "^7.80.0",
     "react-router-dom": "^7.18.1",
+    "recharts": "^3.10.1",
     "zod": "^4.4.3"
   },
   "devDependencies": {

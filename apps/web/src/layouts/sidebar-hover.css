@@ -1,0 +1,21 @@
+/* Chargé après dashboard-layout.css : conserve les couleurs de la plateforme. */
+.dashboard-sidebar .dashboard-nav-item-main { flex: 1; min-width: 0; }
+.dashboard-sidebar .dashboard-nav-item-main > svg { flex-shrink: 0; }
+.dashboard-sidebar .dashboard-nav-item-main > span:not(.dashboard-task-count) {
+  white-space: normal; overflow: visible; overflow-wrap: anywhere;
+  text-overflow: clip; line-height: 1.4;
+}
+.dashboard-sidebar .dashboard-nav-link { min-width: 0; }
+.dashboard-sidebar .dashboard-nav-link:focus-visible,
+.dashboard-sidebar .dashboard-sidebar-toggle:focus-visible {
+  outline: 2px solid var(--tenant-accent, #e9b521); outline-offset: -2px;
+}
+@media (min-width: 1024px) {
+  .dashboard-sidebar { width: 256px; transition: width 180ms ease, box-shadow 180ms ease; }
+  .dashboard-sidebar.is-collapsed { width: 80px; }
+  .dashboard-sidebar.is-preview { width: 256px; box-shadow: 12px 0 28px #0b253626; }
+  .dashboard-sidebar.is-collapsed .dashboard-nav-item-main { flex: 0 0 auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-sidebar { transition: none; }
+}

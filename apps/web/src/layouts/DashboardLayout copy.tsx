@@ -1,12 +1,20 @@
+import TrainingNotificationToasts from "../features/trainings/TrainingNotificationToasts";
+import LeaveNotificationToasts from "../features/leaves/LeaveNotificationToasts";
+import RoadmapNotificationToasts from "../features/roadmaps/RoadmapNotificationToasts";
+import TaskNotificationToasts from "../features/tasks/TaskNotificationToasts";
+import ConnectedUserAvatar from "../features/auth/ConnectedUserAvatar";
 import { featureForPath } from "../features/settings/module-access";
 import { useTenantSettings } from "../features/settings/settings.context";
 import { appearanceVariables } from "../features/settings/settings.appearance";
 import CommunicationMentionNotice from "../features/piece-transfers/CommunicationMentionNotice";
-import {
+import RecruitmentNotificationToasts from "../features/recruitment/RecruitmentNotificationToasts";
+
+import { 
     useEffect,
     useState,
     useRef,
   } from "react";
+
    import { useQuery } from "@tanstack/react-query";
   import {
     Bell,
@@ -27,15 +35,6 @@ import {
   import "./dashboard-layout.css";
   import "./communication-notifications.css";
   import { usePieceTransferNotifications } from "../features/piece-transfers/use-piece-transfer-notifications";
-  function getInitials(fullName: string): string {
-    const initials = fullName
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((name) => name.charAt(0).toUpperCase())
-      .join("");
-    return initials || "U";
-  }
   export default function DashboardLayout() {
     const { user, logout } = useAuth();
     const location = useLocation();
@@ -286,7 +285,7 @@ import {
                 title={`${user.fullName} · ${roleLabels[user.role]}`}
               >
                 <span className="dashboard-avatar">
-                  {getInitials(user.fullName)}
+                  <ConnectedUserAvatar />
                 </span>
                 <div className="dashboard-sidebar-user-copy">
                   <strong>{user.fullName}</strong>
@@ -343,7 +342,7 @@ import {
                   }
                 >
                   <span className="dashboard-profile-avatar">
-                    {getInitials(user.fullName)}
+                    <ConnectedUserAvatar />
                   </span>
                   <span className="dashboard-profile-copy">
                     <strong>{user.fullName}</strong>
@@ -378,6 +377,11 @@ import {
           <main id="main-content" tabIndex={-1} className="dashboard-content">
             <span className="communication-sr-only" role="status" aria-live="polite" aria-atomic="true">{notificationLabel}</span>
             <CommunicationMentionNotice />
+            <TaskNotificationToasts />
+            <RoadmapNotificationToasts />
+            <LeaveNotificationToasts />
+            <TrainingNotificationToasts />
+            <RecruitmentNotificationToasts />
             <Outlet />
           </main>
         </div>

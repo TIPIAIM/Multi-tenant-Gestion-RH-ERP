@@ -122,7 +122,7 @@ ERR_MODULE_NOT_FOUND
 
 ## Conclusion
 
-Dans ton projet FADES-RH, c’est parfaitement normal :
+Dans ton projet RH, c’est parfaitement normal :
 
 ```txt
 Fichier écrit : .ts
