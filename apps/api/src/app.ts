@@ -92,6 +92,7 @@ app.use("/api/v1/backups", backupRouter);
 
 app.use("/api/v1/files", filesRouter);
 
-app.use("/api/v1/", serveFrontend) 
+serveFrontend(app);
+
 app.use(notFoundMiddleware);
 app.use(errorMiddleware);
