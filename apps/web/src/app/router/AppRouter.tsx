@@ -1,28 +1,42 @@
 import { filesRouteElement } from "../../pages/files/files-route";
+import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "../../features/auth/auth.context";
-import PayrollPage from "../../features/payroll/PayrollPage";
-import AgentsPage from "../../features/agents/AgentsPage";
-import DashboardLayout from "../../layouts/DashboardLayout";
 import LoginPage from "../../pages/auth/LoginPage";
-import DashboardHomePage from "../../pages/dashboard/DashboardHomePage";
-import OrganizationPage from "../../pages/organisation/OrganizationPage";
-import TasksPage from "../../pages/tasks/TasksPage";
-import AttendancePage from "../../pages/attendance/AttendancePage";
-import UsersPage from "../../pages/users/UsersPage";
-import LeavesPage from "../../pages/leaves/LeavesPage";
-import RoadmapsPage from "../../pages/roadmaps/RoadmapsPage";
-import EvaluationsPage from "../../pages/evaluations/EvaluationsPage";
-import ReportsPage from "../../pages/reports/ReportsPage";
-import SettingsPage from "../../pages/settings/SettingsPage";
-import CreateWorkspacePage from "../../pages/public/CreateWorkspacePage";
-import PieceTransfersPage from "../../pages/piece-transfers/PieceTransfersPage";
 import { trainingRouteElement } from "../../pages/trainings/training-route";
 import { recruitmentRouteElement } from "../../pages/recruitment/recruitment-route";
 import { backupsRouteElement } from "../../pages/backups/backups-route";
 import ModuleRoute from "./ModuleRoute";
 import ProtectedRoute from "./ProtectedRoute";
 import "./app-router.css";
+
+// Keep login light: private module code and styles load only when needed.
+const DashboardLayout = lazy(() => import("../../layouts/DashboardLayout"));
+const DashboardHomePage = lazy(() => import("../../pages/dashboard/DashboardHomePage"));
+const OrganizationPage = lazy(() => import("../../pages/organisation/OrganizationPage"));
+const AgentsPage = lazy(() => import("../../features/agents/AgentsPage"));
+const TasksPage = lazy(() => import("../../pages/tasks/TasksPage"));
+const AttendancePage = lazy(() => import("../../pages/attendance/AttendancePage"));
+const UsersPage = lazy(() => import("../../pages/users/UsersPage"));
+const LeavesPage = lazy(() => import("../../pages/leaves/LeavesPage"));
+const RoadmapsPage = lazy(() => import("../../pages/roadmaps/RoadmapsPage"));
+const EvaluationsPage = lazy(() => import("../../pages/evaluations/EvaluationsPage"));
+const ReportsPage = lazy(() => import("../../pages/reports/ReportsPage"));
+const PayrollPage = lazy(() => import("../../features/payroll/PayrollPage"));
+const SettingsPage = lazy(() => import("../../pages/settings/SettingsPage"));
+const PieceTransfersPage = lazy(() => import("../../pages/piece-transfers/PieceTransfersPage"));
+const CreateWorkspacePage = lazy(() => import("../../pages/public/CreateWorkspacePage"));
+
+function WorkspaceLoader() {
+  return (
+    <main className="app-router-loader">
+      <div role="status">
+        <span className="app-router-loader-mark">F</span>
+        <p>Chargement de votre espace...</p>
+      </div>
+    </main>
+  );
+}
 
 function SessionLoader() {
   return (
@@ -43,6 +57,7 @@ export default function AppRouter() {
   }
 
   return (
+    <Suspense fallback={<WorkspaceLoader />}>
     <Routes>
       <Route
         path="/login"
@@ -81,5 +96,6 @@ export default function AppRouter() {
         element={<Navigate to={user ? "/dashboard" : "/login"} replace />}
       />
     </Routes>
+    </Suspense>
   );
 }

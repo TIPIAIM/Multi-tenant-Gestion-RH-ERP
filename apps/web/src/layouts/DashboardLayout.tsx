@@ -11,6 +11,7 @@ import {
     useEffect,
     useState,
     useRef,
+    Suspense,
   } from "react";
 
    import { useQuery } from "@tanstack/react-query";
@@ -439,7 +440,9 @@ import {
             <TaskNotificationToasts />
             <RoadmapNotificationToasts />
             <LeaveNotificationToasts />
-            <Outlet />
+            <Suspense fallback={<p role="status">Chargement du module...</p>}>
+              <Outlet />
+            </Suspense>
           </main>
         </div>
       </div>

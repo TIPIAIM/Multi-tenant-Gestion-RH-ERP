@@ -15,7 +15,7 @@ async function event(a:RecruitmentActor,action:string,jobId:Types.ObjectId,appli
 async function notify(a:RecruitmentActor,kind:string,jobId:Types.ObjectId,title:string,message:string,applicationId?:Types.ObjectId,db?:ClientSession){await Notices.create([{tenantId:a.tenantId,jobId,applicationId,kind,title,message}],{session:db});}
 async function transaction<T>(a:RecruitmentActor,jobId:string,work:(job:HydratedDocument<RecruitmentJob>,db:ClientSession)=>Promise<T>):Promise<T>{
  guard(a);const db=await mongoose.startSession();let result:T|undefined;
- try{await db.withTransaction(async()=>{const job=await Jobs.findOneAndUpdate({_id:jobId,tenantId:a.tenantId},{$inc:{revision:1}},{new:true,session:db}).exec();if(!job)fail("Offre introuvable.",404);result=await work(job!,db);});return result as T;}finally{await db.endSession();}
+ try{await db.withTransaction(async()=>{const job=await Jobs.findOneAndUpdate({_id:jobId,tenantId:a.tenantId},{$inc:{revision:1}},{returnDocument: "after",session:db}).exec();if(!job)fail("Offre introuvable.",404);result=await work(job!,db);});return result as T;}finally{await db.endSession();}
 }
 async function application(a:RecruitmentActor,id:string,db?:ClientSession){guard(a);const row=await Applications.findOne({_id:id,tenantId:a.tenantId}).session(db??null).exec();if(!row)fail("Candidature introuvable.",404);return row!;}
 function openApplication(row:{stage:string;anonymizedAt?:Date}){if(row.anonymizedAt||terminalStages.includes(row.stage as typeof terminalStages[number]))fail("Cette candidature est clôturée.",409,"RECRUITMENT_CLOSED");}

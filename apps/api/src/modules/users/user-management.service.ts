@@ -608,7 +608,7 @@ export async function updateManagedUser(
   const updated = (await (UserModel as any).findOneAndUpdate(
     { _id: id, tenantId },
     { $set: update },
-    { new: true },
+    { returnDocument: "after" },
   )
     .lean()
     .exec()) as LeanUser | null;
@@ -683,7 +683,7 @@ export async function setUserActiveStatus(
   const updated = (await (UserModel as any).findOneAndUpdate(
     { _id: id, tenantId: tenant._id },
     { $set: { isActive } },
-    { new: true },
+    { returnDocument: "after" },
   )
     .lean()
     .exec()) as LeanUser | null;
@@ -748,7 +748,7 @@ export async function setUserEmailVerified(
   const updated = (await (UserModel as any).findOneAndUpdate(
     { _id: id, tenantId: tenant._id },
     { $set: { emailVerifiedAt: emailVerified ? new Date() : null } },
-    { new: true },
+    { returnDocument: "after" },
   )
     .lean()
     .exec()) as LeanUser | null;
@@ -809,7 +809,7 @@ export async function resetUserPassword(
         mustChangePassword: input.mustChangePassword ?? true,
       },
     },
-    { new: true },
+    { returnDocument: "after" },
   )
     .lean()
     .exec()) as LeanUser | null;

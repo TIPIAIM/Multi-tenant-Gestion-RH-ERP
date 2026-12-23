@@ -285,7 +285,7 @@ export async function remove(a: Actor, id: string, token: string) {
               references: refs.length,
             },
           },
-          { session, upsert: true, new: true },
+          { session, upsert: true, returnDocument: "after" },
         );
         jobId = String(created!._id);
         await FileAudit.create(
@@ -318,7 +318,7 @@ export async function remove(a: Actor, id: string, token: string) {
         : "Le fichier a été retiré des modules. La suppression du stockage est en attente et sera réessayée automatiquement.",
   };
 }
-export async function cleanupOne(id?: string, tenantId?: Types.ObjectId) {
+export async function cleanupOne(id?: string, tenantId?: Types.ObjectId): Promise<boolean> {
   const now = new Date();
   const job = await FileDeletion.findOneAndUpdate(
     {
@@ -333,11 +333,11 @@ export async function cleanupOne(id?: string, tenantId?: Types.ObjectId) {
       $set: { state: "RUNNING", leaseUntil: new Date(Date.now() + 180000) },
       $inc: { attempts: 1 },
     },
-    { new: true },
+    { returnDocument: "after" },
   )
     .lean()
     .exec();
-  if (!job) return;
+  if (!job) return false;
   try {
     await destroyStorage(job.storage, {
       tenantId: job.tenantId,
@@ -362,6 +362,7 @@ export async function cleanupOne(id?: string, tenantId?: Types.ObjectId) {
       },
     );
   }
+  return true;
 }
 export async function retry(a: Actor, id: string) {
   guard(a);
@@ -388,7 +389,10 @@ export function startFileCleanup() {
   const tick = () => {
     if (cleanup) return;
     cleanup = (async () => {
-      for (let i = 0; i < 10; i++) await cleanupOne();
+      // Stop at the first empty claim; new work will be picked up on the next tick.
+      for (let i = 0; i < 10; i++) {
+        if (!(await cleanupOne())) break;
+      }
     })()
       .catch(() => {})
       .finally(() => {

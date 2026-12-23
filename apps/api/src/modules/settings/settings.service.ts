@@ -48,7 +48,7 @@ async function ensureSettingsRecord(tenant: TenantDocument) {
   try {
     record = await TenantSettingsModel.findOneAndUpdate({ tenantId: tenant._id }, {
       $setOnInsert: { tenantId: tenant._id, active: defaults, activeVersion: 1, editRevision: 0, publishedAt: new Date(), publishedByName: "Initialisation système" },
-    }, { upsert: true, new: true, setDefaultsOnInsert: true }).exec();
+    }, { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }).exec();
   } catch (error) {
     if ((error as { code?: number }).code !== 11000) throw error;
     record = await TenantSettingsModel.findOne({ tenantId: tenant._id }).exec();

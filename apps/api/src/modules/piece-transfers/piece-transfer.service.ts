@@ -4826,7 +4826,7 @@ export async function setPieceTransferReaction(tenant: TenantDocument, actor: Ac
   const allowed = ["👍", "❤️", "😂", "🙏", "💪", "👋", "👏", "✅"];
   if (emoji !== null && !allowed.includes(emoji)) throw new AppError("Réaction invalide.", 400, "INVALID_REACTION");
   const remaining = { $filter: { input: { $ifNull: ["$reactions", []] }, as: "reaction", cond: { $ne: ["$$reaction.userId", actor.userId] } } };
-  const reactionOptions = { new: true, updatePipeline: true };
+  const reactionOptions = { returnDocument: "after" as const, updatePipeline: true };
   const message = await PieceTransferMessageModel.findOneAndUpdate(
     { _id: messageId, tenantId: tenant._id, transferId: access.transfer._id, status: "ACTIVE" },
     [{ $set: { reactions: emoji === null ? remaining : { $concatArrays: [remaining, [{ userId: actor.userId, emoji }]] } } }],

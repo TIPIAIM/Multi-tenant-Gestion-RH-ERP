@@ -211,7 +211,7 @@ agentPhotoRouter.post("/", manage, upload, async (req, res, next) => {
         .findOneAndUpdate(
           filter,
           { $set: { photoAssetId: asset._id }, $inc: { photoRevision: 1 } },
-          { new: true, session },
+          { returnDocument: "after", session },
         )
         .exec();
       if (!updated)
@@ -269,7 +269,7 @@ agentPhotoRouter.delete("/", manage, async (req, res, next) => {
               : { photoRevision: expected }),
           },
           { $unset: { photoAssetId: 1 }, $inc: { photoRevision: 1 } },
-          { new: true, session },
+          { returnDocument: "after", session },
         )
         .exec();
       if (!updated)
@@ -329,7 +329,7 @@ export async function cleanupAgentPhotos() {
             nextAttemptAt: new Date(Date.now() + 120000),
           },
         },
-        { new: true },
+        { returnDocument: "after" },
       ).exec();
       if (!claimed) continue;
       try {

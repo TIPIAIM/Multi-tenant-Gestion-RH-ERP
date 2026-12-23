@@ -75,6 +75,7 @@ const schema = new Schema<Deletion>(
 );
 schema.index({ tenantId: 1, fileKey: 1 }, { unique: true });
 schema.index({ state: 1, nextAttemptAt: 1 });
+schema.index({ state: 1, leaseUntil: 1 });
 export const FileDeletion: Model<Deletion> =
   (mongoose.models.FileDeletion as Model<Deletion> | undefined) ??
   mongoose.model<Deletion>("FileDeletion", schema);

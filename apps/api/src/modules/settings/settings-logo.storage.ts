@@ -104,7 +104,7 @@ export async function processSettingsLogoCleanup(): Promise<void> {
         continue;
       }
       const asset = await SettingsLogoAssetModel.findOneAndUpdate({ _id: candidate._id, status: candidate.status, updatedAt: candidate.updatedAt, nextAttemptAt: candidate.nextAttemptAt },
-        { $set: { status: "DELETING", leaseUntil: new Date(Date.now() + 120000) } }, { new: true }).exec();
+        { $set: { status: "DELETING", leaseUntil: new Date(Date.now() + 120000) } }, { returnDocument: "after" }).exec();
       if (!asset) continue;
       try {
         const record = await TenantSettingsModel.findOne({ tenantId: asset.tenantId }).lean().exec();
