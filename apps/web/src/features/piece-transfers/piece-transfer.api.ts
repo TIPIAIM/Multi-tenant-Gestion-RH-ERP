@@ -6,6 +6,7 @@ import type {
 } from "../auth/auth.types";
 import type {
   CreatePieceTransferInput,
+  DiscussionMessageQuery,
   PieceTransferPagination,
   PieceTransferAdminFile,
   PieceTransferAdminFilesResult,
@@ -164,6 +165,7 @@ export async function getPieceTransferMessages(
   transferId:
     string,
   page = 1,
+  options: DiscussionMessageQuery = {},
 ): Promise<PieceTransferMessagesResult> {
   const response =
     await api.get<
@@ -174,10 +176,20 @@ export async function getPieceTransferMessages(
         params: {
           page,
           limit: 50,
+          ...options,
         },
       },
     );
 
+  return response.data.data;
+}
+
+export async function addDiscussionParticipants(
+  transferId: string, recipientUserIds: string[], groupName?: string,
+): Promise<{ addedCount: number; recipientCount: number }> {
+  const response = await api.post<ApiSuccess<{ addedCount: number; recipientCount: number }>>(
+    `${BASE}/${transferId}/participants`, { recipientUserIds, groupName, shareHistory: true },
+  );
   return response.data.data;
 }
 
@@ -263,54 +275,6 @@ async function fetchBlob(
   return response.data;
 }
 
-async function openBlobInNewWindow(
-  blobPromise:
-    Promise<Blob>,
-): Promise<void> {
-  const popup =
-    window.open(
-      "about:blank",
-      "_blank",
-    );
-
-  if (
-    !popup
-  ) {
-    throw new Error(
-      "Le navigateur a bloqué l'ouverture du fichier.",
-    );
-  }
-
-  popup.opener =
-    null;
-
-  try {
-    const blob =
-      await blobPromise;
-
-    const url =
-      URL.createObjectURL(
-        blob,
-      );
-
-    popup.location.href =
-      url;
-
-    window.setTimeout(
-      () =>
-        URL.revokeObjectURL(
-          url,
-        ),
-      60_000,
-    );
-  } catch (
-    error
-  ) {
-    popup.close();
-    throw error;
-  }
-}
-
 async function downloadBlob(
   blobPromise:
     Promise<Blob>,
@@ -352,17 +316,6 @@ async function downloadBlob(
   );
 }
 
-export async function viewPieceTransferFile(
-  transferId:
-    string,
-): Promise<void> {
-  return openBlobInNewWindow(
-    fetchBlob(
-      `${BASE}/${transferId}/view`,
-    ),
-  );
-}
-
 export async function downloadPieceTransferFile(
   transferId:
     string,
@@ -374,21 +327,6 @@ export async function downloadPieceTransferFile(
       `${BASE}/${transferId}/download`,
     ),
     fileName,
-  );
-}
-
-export async function viewPieceTransferMessageFile(
-  transferId:
-    string,
-  messageId:
-    string,
-  fileIndex:
-    number,
-): Promise<void> {
-  return openBlobInNewWindow(
-    fetchBlob(
-      `${BASE}/${transferId}/messages/${messageId}/files/${fileIndex}/view`,
-    ),
   );
 }
 

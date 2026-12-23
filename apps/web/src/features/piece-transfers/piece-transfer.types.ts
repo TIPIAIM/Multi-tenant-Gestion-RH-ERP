@@ -113,7 +113,7 @@ export type PieceTransferMessage = {
 };
 
 export type PieceTransferDetail = {
-  participants?: Array<{ userId: string; fullName: string }>;
+  participants?: Array<{ userId: string; fullName: string; addedAt?: string }>;
   id: string;
 
   title: string;
@@ -154,8 +154,12 @@ export type PieceTransferDetail = {
     canRevoke: boolean;
     canDeleteFile: boolean;
     canSendMessage: boolean;
+    canAddParticipants?: boolean;
   };
 };
+
+export type DiscussionMessageKind = "MEDIA" | "DOCUMENTS" | "AUDIO" | "LINKS" | "MENTIONS";
+export type DiscussionMessageQuery = { search?: string; kind?: DiscussionMessageKind; anchorId?: string; limit?: number };
 
 export type PieceTransferStats = {
   communicationsStarted: number;

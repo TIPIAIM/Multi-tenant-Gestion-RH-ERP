@@ -1,4 +1,6 @@
 import { computeMessageReceipt } from "./piece-transfer-receipt.js";
+import { canManageParticipants } from "./piece-transfer-participant-policy.js";
+import { discussionFileSearchCondition, discussionSearchPattern } from "./piece-transfer-search.js";
 import { computeCommunicationReadStats } from "./piece-transfer-read-stats.js";
 import { PieceTransferReadModel } from "./piece-transfer-read.model.js";
 import { ensureOptionalPieceTransferFileIndex } from "./piece-transfer-indexes.js";
@@ -634,9 +636,66 @@ async function hydrateDirectNames(tenantId: Types.ObjectId, transfers: PieceTran
   const names = new Map(rows.map(row => [row.transferId.toString(), row.recipientNameSnapshot]));
   for (const item of transfers) if (names.has(item._id.toString())) item.directRecipientName = names.get(item._id.toString());
 }
-async function discussionParticipants(tenantId: Types.ObjectId, transfer: PieceTransferDocument): Promise<Array<{ userId: string; fullName: string }>> {
-  const rows = await PieceTransferRecipientModel.find({ tenantId, transferId: transfer._id }).select("recipientUserId recipientNameSnapshot").lean().exec();
-  return [{ userId: transfer.senderUserId.toString(), fullName: transfer.senderNameSnapshot }, ...rows.map(row => ({ userId: row.recipientUserId.toString(), fullName: row.recipientNameSnapshot }))];
+async function discussionParticipants(tenantId: Types.ObjectId, transfer: PieceTransferDocument): Promise<Array<{ userId: string; fullName: string; addedAt?: string }>> {
+  const rows = await PieceTransferRecipientModel.find({ tenantId, transferId: transfer._id }).select("recipientUserId recipientNameSnapshot addedAt").lean().exec();
+  return [{ userId: transfer.senderUserId.toString(), fullName: transfer.senderNameSnapshot }, ...rows.map(row => ({ userId: row.recipientUserId.toString(), fullName: row.recipientNameSnapshot, addedAt: iso(row.addedAt) }))];
+}
+
+/** Grants membership of the existing thread, not a copy of its messages.
+ * The membership, title/count and audit record are committed atomically. */
+export async function addDiscussionParticipants(
+  tenant: TenantDocument, actor: Actor, transferId: string,
+  input: { recipientUserIds: string[]; groupName?: string; shareHistory: true },
+): Promise<{ addedCount: number; recipientCount: number }> {
+  if (input.shareHistory !== true) throw new AppError("Confirmez l'accès à l'historique.", 400, "HISTORY_CONFIRMATION_REQUIRED");
+  const requester = await getActorUser(tenant, actor);
+  const effectiveActor = { userId: actor.userId, role: requester.role };
+  const session = await mongoose.startSession();
+  let result = { addedCount: 0, recipientCount: 0 };
+  try {
+    await session.withTransaction(async () => {
+      const transfer = await PieceTransferModel.findOne({ _id: transferId, tenantId: tenant._id }).session(session).exec();
+      if (!transfer) throw new AppError("Discussion introuvable.", 404, "PIECE_TRANSFER_NOT_FOUND");
+      const existing = await PieceTransferRecipientModel.find({ tenantId: tenant._id, transferId: transfer._id }).session(session).exec();
+      const existingIds = new Set(existing.map(row => row.recipientUserId.toString()));
+      if (!canManageParticipants(transfer, effectiveActor, existing.some(row => row.recipientUserId.toString() === actor.userId && row.status === "ACTIVE"))) {
+        throw new AppError("Seul le créateur ou un administrateur participant peut ajouter des membres à une discussion active.", 403, "PARTICIPANTS_ADD_DENIED");
+      }
+      existingIds.add(transfer.senderUserId.toString());
+      const requested = [...new Set(input.recipientUserIds.map(id => new Types.ObjectId(id).toHexString()))].filter(id => !existingIds.has(id));
+      if (!requested.length) { result = { addedCount: 0, recipientCount: existing.length }; return; }
+      const users = (await (UserModel as any).find({ tenantId: tenant._id, isActive: true,
+        _id: { $in: requested.map(id => new Types.ObjectId(id)) },
+      }).select("_id fullName").session(session).lean().exec()) as Array<{ _id: Types.ObjectId; fullName: string }>;
+      if (users.length !== requested.length) {
+        throw new AppError("Un ou plusieurs comptes sont inactifs, introuvables ou extérieurs à votre organisation.", 400, "PIECE_TRANSFER_RECIPIENT_INVALID");
+      }
+      const recipientCount = existing.length + users.length;
+      if (transfer.audienceMode === "SELECTED" && existing.length === 1 && !transfer.groupName && recipientCount > 1) {
+        transfer.groupName = input.groupName?.trim() || `Groupe — ${transfer.title}`.slice(0, 180);
+        transfer.title = transfer.groupName;
+        transfer.directRecipientName = undefined;
+        await PieceTransferRecipientModel.updateMany({ tenantId: tenant._id, transferId: transfer._id },
+          { $set: { titleSnapshot: transfer.title } }, { session }).exec();
+      }
+      const addedAt = new Date();
+      await PieceTransferRecipientModel.insertMany(users.map(account => ({
+        tenantId: tenant._id, transferId: transfer._id, recipientUserId: account._id,
+        recipientNameSnapshot: account.fullName, senderUserId: transfer.senderUserId, senderNameSnapshot: transfer.senderNameSnapshot,
+        titleSnapshot: transfer.title, descriptionSnapshot: transfer.description,
+        originalFileNameSnapshot: transfer.originalFileName, mimeTypeSnapshot: transfer.mimeType, bytesSnapshot: transfer.bytes,
+        status: "ACTIVE", isRead: false, viewCount: 0, downloadCount: 0, addedAt, addedByUserId: new Types.ObjectId(actor.userId),
+      })), { session });
+      transfer.recipientCount = recipientCount;
+      await transfer.save({ session });
+      await PieceTransferAuditModel.create([{
+        tenantId: tenant._id, transferId: transfer._id, actorUserId: new Types.ObjectId(actor.userId),
+        actorRoleSnapshot: effectiveActor.role, action: "PARTICIPANTS_ADD", targetUserIds: users.map(account => account._id),
+      }], { session });
+      result = { addedCount: users.length, recipientCount };
+    });
+    return result;
+  } finally { await session.endSession(); }
 }
 async function validatedMentions(tenantId: Types.ObjectId, transfer: PieceTransferDocument, body: string | undefined, ids: string[]): Promise<Array<{ userId: string; fullName: string; start: number; end: number }>> {
   if (!ids.length || !body) return [];
@@ -1937,6 +1996,7 @@ export async function getPieceTransferDetail(
             recipient,
           )
         ),
+      canAddParticipants: canManageParticipants(transfer, actor, recipient?.status === "ACTIVE"),
     },
   };
 }
@@ -2382,24 +2442,43 @@ export async function listPieceTransferMessages(
       transferId,
     );
 
-  const skip =
-    (
-      query.page -
-      1
-    ) *
-    query.limit;
+  const filter: Record<string, any> = { tenantId: tenant._id, transferId: transfer._id };
+  const conditions: Array<Record<string, any>> = [];
+  const fileKind = query.kind === "MEDIA" || query.kind === "DOCUMENTS" || query.kind === "AUDIO" ? query.kind : undefined;
+  if (query.search && !fileKind) {
+    const term = discussionSearchPattern(query.search);
+    conditions.push({ $or: query.kind === "LINKS" ? [{ body: term }, { senderNameSnapshot: term }] : [
+      { body: term }, { senderNameSnapshot: term },
+      { attachments: { $elemMatch: { originalFileName: term, status: { $ne: "DELETED" } } } },
+      { "attachment.originalFileName": term, "attachment.status": { $ne: "DELETED" } },
+    ] });
+  }
+  if (query.kind === "LINKS") conditions.push({ body: /https?:\/\/[^\s]+/i });
+  else if (query.kind === "MENTIONS") conditions.push({ "mentions.userId": actor.userId });
+  else if (fileKind) conditions.push(discussionFileSearchCondition(fileKind, query.search));
+  if (conditions.length) {
+    filter.status = "ACTIVE";
+    filter.$and = conditions;
+  }
+  let page = query.page;
+  if (query.anchorId) {
+    if (conditions.length) throw new AppError("Le contexte ne peut pas être combiné avec un filtre.", 400, "INVALID_MESSAGE_QUERY");
+    const anchor = await PieceTransferMessageModel.findOne({ ...filter, _id: query.anchorId }).select("createdAt").lean().exec();
+    if (!anchor) throw new AppError("Message introuvable dans cette discussion.", 404, "MESSAGE_NOT_FOUND");
+    const newerCount = await PieceTransferMessageModel.countDocuments({ ...filter, $or: [
+      { createdAt: { $gt: anchor.createdAt } },
+      { createdAt: anchor.createdAt, _id: { $gt: anchor._id } },
+    ] });
+    page = Math.floor(newerCount / query.limit) + 1;
+  }
+  const skip = (page - 1) * query.limit;
 
   const [
     messages,
     total,
   ] =
     await Promise.all([
-      PieceTransferMessageModel.find({
-        tenantId:
-          tenant._id,
-        transferId:
-          transfer._id,
-      })
+      PieceTransferMessageModel.find(filter)
         .sort({
           createdAt:
             -1,
@@ -2411,12 +2490,7 @@ export async function listPieceTransferMessages(
         )
         .exec(),
 
-      PieceTransferMessageModel.countDocuments({
-        tenantId:
-          tenant._id,
-        transferId:
-          transfer._id,
-      }),
+      PieceTransferMessageModel.countDocuments(filter),
     ]);
 
   // Read receipts are returned only for the authenticated author's messages.
@@ -2443,8 +2517,7 @@ export async function listPieceTransferMessages(
       new Date().toISOString(),
 
     pagination: {
-      page:
-        query.page,
+      page,
       limit:
         query.limit,
       total,
@@ -4072,7 +4145,7 @@ export async function getAdminCommunicationOverview(
           tenant._id,
       })
         .select(
-          "transferId recipientUserId status isRead firstReadAt",
+    "transferId recipientUserId status isRead firstReadAt addedAt",
         )
         .lean()
         .exec(),
@@ -4664,7 +4737,7 @@ export async function getPieceTransferNotifications(
     const read = readMap.get(transfer.id);
     const recipient = recipientMap.get(transfer.id);
     // Preserve historical first-read state; later replies are still new.
-    const at = read?.lastReadMessageAt ?? recipient?.firstReadAt ?? new Date(0);
+    const at = read?.lastReadMessageAt ?? (recipient?.addedAt ? undefined : recipient?.firstReadAt) ?? new Date(0);
     const id = read?.lastReadMessageId ?? new Types.ObjectId("ffffffffffffffffffffffff");
     return { transferId: transfer._id, $or: [
       { createdAt: { $gt: at } }, { createdAt: at, _id: { $gt: id } },

@@ -1,0 +1,23 @@
+/* Shared visual scale for RH document modules (Rapports & Evaluation).
+   Document exports have their own physical typographic units. */
+@media screen {
+  :is(.reports-page,.report-modal,.report-drawer,.report-delete-modal,
+      .evaluations-page,.evaluation-modal,.evaluation-drawer,.evaluation-delete-modal) {
+    --rh-doc-radius: 8px 0 8px 0;
+    --rh-doc-space-1: 4px;
+    --rh-doc-space-2: 8px;
+    --rh-doc-space-3: 12px;
+    --rh-doc-space-4: 16px;
+    --rh-doc-space-5: 24px;
+    --rh-doc-caption: .6875rem;
+    --rh-doc-label: .75rem;
+    --rh-doc-body: .8125rem;
+    --rh-doc-section: .9375rem;
+    --rh-doc-title: 1.125rem;
+    --rh-doc-figure: 1.25rem;
+    --rh-doc-secondary: #53666b;
+    --rh-doc-line: #dbe4df;
+    --rh-doc-subtle: #f5f7f6;
+    --rh-doc-primary: var(--tenant-primary, #046242);
+  }
+}

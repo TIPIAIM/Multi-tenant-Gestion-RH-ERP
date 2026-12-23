@@ -37,8 +37,21 @@ import type {
     error,
     _request,
     response,
-    _next,
+    next,
   ) => {
+    if (response.headersSent) return next(error);
+
+    // Express body-parser errors are client-side failures, not server crashes.
+    if (error?.type === "entity.parse.failed") {
+      return response.status(400).json({ success: false, error: {
+        code: "INVALID_JSON", message: "Le contenu JSON envoyé est invalide.",
+      } });
+    }
+    if (error?.type === "entity.too.large") {
+      return response.status(413).json({ success: false, error: {
+        code: "REQUEST_TOO_LARGE", message: "La taille de la requête dépasse la limite autorisée.",
+      } });
+    }
     if (error instanceof multer.MulterError) {
       const message =
         error.code === "LIMIT_FILE_SIZE"
@@ -62,6 +75,11 @@ import type {
           details: error.issues,
         },
       });
+    }
+    if (error?.name === "CastError" && error?.kind === "ObjectId") {
+      return response.status(400).json({ success: false, error: {
+        code: "INVALID_IDENTIFIER", message: "L'identifiant transmis est invalide.",
+      } });
     }
     if (isDuplicateKeyError(error)) {
       const duplicateFields = Object.keys(error.keyValue ?? {});

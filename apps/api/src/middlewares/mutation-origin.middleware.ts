@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import { env } from "../config/env.js";
+import { isTrustedRequestOrigin } from "../config/web-origin.js";
 import { AppError } from "../core/errors/app-error.js";
 export const requireTrustedMutationOrigin: RequestHandler = (
   request,
@@ -10,8 +10,7 @@ export const requireTrustedMutationOrigin: RequestHandler = (
     next();
     return;
   }
-  const origin = request.get("origin");
-  if (origin && origin !== new URL(env.webUrl).origin) {
+  if (!isTrustedRequestOrigin(request)) {
     next(
       new AppError(
         "Origine de la requête non autorisée.",

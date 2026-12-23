@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Mic, Send, Square, Trash2, LoaderCircle } from "lucide-react";
+import { Mic, Send, Square, Trash2, LoaderCircle, Pause, Play } from "lucide-react";
 
 const MAX_SECONDS = 300;
 const formats = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"];
@@ -11,6 +11,7 @@ export default function CommunicationVoiceRecorder({ disabled, remainingBytes, r
 }) {
   const [phase, setPhase] = useState<"IDLE" | "PERMISSION" | "RECORDING" | "REVIEW">("IDLE");
   const [seconds, setSeconds] = useState(0);
+  const [paused, setPaused] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [recording, setRecording] = useState<{ file: File; url: string } | null>(null);
@@ -21,6 +22,7 @@ export default function CommunicationVoiceRecorder({ disabled, remainingBytes, r
   const urlRef = useRef<string | null>(null);
   const generationRef = useRef(0);
   const startedRef = useRef(0);
+  const elapsedRef = useRef(0);
   const budgetRef = useRef(remainingBytes);
   budgetRef.current = remainingBytes;
   const onBusyRef = useRef(onBusyChange); onBusyRef.current = onBusyChange;
@@ -35,18 +37,37 @@ export default function CommunicationVoiceRecorder({ disabled, remainingBytes, r
   function cancel() {
     generationRef.current++; release();
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-    urlRef.current = null; setRecording(null); setSending(false); setPhase("IDLE"); setSeconds(0); setError(null); onBusyRef.current(false);
+    urlRef.current = null; setRecording(null); setSending(false); setPhase("IDLE"); setSeconds(0); setPaused(false); elapsedRef.current = 0; setError(null); onBusyRef.current(false);
   }
   useEffect(() => () => { generationRef.current++; release(); if (urlRef.current) URL.revokeObjectURL(urlRef.current); onBusyRef.current(false); }, []);
   useEffect(() => {
-    if (phase !== "RECORDING") return;
+    if (phase !== "RECORDING" || paused) return;
     const timer = window.setInterval(() => {
-      const elapsed = Math.min(MAX_SECONDS, Math.floor((Date.now() - startedRef.current) / 1000));
+      const elapsed = Math.min(MAX_SECONDS, Math.floor((elapsedRef.current + Date.now() - startedRef.current) / 1000));
       setSeconds(elapsed);
       if (elapsed >= MAX_SECONDS && recorderRef.current?.state === "recording") recorderRef.current.stop();
     }, 250);
     return () => window.clearInterval(timer);
-  }, [phase]);
+  }, [phase, paused]);
+
+  function togglePause() {
+    const recorder = recorderRef.current;
+    if (!recorder) return;
+    try {
+      if (recorder.state === "recording") {
+        recorder.pause();
+        elapsedRef.current += Date.now() - startedRef.current;
+        setSeconds(Math.min(MAX_SECONDS, Math.floor(elapsedRef.current / 1000)));
+        setPaused(true);
+      } else if (recorder.state === "paused") {
+        recorder.resume();
+        startedRef.current = Date.now();
+        setPaused(false);
+      }
+    } catch {
+      setError("Impossible de mettre le vocal en pause. Vous pouvez l'arrêter ou l'annuler.");
+    }
+  }
 
   async function start() {
     if (disabled || phase !== "IDLE" || remainingFiles < 1 || remainingBytes <= 0) return;
@@ -81,7 +102,7 @@ export default function CommunicationVoiceRecorder({ disabled, remainingBytes, r
         const url = URL.createObjectURL(blob); urlRef.current = url;
         setRecording({ file, url }); setPhase("REVIEW"); onBusyRef.current(true);
       };
-      startedRef.current = Date.now(); setSeconds(0); recorder.start(1000); setPhase("RECORDING");
+      elapsedRef.current = 0; startedRef.current = Date.now(); setSeconds(0); setPaused(false); recorder.start(1000); setPhase("RECORDING");
     } catch (cause) {
       if (generation !== generationRef.current) return;
       cancel();
@@ -100,12 +121,15 @@ export default function CommunicationVoiceRecorder({ disabled, remainingBytes, r
   }
   return <div className={`communication-voice-recorder phase-${phase.toLowerCase()}`}>
     {phase === "IDLE" ? <button type="button" className="communication-voice-start" aria-label="Enregistrer un message vocal" title="Enregistrer un vocal" disabled={disabled || remainingFiles < 1 || remainingBytes <= 0} onClick={() => void start()}><Mic size={20}/></button> : <>
-      <div className="communication-voice-status" role="status">{phase === "PERMISSION" ? <><LoaderCircle size={17} className="is-spinning"/> Autorisez le microphone…</> : phase === "RECORDING" ? <><span className="communication-recording-dot"/> Enregistrement <time>{clock(seconds)}</time><small>5 min maximum</small></> : <>Écoutez votre vocal avant l’envoi</>}</div>
+      <div className="communication-voice-status" role="status">{phase === "PERMISSION" ? <><LoaderCircle size={17} className="is-spinning"/> Autorisez le microphone…</> : phase === "RECORDING" ? <><span className={paused ? "communication-recording-dot is-paused" : "communication-recording-dot"}/> {paused ? "En pause" : "Enregistrement"} <time>{clock(seconds)}</time><small>/ 5:00</small></> : <>Écoutez votre vocal avant l’envoi</>}</div>
       {phase === "REVIEW" && recording && <audio src={recording.url} controls preload="metadata" aria-label="Écouter le vocal avant envoi"/>}
       <div className="communication-voice-actions">
         <button type="button" onClick={cancel} disabled={sending} aria-label="Annuler le vocal" title="Annuler"><Trash2 size={17}/></button>
-        {phase === "RECORDING" && <button type="button" onClick={() => recorderRef.current?.state === "recording" && recorderRef.current.stop()} aria-label="Arrêter l’enregistrement"><Square size={17}/> Arrêter</button>}
-        {phase === "REVIEW" && <button type="button" disabled={disabled || sending} onClick={() => void send()} aria-label="Envoyer le vocal">{sending ? <LoaderCircle size={17} className="is-spinning"/> : <Send size={17}/>} Envoyer le vocal</button>}
+        {phase === "RECORDING" && <>
+          <button type="button" onClick={togglePause} aria-label={paused ? "Reprendre" : "Mettre en pause"} data-tooltip={paused ? "Reprendre" : "Mettre en pause"}>{paused ? <Play size={17}/> : <Pause size={17}/>}</button>
+          <button type="button" onClick={() => { if (recorderRef.current && recorderRef.current.state !== "inactive") recorderRef.current.stop(); }} aria-label="Arrêter l'enregistrement" data-tooltip="Terminer"><Square size={17}/></button>
+        </>}
+        {phase === "REVIEW" && <button type="button" disabled={disabled || sending} onClick={() => void send()} aria-label="Envoyer le vocal" data-tooltip="Envoyer le vocal">{sending ? <LoaderCircle size={17} className="is-spinning"/> : <Send size={17}/>}</button>}
       </div>
     </>}
     {error && <p className="communication-voice-error" role="alert">{error}</p>}

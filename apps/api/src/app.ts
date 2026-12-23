@@ -5,6 +5,7 @@ import cors from "cors";
 import express from "express";
 import helmet from "helmet";
 import { env } from "./config/env.js";
+import { isTrustedWebOrigin } from "./config/web-origin.js";
 
 import { getDatabaseStatus } from "./config/database.js";
 import {
@@ -42,10 +43,10 @@ app.use(helmet());
 
 app.use(
   cors({
-    origin: env.webUrl,
+    origin: (origin, callback) => callback(null, !origin || isTrustedWebOrigin(origin)),
     credentials: true,
     methods: ["GET", "POST", "PATCH", "PUT", "DELETE"],
-    allowedHeaders: ["Content-Type", "x-tenant-slug"],
+    allowedHeaders: ["Content-Type", "x-tenant-slug", "Authorization"],
   })
 );
 

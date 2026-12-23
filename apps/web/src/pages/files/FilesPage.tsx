@@ -205,9 +205,9 @@ export default function FilesPage() {
           </span>
         </div>
         <div className="fl-actions fl-hero-actions">
-          <button
+          <button data-ui-action="compact"
             className="fl-icon"
-            title="Actualiser"
+            data-tooltip="Actualiser"
             aria-label="Actualiser"
             disabled={query.isFetching || busy}
             onClick={() => void client.invalidateQueries({ queryKey: root })}

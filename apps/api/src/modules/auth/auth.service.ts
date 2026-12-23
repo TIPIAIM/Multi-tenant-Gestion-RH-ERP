@@ -1,4 +1,5 @@
 import bcrypt from "bcryptjs";
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { HydratedDocument } from "mongoose";
 import { env } from "../../config/env.js";
 import { AppError } from "../../core/errors/app-error.js";
@@ -8,11 +9,30 @@ import { UserModel } from "../users/user.model.js";
 import type { PublicUser, User } from "../users/user.types.js";
 import { AuthSessionModel } from "./auth-session.model.js";
 import type { ChangePasswordInput, LoginInput } from "./auth.schema.js";
-import { issueAuthTokens, verifyRefreshToken } from "./auth.tokens.js";
-import type { AuthTokens } from "./auth.types.js";
+import { issueAuthTokens, verifyAccessToken, verifyRefreshToken } from "./auth.tokens.js";
+import type { AuthTokenPayload, AuthTokens } from "./auth.types.js";
 
 type UserDocument = HydratedDocument<User> & { id: string; passwordHash: string };
 type AuthResult = { user: PublicUser; tokens: AuthTokens };
+
+// JWTs exceed bcrypt's 72-byte input limit. Hash the complete token and
+// migrate existing bcrypt session hashes on their next successful refresh.
+function hashRefreshToken(token: string): string {
+  return `sha256:${createHash("sha256").update(token).digest("hex")}`;
+}
+
+function matchesRefreshHash(token: string, storedHash: string): boolean {
+  const actual = Buffer.from(hashRefreshToken(token));
+  const expected = Buffer.from(storedHash);
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+export async function requireActiveSession(payload: Pick<AuthTokenPayload, "sid" | "tid" | "sub">): Promise<void> {
+  const session = await AuthSessionModel.exists({
+    _id: payload.sid, tenantId: payload.tid, userId: payload.sub, expiresAt: { $gt: new Date() },
+  });
+  if (!session) throw new AppError("Votre session a expiré. Veuillez vous reconnecter.", 401, "AUTH_SESSION_EXPIRED");
+}
 
 function serializeUser(user: UserDocument): PublicUser {
   return {
@@ -40,7 +60,7 @@ async function createSessionForUser(input: {
     userId: input.user.id, tenantId: input.user.tenantId.toString(),
     sessionId: session.id, role: input.user.role,
   });
-  session.refreshTokenHash = await bcrypt.hash(tokens.refreshToken, env.passwordSaltRounds);
+  session.refreshTokenHash = hashRefreshToken(tokens.refreshToken);
   await session.save();
   input.user.lastLoginAt = now;
   await input.user.save();
@@ -115,9 +135,14 @@ export async function refreshUserSession(input: {
   if (!session || session.expiresAt.getTime() < Date.now()) {
     throw new AppError("Votre session a expiré. Veuillez vous reconnecter.", 401, "AUTH_SESSION_EXPIRED");
   }
-  if (!await bcrypt.compare(input.refreshToken, session.refreshTokenHash)) {
-    await AuthSessionModel.deleteOne({ _id: session._id }).exec();
-    throw new AppError("Votre session a été invalidée.", 401, "AUTH_SESSION_INVALIDATED");
+  const storedHash = session.refreshTokenHash;
+  const matches = storedHash.startsWith("sha256:")
+    ? matchesRefreshHash(input.refreshToken, storedHash)
+    : await bcrypt.compare(input.refreshToken, storedHash);
+  if (!matches) {
+    // A second tab may have just rotated this token. Reject it without
+    // clearing the newly issued browser cookies or revoking the valid session.
+    throw new AppError("Cette session a déjà été renouvelée.", 409, "AUTH_REFRESH_CONFLICT");
   }
   const user = await (UserModel as any).findOne({
     _id: payload.sub, tenantId: input.tenant._id, isActive: true,
@@ -129,12 +154,16 @@ export async function refreshUserSession(input: {
   const tokens = issueAuthTokens({
     userId: user.id, tenantId: user.tenantId.toString(), sessionId: session.id, role: user.role,
   });
-  session.refreshTokenHash = await bcrypt.hash(tokens.refreshToken, env.passwordSaltRounds);
-  session.lastUsedAt = new Date();
-  session.expiresAt = new Date(Date.now() + env.jwtRefreshCookieMaxAgeMs);
-  session.ipAddress = input.ipAddress;
-  session.userAgent = input.userAgent;
-  await session.save();
+  const rotated = await AuthSessionModel.updateOne({ _id: session._id, refreshTokenHash: storedHash }, { $set: {
+    refreshTokenHash: hashRefreshToken(tokens.refreshToken),
+    lastUsedAt: new Date(),
+    expiresAt: new Date(Date.now() + env.jwtRefreshCookieMaxAgeMs),
+    ipAddress: input.ipAddress,
+    userAgent: input.userAgent,
+  } }).exec();
+  if (!rotated.modifiedCount) {
+    throw new AppError("Cette session a déjà été renouvelée.", 409, "AUTH_REFRESH_CONFLICT");
+  }
   return { user: serializeUser(user), tokens };
 }
 
@@ -170,16 +199,16 @@ export async function changeOwnPassword(input: {
 }
 
 export async function logoutUserSession(input: {
-  tenant: TenantDocument; refreshToken?: string;
+  refreshToken?: string; accessToken?: string;
 }): Promise<void> {
-  if (!input.refreshToken) return;
+  let payload: AuthTokenPayload | undefined;
   try {
-    const payload = verifyRefreshToken(input.refreshToken);
-    if (payload.tid !== input.tenant.id) return;
-    await AuthSessionModel.deleteOne({
-      _id: payload.sid, tenantId: input.tenant._id, userId: payload.sub,
-    }).exec();
-  } catch {
-    // Le contrôleur efface les cookies même lorsque le token est invalide.
-  }
+    if (input.refreshToken) payload = verifyRefreshToken(input.refreshToken);
+  } catch { /* Try the access token if the refresh token expired. */ }
+  try {
+    if (!payload && input.accessToken) payload = verifyAccessToken(input.accessToken);
+  } catch { /* Invalid cookies can still be cleared. */ }
+  if (payload) await AuthSessionModel.deleteOne({
+    _id: payload.sid, tenantId: payload.tid, userId: payload.sub,
+  }).exec();
 }

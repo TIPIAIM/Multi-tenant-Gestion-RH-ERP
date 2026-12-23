@@ -1,6 +1,6 @@
 type Id = { toString(): string } | string;
 type Transfer = { _id: Id; senderUserId: Id; status: string };
-type Recipient = { transferId: Id; recipientUserId: Id; status: string; isRead: boolean; firstReadAt?: Date };
+type Recipient = { transferId: Id; recipientUserId: Id; status: string; isRead: boolean; firstReadAt?: Date; addedAt?: Date };
 type Message = { _id: Id; transferId: Id; senderUserId: Id; status: string; createdAt?: Date };
 type Receipt = { transferId: Id; userId: Id; lastReadMessageAt?: Date; lastReadMessageId?: Id };
 
@@ -53,7 +53,7 @@ export function computeCommunicationReadStats(
       const key = `${userId}:${id}`;
       const receipt = receiptMap.get(key);
       const recipient = recipientMap.get(key);
-      const cutoff = receipt?.lastReadMessageAt ?? recipient?.firstReadAt;
+      const cutoff = receipt?.lastReadMessageAt ?? (recipient?.addedAt ? undefined : recipient?.firstReadAt);
       const at = message.createdAt?.getTime() ?? 0;
       const limit = cutoff?.getTime() ?? 0;
       const read = Boolean(cutoff) && (at < limit || (at === limit &&

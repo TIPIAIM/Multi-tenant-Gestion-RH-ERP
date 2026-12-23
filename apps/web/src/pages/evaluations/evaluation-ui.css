@@ -1,0 +1,214 @@
+@import "../../styles/rh-document-ui-tokens.css";
+
+/* Scope all compact controls to the Evaluation module, never to export clones. */
+@media screen {
+  :root:root :is(.evaluations-page,.evaluation-modal,.evaluation-drawer,.evaluation-delete-modal) {
+    font-size: var(--rh-doc-body);
+    line-height: 1.5;
+    min-width: 0;
+  }
+  :root:root :is(.evaluation-modal,.evaluation-drawer,.evaluation-delete-modal),
+  :root:root :is(.evaluations-page,.evaluation-modal,.evaluation-drawer,.evaluation-delete-modal)
+    :is(button:not([class*="backdrop"]),input,select,textarea,.evaluations-hero,.evaluations-filter-panel,
+      .evaluations-list-panel,.evaluations-metric-card,.metric-icon,.evaluation-card,.evaluation-reference,
+      .evaluation-form,.evaluation-form-section,.evaluation-selected-agent-card,.evaluation-links-list article,
+      .evaluation-error,.evaluations-alert,.evaluation-view-error,.evaluation-printable-document,.print-header,
+      .print-header>strong,.print-card,.evaluation-score-band,.evaluation-print-section,.snapshot-grid span,
+      .intelligence-grid article,.intelligence-indexes span,.evaluation-section-heading>strong,
+      .leave-metrics-grid article,.leave-balance-card,.leave-balance-details span,.leave-breakdown-list article,
+      .evaluation-review-panel,.criteria-score-row,.criterion-print,.smart-list-grid>div,.signature-box) {
+    border-radius: var(--rh-doc-radius);
+  }
+  :root:root :is(.evaluations-page,.evaluation-modal,.evaluation-drawer,.evaluation-delete-modal)
+    button:not([class*="backdrop"]) {
+    min-width: 34px; min-height: 34px; height: auto; padding: 7px 10px; gap: 6px;
+    font-size: var(--rh-doc-label); font-weight: 600; line-height: 1.35;
+  }
+  :root:root :is(.evaluations-page,.evaluation-modal,.evaluation-drawer,.evaluation-delete-modal)
+    :is(button svg,.metric-icon svg,.evaluation-score-band>svg,.evaluation-print-section h4>svg,.evaluations-filter-heading>svg) {
+    width: 15px; height: 15px; flex: 0 0 15px;
+  }
+  :root:root :is(.evaluations-page,.evaluation-modal,.evaluation-drawer,.evaluation-delete-modal)
+    :is(.evaluation-icon-button,.evaluation-card-actions button,.evaluation-links-list button) {
+    width: 34px; height: 34px; flex: 0 0 34px; padding: 0;
+  }
+  :root:root :is(.evaluations-page,.evaluation-modal,.evaluation-drawer,.evaluation-delete-modal)
+    :is(button,input,select,textarea,[tabindex="0"]):focus-visible {
+    outline: 2px solid var(--rh-doc-primary); outline-offset: 2px; box-shadow: none;
+  }
+  :root:root :is(.evaluations-page,.evaluation-modal,.evaluation-drawer) :is(input,select,textarea) {
+    min-height: 36px; min-width: 0; max-width: 100%; padding-block: 8px;
+    font-size: var(--rh-doc-body); line-height: 1.5;
+  }
+  :root:root :is(.evaluation-modal,.evaluation-drawer) textarea {
+    resize: vertical; line-height: 1.6;
+  }
+
+  /* Overview: same hierarchy and density as Rapports. */
+  :root:root .evaluations-page { gap: var(--rh-doc-space-4); }
+  :root:root .evaluations-page :is(.evaluations-hero,.evaluations-filter-panel,.evaluations-list-panel) {
+    padding: var(--rh-doc-space-4); gap: var(--rh-doc-space-3);
+  }
+  :root:root .evaluations-page .evaluations-hero h2 { font-size: var(--rh-doc-title); line-height: 1.3; font-weight: 700; margin: 4px 0 0; }
+  :root:root .evaluations-page .evaluations-eyebrow { font-size: var(--rh-doc-caption); line-height: 1.4; letter-spacing: .045em; font-weight: 600; margin: 0; }
+  :root:root .evaluations-page .evaluations-hero p:not(.evaluations-eyebrow) { font-size: var(--rh-doc-label); color: var(--rh-doc-secondary); line-height: 1.45; }
+  :root:root .evaluations-page :is(.evaluations-hero-actions,.evaluation-card-actions,.evaluations-metrics-grid) { gap: var(--rh-doc-space-2); }
+  :root:root .evaluations-page .evaluations-metrics-grid { grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); }
+  :root:root .evaluations-page .evaluations-metric-card { min-height: 86px; padding: var(--rh-doc-space-3); gap: var(--rh-doc-space-2); align-items: center; }
+  :root:root .evaluations-page .evaluations-metric-card .metric-icon { width: 30px; height: 30px; flex: 0 0 30px; }
+  :root:root .evaluations-page .evaluations-metric-card>div { min-width: 0; }
+  :root:root .evaluations-page .evaluations-metric-card>div>span { font-size: var(--rh-doc-label); line-height: 1.35; font-weight: 600; color: var(--rh-doc-secondary); }
+  :root:root .evaluations-page .evaluations-metric-card strong { font-size: var(--rh-doc-figure); line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
+  :root:root .evaluations-page .evaluations-metric-card p { font-size: var(--rh-doc-caption); line-height: 1.4; margin-top: 2px; color: var(--rh-doc-secondary); }
+  :root:root .evaluations-page .evaluations-filters {
+    display: grid; grid-template-columns: repeat(auto-fit,minmax(min(145px,100%),1fr));
+    gap: var(--rh-doc-space-3); margin-top: var(--rh-doc-space-3); align-items: end;
+  }
+  :root:root .evaluations-page .evaluations-search-field { grid-column: 1/-1; }
+  :root:root .evaluations-page .evaluations-search-field svg { width: 15px; height: 15px; left: 10px; }
+  :root:root .evaluations-page .evaluations-search-field input { padding-left: 32px !important; }
+  :root:root .evaluations-page :is(.evaluations-filter-heading strong,.evaluations-list-header h3) { font-size: var(--rh-doc-section); line-height: 1.35; font-weight: 650; }
+  :root:root .evaluations-page :is(.evaluations-filter-heading span,.evaluations-list-header p) { font-size: var(--rh-doc-label); line-height: 1.45; color: var(--rh-doc-secondary); }
+  :root:root .evaluations-page .evaluation-card { padding: var(--rh-doc-space-3); gap: var(--rh-doc-space-3); min-width: 0; }
+  :root:root .evaluations-page .evaluation-card h4 { font-size: .875rem; font-weight: 650; line-height: 1.4; margin: 4px 0; }
+  :root:root .evaluations-page .evaluation-card :is(p,small) { font-size: var(--rh-doc-label); line-height: 1.45; color: var(--rh-doc-secondary); }
+  :root:root .evaluations-page .evaluation-card-score strong { font-size: var(--rh-doc-figure); font-variant-numeric: tabular-nums; line-height: 1.2; }
+  :root:root .evaluations-page :is(.evaluation-reference,.evaluation-card-score span,.evaluation-card-status>span) { font-size: var(--rh-doc-caption); font-weight: 600; }
+
+  /* Form and appraisal controls. */
+  :root:root .evaluation-modal { width: min(760px,100%); padding: var(--rh-doc-space-4); }
+  :root:root .evaluation-modal .evaluation-form { gap: var(--rh-doc-space-4); }
+  :root:root :is(.evaluation-modal,.evaluation-drawer) :is(.evaluation-form-section,.evaluation-review-panel) {
+    padding: var(--rh-doc-space-3); gap: var(--rh-doc-space-3);
+  }
+  :root:root :is(.evaluation-modal,.evaluation-drawer) :is(.evaluation-form-section h4,.evaluation-modal-header h3,.evaluation-review-panel h4) {
+    font-size: var(--rh-doc-section); line-height: 1.4; font-weight: 650; margin: 0;
+  }
+  :root:root :is(.evaluation-modal,.evaluation-drawer) :is(.evaluation-form-section p,.evaluation-review-panel>p,.evaluation-selected-agent-card p) {
+    font-size: var(--rh-doc-label); line-height: 1.5; color: var(--rh-doc-secondary);
+  }
+  :root:root :is(.evaluations-page,.evaluation-modal,.evaluation-drawer) :is(.evaluation-form-field,.evaluation-filter-field) { gap: var(--rh-doc-space-1); min-width: 0; }
+  :root:root :is(.evaluations-page,.evaluation-modal,.evaluation-drawer) :is(.evaluation-form-field,.evaluation-filter-field)>span {
+    font-size: var(--rh-doc-label); font-weight: 600; line-height: 1.4;
+  }
+  :root:root .evaluation-drawer .criteria-score-editor { gap: var(--rh-doc-space-2); }
+  :root:root .evaluation-drawer .criteria-score-row {
+    grid-template-columns: minmax(0,1fr) 74px; grid-template-areas: "label score" "hint score";
+    gap: 4px 10px; padding: 10px; min-width: 0;
+  }
+  :root:root .evaluation-drawer .criteria-score-row>span { grid-area: label; font-size: var(--rh-doc-body); font-weight: 650; overflow-wrap: anywhere; }
+  :root:root .evaluation-drawer .criteria-score-row>small { grid-area: hint; font-size: var(--rh-doc-caption); color: var(--rh-doc-secondary); line-height: 1.45; }
+  :root:root .evaluation-drawer .criteria-score-row>input { grid-area: score; width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* The navigation and export actions stay in place; only the content scrolls. */
+  :root:root .evaluation-drawer {
+    display: flex; flex-direction: column; gap: 0; width: min(780px,100%); max-width: 100%;
+    height: 100dvh; min-height: 0; max-height: 100dvh; padding: 0; overflow: hidden;
+    background: #f6f8f7; scrollbar-gutter: auto;
+  }
+  :root:root .evaluation-drawer .evaluation-drawer-header {
+    flex: 0 0 auto; padding: 10px var(--rh-doc-space-4); align-items: center; gap: 10px;
+    background: #fff; border-bottom: 1px solid var(--rh-doc-line);
+  }
+  :root:root .evaluation-drawer .evaluation-drawer-header h3 { margin: 2px 0 0; font-size: var(--rh-doc-section); font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+  :root:root .evaluation-drawer .evaluation-drawer-header p { margin: 0; font-size: var(--rh-doc-caption); line-height: 1.4; }
+  :root:root .evaluation-drawer :is(.evaluation-drawer-actions,.evaluation-tabs) {
+    display: flex; flex: 0 0 auto; margin: 0; overflow-x: auto; scrollbar-width: thin; flex-wrap: nowrap;
+    justify-content: flex-start; background: #fff; padding: 8px var(--rh-doc-space-3); gap: 6px;
+    border-bottom: 1px solid var(--rh-doc-line); overscroll-behavior-inline: contain;
+  }
+  :root:root .evaluation-drawer :is(.evaluation-drawer-actions,.evaluation-tabs)>button { flex: 0 0 auto; white-space: nowrap; }
+  :root:root .evaluation-drawer .evaluation-tabs { padding-block: 5px; }
+  :root:root .evaluation-drawer .evaluation-tabs button { border: 1px solid transparent; color: var(--rh-doc-secondary); }
+  :root:root .evaluation-drawer .evaluation-tabs button.is-active { border-color: #c7d9ce; color: var(--rh-doc-primary); background: #e9f1ed; font-weight: 650; }
+  :root:root .evaluation-drawer .evaluation-drawer-body {
+    flex: 1 1 auto; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain;
+    padding: var(--rh-doc-space-3) var(--rh-doc-space-4) var(--rh-doc-space-5); scrollbar-width: thin;
+  }
+  :root:root .evaluation-drawer .evaluation-review-panel { margin: 0; }
+  :root:root .evaluation-drawer .evaluation-error { margin: 0 0 var(--rh-doc-space-3); }
+
+  /* Reading view: clear sections, compact cards, aligned figures. */
+  :root:root .evaluation-drawer .evaluation-printable-document {
+    margin: 0; width: 100%; min-width: 0; max-width: none; padding: var(--rh-doc-space-4);
+    gap: var(--rh-doc-space-5); border: 1px solid var(--rh-doc-line); background: #fff; box-shadow: none;
+  }
+  :root:root .evaluation-drawer .evaluation-printable-document[hidden] { display: none !important; }
+  :root:root .evaluation-drawer .print-header {
+    display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; gap: 10px;
+    padding: var(--rh-doc-space-3); background: #f5f8f6; border: 1px solid var(--rh-doc-line);
+  }
+  :root:root .evaluation-drawer .print-header span { font-size: var(--rh-doc-caption); color: var(--rh-doc-primary); line-height: 1.35; letter-spacing: .035em; font-weight: 600; }
+  :root:root .evaluation-drawer .print-header h2 { font-size: clamp(1.0625rem,2vw,1.25rem); line-height: 1.25; font-weight: 700; margin: 5px 0; overflow-wrap: anywhere; }
+  :root:root .evaluation-drawer .print-header p { font-size: var(--rh-doc-label); color: var(--rh-doc-secondary); line-height: 1.5; }
+  :root:root .evaluation-drawer .print-header>strong { width: 62px; min-width: 0; height: 42px; font-size: .875rem; font-variant-numeric: tabular-nums; box-shadow: none; }
+  :root:root .evaluation-drawer .evaluation-score-band { padding: 10px; gap: var(--rh-doc-space-2); }
+  :root:root .evaluation-drawer .evaluation-score-band span { font-size: var(--rh-doc-body); font-weight: 650; }
+  :root:root .evaluation-drawer .evaluation-score-band strong { font-size: var(--rh-doc-label); line-height: 1.5; color: var(--rh-doc-secondary); font-weight: 500; margin-top: 2px; }
+  :root:root .evaluation-drawer :is(.print-grid,.intelligence-grid,.leave-metrics-grid,.snapshot-grid,.smart-list-grid,.signature-grid) {
+    gap: var(--rh-doc-space-2); min-width: 0;
+  }
+  :root:root .evaluation-drawer :is(.print-grid,.intelligence-grid,.snapshot-grid,.smart-list-grid) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  :root:root .evaluation-drawer .leave-metrics-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  :root:root .evaluation-drawer :is(.print-card,.intelligence-grid article,.leave-metrics-grid article,.snapshot-grid span,.smart-list-grid>div,.criterion-print,.leave-balance-card) {
+    padding: 10px; min-width: 0; overflow-wrap: anywhere; box-shadow: none;
+  }
+  :root:root .evaluation-drawer :is(.print-card,.intelligence-grid article,.leave-metrics-grid article)>span {
+    font-size: var(--rh-doc-label); font-weight: 600; line-height: 1.35; color: var(--rh-doc-secondary);
+  }
+  :root:root .evaluation-drawer :is(.print-card,.intelligence-grid article)>strong { font-size: .875rem; font-weight: 650; line-height: 1.4; }
+  :root:root .evaluation-drawer .leave-metrics-grid article>strong { font-size: 1.0625rem; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
+  :root:root .evaluation-drawer :is(.print-card p,.leave-metrics-grid small,.criterion-print small,.signature-box span) { font-size: var(--rh-doc-caption); color: var(--rh-doc-secondary); line-height: 1.5; }
+  :root:root .evaluation-drawer :is(.evaluation-print-section,.evaluation-final-page) {
+    gap: var(--rh-doc-space-3); margin: 0; padding: 0; min-width: 0;
+    border: 0; box-shadow: none; background: transparent;
+  }
+  :root:root .evaluation-drawer :is(.evaluation-print-section>h4,.evaluation-section-heading h4) {
+    display: flex; align-items: center; gap: 6px; font-size: var(--rh-doc-section);
+    font-weight: 650; line-height: 1.4; margin: 0; padding: 0 0 7px;
+    color: #173841; background: transparent; border: 0; border-bottom: 1px solid var(--rh-doc-line);
+    text-transform: none; letter-spacing: 0;
+  }
+  :root:root .evaluation-drawer :is(.evaluation-print-section p,.criterion-automation-details,.smart-list-grid ul,.evaluation-automatic-summary,.evaluation-preline-text) {
+    font-size: var(--rh-doc-body); line-height: 1.6; color: #344d52; overflow-wrap: anywhere;
+  }
+  :root:root .evaluation-drawer .evaluation-print-section p { margin: 0; white-space: pre-line; }
+  :root:root .evaluation-drawer .evaluation-section-heading { flex-wrap: wrap; align-items: start; gap: 8px; }
+  :root:root .evaluation-drawer .evaluation-section-heading span { font-size: var(--rh-doc-caption); font-weight: 600; }
+  :root:root .evaluation-drawer .evaluation-section-heading>strong { font-size: var(--rh-doc-label); line-height: 1.4; padding: 5px 8px; min-width: 0; }
+  :root:root .evaluation-drawer :is(.intelligence-indexes,.leave-balance-details) { gap: 6px; }
+  :root:root .evaluation-drawer :is(.intelligence-indexes span,.leave-balance-details span,.snapshot-grid span) { font-size: var(--rh-doc-label); font-variant-numeric: tabular-nums; line-height: 1.45; }
+  :root:root .evaluation-drawer .criterion-print>div>strong { font-size: var(--rh-doc-body); font-weight: 650; }
+  :root:root .evaluation-drawer .criterion-print>div>span { font-size: var(--rh-doc-label); font-variant-numeric: tabular-nums; line-height: 1.45; font-weight: 600; }
+  :root:root .evaluation-drawer .criterion-print+ .criterion-print { margin-top: 0; }
+  :root:root .evaluation-drawer .criterion-print>p { margin-top: 6px; }
+  :root:root .evaluation-drawer .criterion-print ul { margin: 6px 0; padding-inline-start: 18px; }
+  :root:root .evaluation-drawer .smart-list-grid>div>strong { font-size: var(--rh-doc-body); font-weight: 650; }
+  :root:root .evaluation-drawer .leave-breakdown-list { gap: 6px; }
+  :root:root .evaluation-drawer .leave-breakdown-list article { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; padding: 8px 10px; align-items: start; }
+  :root:root .evaluation-drawer .leave-breakdown-list article:nth-child(even), :root:root .evaluation-drawer .criterion-print:nth-of-type(even) { background: #f6f8f7; }
+  :root:root .evaluation-drawer .leave-breakdown-list article :is(strong,b,span) { font-size: var(--rh-doc-label); line-height: 1.45; }
+  :root:root .evaluation-drawer .leave-breakdown-list article>b { text-align: right; font-variant-numeric: tabular-nums; }
+  :root:root .evaluation-drawer .signature-box { min-height: 78px; padding: 8px; box-shadow: none; }
+  :root:root .evaluation-drawer .signature-box strong { font-size: var(--rh-doc-label); font-weight: 650; }
+}
+@media screen and (max-width: 679px) {
+  :root:root .evaluation-drawer { width: 100%; border-radius: 0; }
+  :root:root .evaluation-drawer .evaluation-drawer-body { padding: 8px 10px 16px; }
+  :root:root .evaluation-drawer .evaluation-printable-document { padding: 12px; gap: 20px; }
+  :root:root .evaluation-drawer :is(.leave-metrics-grid,.print-grid,.intelligence-grid,.snapshot-grid) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  :root:root .evaluation-drawer .smart-list-grid { grid-template-columns: minmax(0,1fr); }
+  :root:root .evaluations-page .evaluations-metrics-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  :root:root .evaluations-page .evaluations-metric-card { align-items: flex-start; }
+  :root:root .evaluations-page :is(.evaluations-hero,.evaluations-filter-panel,.evaluations-list-panel) { padding: 12px; }
+}
+@media screen and (max-width: 370px) {
+  :root:root .evaluation-drawer .print-header { grid-template-columns: minmax(0,1fr); }
+  :root:root .evaluation-drawer .print-header>strong { width: 62px; height: 32px; }
+  :root:root .evaluation-drawer .leave-breakdown-list article { grid-template-columns: minmax(0,1fr); }
+  :root:root .evaluation-drawer .leave-breakdown-list article>b { text-align: left; }
+}
+@media screen and (pointer: coarse) {
+  :root:root :is(.evaluations-page,.evaluation-modal,.evaluation-drawer,.evaluation-delete-modal) button:not([class*="backdrop"]) { min-width: 44px; min-height: 44px; }
+  :root:root :is(.evaluations-page,.evaluation-modal,.evaluation-drawer) :is(input,select,textarea) { min-height: 44px; font-size: 16px; }
+}

@@ -263,22 +263,22 @@ export default function UsersPage() {
         </div>
 
         <div className="users-hero-actions">
-          <button
+          <button data-ui-action="compact"
             type="button"
             onClick={() => void refresh()}
             className="users-header-icon-button"
             aria-label="Actualiser les utilisateurs"
-            title="Actualiser les utilisateurs"
+            data-tooltip="Actualiser les utilisateurs"
           >
             <RefreshCw size={20} aria-hidden="true" />
             <span>Actualiser</span>
           </button>
 
-          <button
+          <button data-ui-action="compact"
             type="button"
             className="users-header-icon-button"
             aria-label="Nouvel utilisateur"
-            title="Nouvel utilisateur"
+            data-tooltip="Nouvel utilisateur"
             onClick={() => {
               setEditingUser(null);
               setIsFormOpen(true);

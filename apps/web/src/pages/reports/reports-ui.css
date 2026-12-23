@@ -1,3 +1,4 @@
+@import "../../styles/rh-document-ui-tokens.css";
 /* Interface commune. Les clones d’export conservent leurs styles documentaires. */
 @media screen {
   :is(.reports-page, .report-modal, .report-drawer, .report-delete-modal) {
@@ -549,3 +550,258 @@
 }
 @media screen and (hover:hover) { .reports-page .reports-hero .reports-hero-actions>button:not(:disabled):hover { background:var(--report-primary); color:#fff; border:0; box-shadow:none; filter:none; transform:none; } }
 @media screen and (max-width:649px) { .reports-page .reports-metrics-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .reports-page .reports-metric-card { flex-direction:column; align-items:flex-start; padding:14px; gap:10px; } }
+
+/* Compact report UI: a predictable hierarchy, distinct spacing levels and
+   readable tables. Scoped to screens so document typography stays independent. */
+@media screen {
+  :root:root :is(.reports-page,.report-modal,.report-drawer,.report-delete-modal) {
+    --report-radius: var(--rh-doc-radius);
+    --report-space-1: var(--rh-doc-space-1);
+    --report-space-2: var(--rh-doc-space-2);
+    --report-space-3: var(--rh-doc-space-3);
+    --report-space-4: var(--rh-doc-space-4);
+    --report-space-5: var(--rh-doc-space-5);
+    --report-type-caption: var(--rh-doc-caption);
+    --report-type-label: var(--rh-doc-label);
+    --report-type-body: var(--rh-doc-body);
+    --report-type-section: var(--rh-doc-section);
+    --report-type-title: var(--rh-doc-title);
+    --report-type-figure: var(--rh-doc-figure);
+    --report-text-secondary: var(--rh-doc-secondary);
+    --report-surface-subtle: var(--rh-doc-subtle);
+    --report-table-line: var(--rh-doc-line);
+    font-size: var(--report-type-body);
+    line-height: 1.5;
+  }
+
+  :root:root :is(.report-modal,.report-drawer,.report-delete-modal),
+  :root:root :is(.reports-page,.report-modal,.report-drawer,.report-delete-modal)
+    :is(button:not([class*="backdrop"]),input,select,textarea,.report-form,.reports-hero,
+      .reports-filter-panel,.reports-list-panel,.reports-metric-card,.reports-metric-icon,
+      .report-card,.report-form-section,.report-editorial-field,.report-validation-modal,
+      .report-access-banner,.report-printable-document,.report-document-title,.report-index-badge,
+      .report-meta-card,.report-kpi-card,.report-module-card,.report-analysis-card,.report-editorial-block,
+      .report-executive-summary,.report-director-note,.report-warning-box,.report-table-wrap,
+      .report-comparison-grid article,.report-error,.reports-alert,.report-reference,
+      .report-editorial-progress,.report-unsaved-badge) { border-radius: var(--report-radius); }
+
+  :root:root :is(.reports-page,.report-modal,.report-drawer,.report-delete-modal) button:not([class*="backdrop"]) {
+    min-width: 34px; min-height: 34px; height: auto; padding: 7px 10px;
+    gap: 6px; font-size: var(--report-type-label); line-height: 1.35; font-weight: 600;
+  }
+  :root:root :is(.reports-page,.report-modal,.report-drawer,.report-delete-modal)
+    :is(button svg,.reports-metric-icon svg,.report-access-banner > svg) { width: 15px; height: 15px; flex: 0 0 15px; }
+  :root:root :is(.reports-page,.report-modal,.report-drawer,.report-delete-modal)
+    :is(.report-icon-button,.report-card-actions button) { width: 34px; height: 34px; padding: 0; flex: 0 0 34px; }
+  :root:root :is(.reports-page,.report-modal,.report-drawer) :is(input,select,textarea) {
+    min-height: 36px; font-size: var(--report-type-body); padding-block: 8px;
+  }
+  :root:root :is(.reports-page,.report-modal,.report-drawer,.report-delete-modal)
+    :is(button,input,select,textarea,a,[tabindex="0"]):focus-visible {
+    outline: 2px solid var(--report-primary); outline-offset: 2px;
+  }
+
+  /* Overview and filters */
+  :root:root .reports-page { gap: var(--report-space-4); }
+  :root:root .reports-page :is(.reports-hero,.reports-filter-panel,.reports-list-panel) {
+    padding: var(--report-space-4); gap: var(--report-space-3);
+  }
+  :root:root .reports-page .reports-hero h2 {
+    font-size: var(--report-type-title); line-height: 1.3; margin: 4px 0 0; font-weight: 700;
+  }
+  :root:root .reports-page .reports-eyebrow {
+    font-size: var(--report-type-caption); line-height: 1.4; letter-spacing: .045em; margin: 0; font-weight: 600;
+  }
+  :root:root .reports-page :is(.reports-hero-actions,.report-card-actions) { gap: var(--report-space-2); }
+  :root:root .reports-page .reports-metrics-grid { gap: var(--report-space-2); }
+  :root:root .reports-page .reports-metric-card {
+    min-height: 86px; padding: var(--report-space-3); gap: var(--report-space-2); align-items: center;
+  }
+  :root:root .reports-page .reports-metric-card .reports-metric-icon { width: 30px; height: 30px; flex: 0 0 30px; }
+  :root:root .reports-page .reports-metric-card>div { min-width: 0; }
+  :root:root .reports-page .reports-metric-card>div>span {
+    font-size: var(--report-type-label); line-height: 1.35; font-weight: 600; color: var(--report-text-secondary);
+  }
+  :root:root .reports-page .reports-metric-card strong {
+    font-size: var(--report-type-figure); line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums;
+  }
+  :root:root .reports-page .reports-metric-card p {
+    font-size: var(--report-type-caption); line-height: 1.4; margin-top: 2px; color: var(--report-text-secondary);
+  }
+  :root:root .reports-page .reports-filters { gap: var(--report-space-3); margin-top: var(--report-space-3); }
+  :root:root .reports-page .reports-search-field svg { width: 15px; height: 15px; left: 10px; }
+  :root:root .reports-page .reports-search-field input { padding-left: 32px !important; }
+  :root:root .reports-page :is(.reports-filter-heading strong,.reports-list-header h3) {
+    font-size: var(--report-type-section); line-height: 1.35; font-weight: 650;
+  }
+  :root:root .reports-page :is(.reports-filter-heading span,.reports-list-header p) {
+    font-size: var(--report-type-label); line-height: 1.45; color: var(--report-text-secondary);
+  }
+  :root:root .reports-page .report-card { padding: var(--report-space-3); gap: var(--report-space-3); }
+  :root:root .reports-page .report-card h4 {
+    font-size: .875rem; line-height: 1.4; font-weight: 650; margin: 4px 0;
+  }
+  :root:root .reports-page .report-card :is(p,small) {
+    font-size: var(--report-type-label); line-height: 1.45; color: var(--report-text-secondary);
+  }
+  :root:root .reports-page .report-card-index strong {
+    font-size: var(--report-type-figure); font-variant-numeric: tabular-nums; line-height: 1.2;
+  }
+  :root:root .reports-page :is(.report-reference,.report-card-index span,.report-card-status>span) {
+    font-size: var(--report-type-caption); font-weight: 600;
+  }
+
+  /* Forms share the same label, field and section hierarchy. */
+  :root:root .report-modal { width: min(760px,100%); padding: var(--report-space-4); }
+  :root:root .report-modal :is(.report-form,.report-form-fields) { gap: var(--report-space-4); }
+  :root:root .report-modal .report-form-section { padding: var(--report-space-3); gap: var(--report-space-3); }
+  :root:root :is(.report-modal,.report-drawer) :is(.report-form-section h4,.report-modal-header h3,.report-validation-modal h3) {
+    font-size: var(--report-type-section); font-weight: 650; line-height: 1.4;
+  }
+  :root:root :is(.reports-page,.report-modal,.report-drawer) :is(.report-field,.report-filter-field) { gap: var(--report-space-1); }
+  :root:root :is(.reports-page,.report-modal,.report-drawer) :is(.report-field,.report-filter-field)>span {
+    font-size: var(--report-type-label); font-weight: 600; line-height: 1.4;
+  }
+  :root:root .report-modal :is(.report-form-section p,.report-form-section-heading p,.report-editorial-field small,.report-last-save) {
+    font-size: var(--report-type-label); line-height: 1.5; color: var(--report-text-secondary);
+  }
+  :root:root .report-modal .report-editorial-field textarea { min-height: 104px; line-height: 1.6; resize: vertical; }
+
+  /* The header stays compact and the document alone scrolls independently. */
+  :root:root .report-drawer {
+    display: flex; flex-direction: column; gap: 0; width: min(780px,100%);
+    max-width: 100%; height: 100dvh; min-height: 0; padding: 0;
+    overflow: hidden; scrollbar-gutter: auto; background: #f6f8f7;
+  }
+  :root:root .report-drawer .report-drawer-header {
+    flex: 0 0 auto; padding: 10px var(--report-space-4); align-items: center; gap: 10px; background: white;
+  }
+  :root:root .report-drawer .report-drawer-header h3 {
+    margin: 2px 0 0; font-size: var(--report-type-section); line-height: 1.3; font-weight: 650;
+  }
+  :root:root .report-drawer .report-drawer-header p { font-size: var(--report-type-caption); margin: 0; line-height: 1.4; }
+  :root:root .report-drawer .report-drawer-actions {
+    flex: 0 0 auto; position: static; margin: 0; padding: 8px var(--report-space-3); gap: 6px;
+    border: 0; border-bottom: 1px solid var(--report-border); border-radius: 0;
+    box-shadow: none; overflow-x: auto; flex-wrap: nowrap; justify-content: flex-start;
+    scrollbar-width: thin; overscroll-behavior-inline: contain;
+  }
+  :root:root .report-drawer .report-drawer-actions>button { flex: 0 0 auto; white-space: nowrap; }
+  :root:root .report-drawer .report-drawer-body {
+    flex: 1 1 auto; min-height: 0; min-width: 0; overflow: auto;
+    overscroll-behavior: contain; padding: var(--report-space-3) var(--report-space-4) var(--report-space-5); scrollbar-width: thin;
+  }
+  :root:root .report-drawer .report-access-banner { margin: 0 0 var(--report-space-3); padding: 10px; gap: var(--report-space-2); }
+  :root:root .report-drawer .report-access-banner strong { font-size: var(--report-type-label); font-weight: 650; }
+  :root:root .report-drawer .report-access-banner p {
+    font-size: var(--report-type-label); line-height: 1.5; color: var(--report-text-secondary); margin-top: 3px;
+  }
+
+  /* The document uses space between sections, less space within each group. */
+  :root:root .report-drawer .report-printable-document {
+    margin: 0; padding: var(--report-space-4); gap: var(--report-space-5); min-width: 0;
+  }
+  :root:root .report-drawer .report-document-title {
+    grid-template-columns: minmax(0,1fr) auto; padding: var(--report-space-3); gap: 10px; align-items: start;
+  }
+  :root:root .report-drawer .report-document-kicker {
+    font-size: var(--report-type-caption); letter-spacing: .035em; line-height: 1.35; font-weight: 600;
+  }
+  :root:root .report-drawer .report-document-title h1 {
+    font-size: clamp(1.0625rem,2vw,1.25rem); line-height: 1.25; margin: 5px 0; font-weight: 700; overflow-wrap: anywhere;
+  }
+  :root:root .report-drawer .report-document-title p {
+    margin: 0; font-size: var(--report-type-label); line-height: 1.45; color: var(--report-text-secondary);
+  }
+  :root:root .report-drawer .report-index-badge {
+    width: 62px; min-width: 0; height: 42px; font-size: .875rem; font-weight: 700; font-variant-numeric: tabular-nums;
+  }
+  :root:root .report-drawer .report-section { gap: var(--report-space-3); min-width: 0; }
+  :root:root .report-drawer .report-section-title {
+    font-size: var(--report-type-section); font-weight: 650; line-height: 1.4; text-transform: none; letter-spacing: 0;
+    padding: 0 0 7px; border: 0; border-bottom: 1px solid var(--report-table-line); background: transparent;
+  }
+  :root:root .report-drawer :is(.report-meta-grid,.report-kpi-grid,.report-module-grid,.report-comparison-grid,.report-analysis-grid) { gap: var(--report-space-2); }
+  :root:root .report-drawer :is(.report-meta-card,.report-kpi-card,.report-module-card,.report-analysis-card,.report-editorial-block,.report-comparison-grid article) {
+    padding: 10px; min-width: 0; overflow-wrap: anywhere;
+  }
+  :root:root .report-drawer :is(.report-meta-card,.report-kpi-card,.report-module-card,.report-comparison-grid article)>span {
+    font-size: var(--report-type-label); line-height: 1.35; color: var(--report-text-secondary); font-weight: 600;
+  }
+  :root:root .report-drawer :is(.report-meta-card,.report-module-card,.report-comparison-grid article)>strong {
+    font-size: .875rem; line-height: 1.4; font-weight: 650; margin-top: 4px;
+  }
+  :root:root .report-drawer .report-kpi-card>strong {
+    font-size: 1.0625rem; line-height: 1.25; font-weight: 700; font-variant-numeric: tabular-nums;
+  }
+  :root:root .report-drawer :is(.report-meta-card,.report-kpi-card,.report-module-card,.report-comparison-grid article)>small {
+    font-size: var(--report-type-caption); line-height: 1.4; color: var(--report-text-secondary); margin-top: 4px;
+  }
+  :root:root .report-drawer :is(.report-editorial-block h4,.report-analysis-card>strong) {
+    font-size: var(--report-type-body); font-weight: 650; line-height: 1.4; margin: 0 0 5px;
+  }
+  :root:root .report-drawer :is(.report-section p,.report-list,.report-source-list,.report-executive-summary,.report-director-note) {
+    font-size: var(--report-type-body); line-height: 1.6; color: #344d52;
+  }
+  :root:root .report-drawer :is(.report-executive-summary,.report-director-note,.report-warning-box) { padding: var(--report-space-3); }
+  :root:root .report-drawer :is(.report-list,.report-source-list) { gap: 5px; padding-inline-start: 18px; }
+  :root:root .report-drawer .report-editorial-stack { gap: var(--report-space-2); }
+
+  /* Tables: numeric alignment, room for labels, fixed identifier only when
+     scrolling horizontally, visible focus, accessible keyboard scroll. */
+  :root:root .report-drawer .report-table-wrap {
+    overflow-x: auto; min-width: 0; max-width: 100%; border: 1px solid var(--report-table-line);
+    scrollbar-width: thin; overscroll-behavior-inline: contain;
+  }
+  :root:root .report-drawer .report-table {
+    width: 100%; min-width: 480px; border: 0; border-collapse: separate; border-spacing: 0;
+    font-size: var(--report-type-label); table-layout: auto; font-variant-numeric: tabular-nums;
+  }
+  :root:root .report-drawer .report-table.report-trend-table { min-width: 660px; }
+  :root:root .report-drawer .report-table:has(thead th:nth-child(8)) { min-width: 930px; }
+  :root:root .report-drawer .report-table :is(th,td) {
+    padding: 8px 10px; font-size: var(--report-type-label); line-height: 1.4;
+    border: 0; border-bottom: 1px solid var(--report-table-line); border-right: 1px solid var(--report-table-line);
+  }
+  :root:root .report-drawer .report-table :is(th,td):last-child { border-right: 0; }
+  :root:root .report-drawer .report-table thead th {
+    font-weight: 650; background: #e9f1ed; color: #244f3e; box-shadow: none;
+    vertical-align: bottom; white-space: normal; text-align: right;
+  }
+  :root:root .report-drawer .report-table tbody td {
+    background: #fff; color: #29444b; text-align: right; white-space: nowrap;
+  }
+  :root:root .report-drawer .report-table :is(thead th:first-child,tbody th[scope=row]) {
+    position: sticky; inset-inline-start: 0; z-index: 1; min-width: 116px; max-width: 195px;
+    text-align: left; white-space: normal; overflow-wrap: anywhere;
+    box-shadow: 1px 0 0 var(--report-table-line);
+  }
+  :root:root .report-drawer .report-table thead th:first-child { z-index: 2; background: #e9f1ed; }
+  :root:root .report-drawer .report-table tbody th[scope=row] {
+    color: #29444b; background: #fff; font-weight: 600;
+  }
+  :root:root .report-drawer .report-table tbody tr:nth-child(even)>:is(th,td) { background: #f6f8f7; }
+  :root:root .report-drawer .report-table tbody tr:last-child>:is(th,td) { border-bottom: 0; }
+  :root:root .report-drawer .report-table tbody tr:hover>:is(th,td) { background: #edf4ef; }
+  :root:root .report-drawer .report-signatures { gap: var(--report-space-3); }
+  :root:root .report-drawer .report-signature :is(strong,span) { font-size: var(--report-type-label); line-height: 1.4; }
+}
+
+@media screen and (max-width: 679px) {
+  :root:root .report-drawer { width: 100%; border-radius: 0; }
+  :root:root .report-drawer .report-drawer-body { padding: 8px 10px 16px; }
+  :root:root .report-drawer .report-printable-document { padding: 12px; gap: 20px; }
+  :root:root .report-drawer :is(.report-meta-grid,.report-kpi-grid,.report-module-grid,.report-comparison-grid) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  :root:root .report-drawer .report-analysis-grid { grid-template-columns: minmax(0,1fr); }
+  :root:root .reports-page .reports-metric-card { align-items: flex-start; }
+  :root:root .reports-page :is(.reports-hero,.reports-filter-panel,.reports-list-panel) { padding: 12px; }
+  :root:root .report-drawer .report-table :is(th,td) { padding: 8px; }
+}
+@media screen and (max-width: 370px) {
+  :root:root .report-drawer .report-document-title { grid-template-columns: minmax(0,1fr); }
+  :root:root .report-drawer .report-index-badge { width: 62px; height: 32px; }
+}
+@media screen and (pointer: coarse) {
+  :root:root :is(.reports-page,.report-modal,.report-drawer,.report-delete-modal) button:not([class*="backdrop"]) { min-width: 44px; min-height: 44px; }
+  :root:root :is(.reports-page,.report-modal,.report-drawer) :is(input,select,textarea) { min-height: 44px; font-size: 16px; }
+}

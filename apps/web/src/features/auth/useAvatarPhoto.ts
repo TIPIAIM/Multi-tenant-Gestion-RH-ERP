@@ -18,7 +18,11 @@ function readImage(blob: Blob, signal: AbortSignal): Promise<string> {
     const reader = new FileReader();
     const abort = () => reader.abort();
     const cleanup = () => signal.removeEventListener("abort", abort);
-    reader.onload = () => { cleanup(); typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Image illisible")); };
+    reader.onload = () => {
+      cleanup();
+      if (typeof reader.result === "string") resolve(reader.result);
+      else reject(new Error("Image illisible"));
+    };
     reader.onerror = () => { cleanup(); reject(new Error("Image illisible")); };
     reader.onabort = () => { cleanup(); reject(new DOMException("Chargement annulé", "AbortError")); };
     if (signal.aborted) { reject(new DOMException("Chargement annulé", "AbortError")); return; }
@@ -60,7 +64,7 @@ export default function useAvatarPhoto(path: string, params?: { userId?: string 
             message = data.error?.message || message;
           } catch { /* Preserve the useful status message. */ }
         }
-        throw new Error(message);
+        throw new Error(message, { cause: error });
       }
     },
     enabled: Boolean(user && enabled && path), staleTime: 30_000, gcTime: 120_000,

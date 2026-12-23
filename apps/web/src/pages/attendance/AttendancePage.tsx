@@ -345,7 +345,7 @@ export default function AttendancePage() {
             onClick={() => void refreshAttendance()}
             data-ui-action="compact"
             aria-label="Actualiser"
-            title="Actualiser"
+            data-tooltip="Actualiser"
           >
             <RefreshCw size={18} />
             <span className="ui-action-label">Actualiser</span>

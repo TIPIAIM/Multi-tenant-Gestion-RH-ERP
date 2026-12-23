@@ -365,7 +365,7 @@ export default function RoadmapsPage() {
               statsQuery.isFetching ||
               scopeQuery.isFetching
             }
-           data-ui-action="compact" aria-label="Actualiser" title="Actualiser">
+           data-ui-action="compact" aria-label="Actualiser" data-tooltip="Actualiser">
             <RefreshCw
               size={18}
               className={
@@ -384,7 +384,7 @@ export default function RoadmapsPage() {
             type="button"
             onClick={openCreateModal}
             disabled={!canCreateRoadmap}
-            title={
+            data-tooltip={
               canCreateRoadmap
                 ? "Créer votre feuille de route annuelle"
                 : scope?.configurationMessage ??
@@ -637,7 +637,7 @@ export default function RoadmapsPage() {
                   className="roadmaps-primary-button"
                   type="button"
                   onClick={openCreateModal}
-                 data-ui-action="compact" aria-label="Créer une feuille" title="Créer une feuille">
+                 data-ui-action="compact" aria-label="Créer une feuille" data-tooltip="Créer une feuille">
                   <Plus size={18} />
                   <span className="ui-action-label">Créer une feuille</span>
                 </button>
@@ -690,7 +690,7 @@ export default function RoadmapsPage() {
                     className="roadmap-view-button"
                     aria-haspopup="dialog"
                     onClick={(event) => { viewTriggerRef.current = event.currentTarget; setSelectedRoadmap(roadmap); }}
-                   data-ui-action="compact" data-tooltip="Consulter la feuille" title="Consulter la feuille"
+                   data-ui-action="compact" data-tooltip="Consulter la feuille"
                    aria-label={`Consulter la feuille : ${roadmap.title}`}>
                     <Eye size={20} aria-hidden="true" />
                   </button>

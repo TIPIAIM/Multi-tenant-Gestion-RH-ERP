@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   loginRequest,
   logoutRequest,
@@ -25,31 +26,8 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const SESSION_BOOTSTRAP_TIMEOUT_MS = 10_000;
-
-/**
- * Empêche l'interface de rester bloquée indéfiniment si l'API ne répond pas.
- * Le timeout ne produit pas d'erreur visible : il considère simplement
- * qu'aucune session n'a pu être restaurée et laisse afficher la page Login.
- */
-async function restoreSessionWithTimeout(): Promise<AuthenticatedUser | null> {
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
-
-  try {
-    return await Promise.race([
-      restoreSessionRequest(),
-      new Promise<null>((resolve) => {
-        timeoutId = setTimeout(() => resolve(null), SESSION_BOOTSTRAP_TIMEOUT_MS);
-      }),
-    ]);
-  } finally {
-    if (timeoutId) {
-      clearTimeout(timeoutId);
-    }
-  }
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<AuthenticatedUser | null>(null);
   const [isBootstrapping, setIsBootstrapping] = useState(true);
 
@@ -71,7 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const bootstrapSession = async (): Promise<void> => {
       try {
-        const restoredUser = await restoreSessionWithTimeout();
+        const restoredUser = await restoreSessionRequest();
 
         if (active) {
           setUser(restoredUser);
@@ -113,22 +91,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (input: LoginInput): Promise<AuthenticatedUser> => {
       const authenticatedUser = await loginRequest(input);
 
+      queryClient.removeQueries();
       setUser(authenticatedUser);
       setIsBootstrapping(false);
 
       return authenticatedUser;
     },
-    [],
+    [queryClient],
   );
 
   const logout = useCallback(async (): Promise<void> => {
     try {
       await logoutRequest();
     } finally {
+      queryClient.clear();
       setUser(null);
       setIsBootstrapping(false);
     }
-  }, []);
+  }, [queryClient]);
 
   const value = useMemo<AuthContextValue>(
     () => ({

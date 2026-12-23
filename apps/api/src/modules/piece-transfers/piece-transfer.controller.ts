@@ -8,6 +8,7 @@ import type {
 } from "express";
 import { AppError } from "../../core/errors/app-error.js";
 import {
+  addDiscussionParticipantsSchema,
   pieceTransferReactionSchema,
   forwardToAgentsSchema,
   markPieceTransferReadSchema,
@@ -24,6 +25,7 @@ import {
   updatePieceTransferMessageSchema,
 } from "./piece-transfer.schema.js";
 import {
+  addDiscussionParticipants,
   setPieceTransferReaction,
   forwardPieceTransferToAgents,
   getPieceTransferNotifications,
@@ -1187,6 +1189,16 @@ export async function markPieceTransferReadController(request: Request, response
     const { messageId } = markPieceTransferReadSchema.parse(request.body);
     await markPieceTransferMessagesRead(tenant, actor, id, messageId);
     response.json({ success: true, data: {} });
+  } catch (error) { next(error); }
+}
+
+export async function addDiscussionParticipantsController(request: Request, response: Response, next: NextFunction): Promise<void> {
+  try {
+    const { tenant, actor } = context(request);
+    const { id } = pieceTransferIdParamsSchema.parse(request.params);
+    const input = addDiscussionParticipantsSchema.parse(request.body);
+    const result = await addDiscussionParticipants(tenant, actor, id, input);
+    response.json({ success: true, data: result });
   } catch (error) { next(error); }
 }
 

@@ -574,7 +574,7 @@ export default function AgentsPage() {
             }
             data-ui-action="compact"
             aria-label="Actualiser"
-            title="Actualiser"
+            data-tooltip="Actualiser"
           >
             <RefreshCw
               size={18}
@@ -595,7 +595,7 @@ export default function AgentsPage() {
               type="button"
               onClick={openCreateModal}
               disabled={activeDirections.length === 0}
-              title={
+              data-tooltip={
                 activeDirections.length === 0
                   ? "Créez d’abord une Direction active."
                   : "Créer un dossier agent"
@@ -836,7 +836,7 @@ export default function AgentsPage() {
                   onClick={openCreateModal}
                   data-ui-action="compact"
                   aria-label="Créer un Agent"
-                  title="Créer un Agent"
+                  data-tooltip="Créer un Agent"
                 >
                   <Plus size={18} />
                   <span className="ui-action-label">Créer un Agent</span>
@@ -912,7 +912,7 @@ export default function AgentsPage() {
                       onClick={() => setSelectedAgentId(agent.id)}
                       data-ui-action="compact"
                       aria-label="Voir"
-                      title="Voir"
+                      data-tooltip="Voir"
                     >
                       <Eye size={17} />
                       <span className="ui-action-label">Voir</span>

@@ -1,0 +1,234 @@
+/* Messagerie RH : interface compacte, indépendante des styles de documents.
+   Les couleurs de l'organisation restent la référence. */
+@media screen {
+  :root:root .dashboard-content:has(.communication-workspace) {
+    padding: 4px 8px;
+  }
+  :root:root:has(.communication-workspace) .dashboard-page-heading h1 {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) {
+    --comm-accent: var(--tenant-primary,#046242);
+    --comm-surface: var(--tenant-surface,#fff);
+    --comm-text: var(--tenant-text,#172f3b);
+    --comm-muted: var(--tenant-muted,#526774);
+    --comm-border: var(--tenant-border,#e1e8e9);
+    --comm-soft: color-mix(in srgb,var(--comm-accent) 8%,var(--comm-surface));
+    --comm-canvas: color-mix(in srgb,var(--comm-accent) 3%,var(--comm-surface));
+    --comm-radius: 8px 0 8px 0;
+    --comm-target: 34px;
+  }
+  :root:root .communication-workspace {
+    width: 100%; max-width: none; margin: 0; min-width: 0; padding: 0;
+    display: flex; flex-direction: column; gap: 4px; background: transparent;
+    color: var(--comm-text); font-size: 13px; line-height: 1.5;
+  }
+  :root:root .communication-workspace .piece-transfer-chat-shell {
+    display: grid; grid-template-columns: minmax(250px, 320px) minmax(0,1fr);
+    width: 100%; height: var(--communication-height, calc(100dvh - 72px));
+    min-height: 0; border: 1px solid var(--comm-border); border-radius: var(--comm-radius);
+    overflow: hidden; box-shadow: none; background: var(--comm-surface);
+  }
+  :root:root .communication-workspace .piece-transfer-conversations-pane {
+    position: relative; display: flex; flex-direction: column; min-width: 0;
+    min-height: 0; background: var(--comm-surface); border-right: 1px solid var(--comm-border);
+  }
+  :root:root .communication-workspace :is(.communication-list-toolbar,.communication-subview-header) {
+    display: flex; position: relative; align-items: center; justify-content: space-between;
+    min-height: 44px; padding: 5px 8px; gap: 6px; margin: 0;
+    border-bottom: 1px solid var(--comm-border); flex: 0 0 auto;
+    background: var(--comm-surface);
+  }
+  :root:root .communication-workspace .communication-subview-header h2 {
+    flex: 1; min-width: 0; margin: 0; font-size: 14px; line-height: 1.35; font-weight: 650; color: var(--comm-text);
+  }
+  .communication-workspace-mark { margin-inline-start: 5px; color: var(--comm-accent); flex-shrink: 0; }
+  :root:root .communication-workspace .communication-workspace-tools { display: flex; align-items: center; justify-content: flex-end; gap: 3px; margin-left: auto; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) button.communication-tool-button {
+    display: inline-grid; place-items: center; flex: 0 0 var(--comm-target); width: var(--comm-target);
+    min-width: var(--comm-target); max-width: var(--comm-target); height: var(--comm-target); min-height: var(--comm-target);
+    margin: 0; padding: 0; border: 1px solid transparent; border-radius: var(--comm-radius);
+    color: var(--comm-accent); background: transparent; box-shadow: none; cursor: pointer;
+  }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) button.communication-tool-button > svg { width: 17px; height: 17px; flex-shrink: 0; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) button.communication-tool-button:is(:hover,[aria-expanded=true]):not(:disabled) { background: var(--comm-soft); color: var(--comm-accent); }
+  :root:root .communication-workspace button.communication-tool-button.is-primary { background: var(--comm-accent); color: var(--tenant-on-primary,#fff); }
+  .communication-stats-disclosure { display: flex; align-items: center; position: relative; }
+  .communication-workspace :is(.communication-list-toolbar,.communication-subview-header,.communication-admin-table-heading) .communication-stats-disclosure { position: static; }
+  :root:root .communication-workspace .communication-stats-popover {
+    position: absolute; z-index: 20; right: 8px; top: calc(100% + 3px); display: grid; gap: 2px;
+    width: min(268px,calc(100% - 16px)); max-height: min(65dvh,420px); overflow: auto; overscroll-behavior: contain;
+    box-sizing: border-box; padding: 5px; margin: 0; border: 1px solid var(--comm-border);
+    background: var(--comm-surface); color: var(--comm-text); border-radius: var(--comm-radius);
+    box-shadow: 0 8px 24px rgb(11 37 54 / 13%);
+  }
+  :root:root .communication-workspace .communication-stats-popover .communication-stat-row {
+    display: grid; grid-template-columns: 20px minmax(0,1fr) auto 13px; align-items: center; text-align: left;
+    gap: 6px; width: 100%; min-width: 0; min-height: 34px; padding: 5px 6px; margin: 0;
+    border: 0; border-radius: var(--comm-radius); background: transparent; color: var(--comm-text);
+    box-shadow: none; cursor: pointer; font-size: 12px; font-weight: 500; line-height: 1.35;
+  }
+  :root:root .communication-workspace .communication-stat-row:hover { background: var(--comm-soft); }
+  :root:root .communication-workspace .communication-stat-row strong { font-size: 12px; font-weight: 650; color: var(--comm-accent); font-variant-numeric: tabular-nums; text-align: end; }
+  .communication-stat-symbol { color: var(--comm-accent); display: grid; place-items: center; }
+  .communication-stat-label { min-width: 0; overflow-wrap: anywhere; }
+  .communication-stat-row > svg { color: var(--comm-muted); }
+  .communication-stats-error { color: #ae352c; font-size: 12px; margin: 3px 6px; }
+  :root:root .communication-workspace .piece-transfer-conversation-search {
+    flex: 0 0 auto; min-height: 36px; margin: 7px 8px; padding: 0 9px; gap: 6px;
+    border: 1px solid var(--comm-border); border-radius: var(--comm-radius); background: var(--comm-canvas); color: var(--comm-muted);
+  }
+  :root:root .communication-workspace .piece-transfer-conversation-search input {
+    min-height: 34px; width: 100%; min-width: 0; padding: 0; margin: 0;
+    font-size: 13px; border: 0; background: transparent; color: var(--comm-text); box-shadow: none;
+  }
+  :root:root .communication-workspace .piece-transfer-conversation-search input:focus { box-shadow: none; outline: none; }
+  :root:root .communication-workspace .piece-transfer-conversation-search:focus-within { outline: 2px solid var(--comm-accent); outline-offset: 1px; }
+  :root:root .communication-workspace .communication-search-clear {
+    display: inline-grid; place-items: center; width: 28px; min-width: 28px; min-height: 28px; padding: 0;
+    color: var(--comm-muted); background: transparent; border: 0; border-radius: var(--comm-radius);
+  }
+  :root:root .communication-workspace .piece-transfer-conversation-filters { flex: 0 0 auto; display: flex; gap: 4px; padding: 0 8px 7px; flex-wrap: wrap; }
+  :root:root .communication-workspace .piece-transfer-conversation-filters button {
+    min-height: 27px; padding: 4px 8px; font-size: 11px; font-weight: 600;
+    border-radius: var(--comm-radius); color: var(--comm-muted); border-color: var(--comm-border); background: var(--comm-surface);
+  }
+  :root:root .communication-workspace .piece-transfer-conversation-filters button.is-active { color: var(--comm-accent); background: var(--comm-soft); border-color: var(--comm-accent); }
+  :root:root .communication-workspace .piece-transfer-conversation-list { padding: 2px 5px; flex: 1 1 0; overflow: auto; overscroll-behavior: contain; }
+  :root:root .communication-workspace .piece-transfer-conversation-item {
+    width: 100%; margin: 0; padding: 8px 6px; min-height: 58px; gap: 8px; align-items: center;
+    border: 0; border-bottom: 1px solid var(--comm-border); border-radius: var(--comm-radius); background: var(--comm-surface); box-shadow: none;
+  }
+  :root:root .communication-workspace .piece-transfer-conversation-item.is-active { background: var(--comm-soft); box-shadow: inset 2px 0 var(--comm-accent); }
+  :root:root .communication-workspace .piece-transfer-conversation-avatar { width: 36px; height: 36px; flex-basis: 36px; font-size: 11px; border: 0; background: var(--comm-soft); color: var(--comm-accent); }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .communication-person-avatar svg { width: 16px; height: 16px; }
+  :root:root .communication-workspace .piece-transfer-conversation-line strong { font-size: 13px; font-weight: 650; color: var(--comm-text); line-height: 1.4; }
+  :root:root .communication-workspace .piece-transfer-conversation-line time { font-size: 10px; color: var(--comm-muted); font-variant-numeric: tabular-nums; }
+  :root:root .communication-workspace .piece-transfer-conversation-line.is-preview { margin-top: 3px; }
+  :root:root .communication-workspace .piece-transfer-conversation-line.is-preview > span:first-child { display: block; font-size: 11.5px; font-weight: 400; color: var(--comm-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :root:root .communication-workspace .piece-transfer-conversation-line.is-preview > span:first-child svg { display: inline; vertical-align: -2px; margin-right: 4px; }
+  :root:root .communication-workspace .piece-transfer-conversation-copy small { font-size: 10px; color: var(--comm-muted); margin: 2px 0 0; }
+  .communication-sender-preview { font-weight: 550; }
+  :root:root .communication-workspace .piece-transfer-unread-badge { min-width: 17px; min-height: 17px; padding: 1px 4px; font-size: 10px; line-height: 15px; border-radius: 9px; font-variant-numeric: tabular-nums; }
+  :root:root .communication-workspace .piece-transfer-conversation-line.is-preview .piece-transfer-unread-badge { flex: 0 0 auto; display: inline-grid; place-items: center; background: var(--comm-accent); color: var(--tenant-on-primary,#fff); }
+  :root:root .communication-workspace .piece-transfer-chat-empty-mark { width: 48px; height: 48px; border-radius: var(--comm-radius); background: var(--comm-soft); color: var(--comm-accent); }
+  :root:root .communication-workspace .piece-transfer-chat-empty { background: var(--comm-canvas); color: var(--comm-muted); gap: 7px; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-chat-header {
+    min-height: 46px; padding: 5px 8px; gap: 7px; grid-template-columns: auto auto minmax(0,1fr) auto;
+    background: var(--comm-surface); border-color: var(--comm-border); flex-shrink: 0;
+  }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-chat-avatar { width: 32px; height: 32px; flex-basis: 32px; background: var(--comm-soft); color: var(--comm-accent); font-size: 11px; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-chat-title { grid-column: auto; text-align: start; min-width: 0; padding: 0; height: auto; border: 0; box-shadow: none; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-chat-title strong { font-size: 13px; line-height: 1.3; color: var(--comm-text); font-weight: 650; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-chat-title span { font-size: 10.5px; line-height: 1.4; color: var(--comm-muted); font-weight: 400; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-chat-header-actions { display: flex; align-items: center; gap: 2px; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) :is(.piece-transfer-chat-header-actions > button,.piece-transfer-chat-menu-wrap > button,.piece-transfer-chat-back) {
+    width: var(--comm-target); min-width: var(--comm-target); height: var(--comm-target); min-height: var(--comm-target);
+    padding: 0; margin: 0; border-radius: var(--comm-radius); background: transparent; color: var(--comm-accent); border: 0; box-shadow: none;
+  }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) :is(.piece-transfer-chat-header-actions,.piece-transfer-chat-back) svg { width: 16px; height: 16px; }
+  :root:root .communication-workspace .piece-transfer-chat-panel:not(.piece-transfer-chat-empty) { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--comm-canvas); }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-chat-messages { flex: 1 1 0; min-width: 0; min-height: 0; padding: 14px clamp(10px,2vw,24px); gap: 9px; background: var(--comm-canvas); overflow: auto; overscroll-behavior: contain; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-chat-day-chip { font-size: 10.5px; padding: 4px 8px; color: var(--comm-muted); background: var(--comm-surface); border-radius: var(--comm-radius); }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-bubble {
+    max-width: min(84%, 640px); min-width: 0; padding: 7px 10px; border-radius: var(--comm-radius);
+    color: var(--comm-text); border: 1px solid var(--comm-border); box-shadow: 0 1px 2px rgb(11 37 54 / 4%);
+  }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-bubble.is-mine { background: var(--comm-soft); }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-bubble.is-theirs { background: var(--comm-surface); }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .communication-message-unit > .piece-transfer-bubble { max-width: 100%; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-bubble p { color: inherit; font-size: 14px; line-height: 1.48; margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-bubble .piece-transfer-bubble-meta { gap: 4px; min-height: 20px; margin-top: 3px; font-size: 10px; color: var(--comm-muted); line-height: 1.3; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-bubble .piece-transfer-bubble-meta :is(time,span) { color: inherit; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-bubble .piece-transfer-bubble-meta .communication-message-receipt { font-size: 10px; color: var(--comm-muted); }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-bubble .piece-transfer-bubble-meta .communication-message-receipt.is-read { color: #1765c1; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .communication-message-receipt svg { width: 15px; height: 15px; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-bubble .piece-transfer-bubble-meta .communication-message-more {
+    border: 0; border-radius: var(--comm-radius); padding: 0; margin: 0;
+    width: 24px; height: 24px; min-width: 24px; min-height: 24px; background: transparent; color: var(--comm-muted);
+  }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-bubble .piece-transfer-bubble-meta .communication-message-more:hover { background: var(--comm-soft); }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .communication-message-action-strip {
+    display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 3px; min-width: min(180px,100%);
+    padding-top: 5px; margin-top: 4px; border-top: 1px solid var(--comm-border);
+  }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .communication-message-action-strip button {
+    display: inline-grid; place-items: center; height: 32px; width: 32px; min-width: 32px; min-height: 32px;
+    padding: 0; margin: 0; border: 0; border-radius: var(--comm-radius); background: var(--comm-surface); color: var(--comm-accent); box-shadow: none;
+  }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .communication-message-action-strip button svg { width: 15px; height: 15px; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .communication-message-action-strip button.is-delete { color: #ba352e; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .communication-message-action-strip button:not(:disabled):hover { background: var(--comm-soft); }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .communication-message-unit .communication-reactions button {
+    font-size: 15px; min-height: 28px; padding: 2px 5px; border-radius: var(--comm-radius); border: 1px solid var(--comm-border); background: var(--comm-surface);
+  }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .communication-message-unit .communication-reactions button span { font-size: 10px; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .communication-message-unit .communication-reactions button[aria-pressed=true] { background: var(--comm-soft); outline: 1px solid var(--comm-accent); box-shadow: none; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-chat-composer {
+    position: relative; flex: 0 0 auto; display: grid; grid-template-columns: repeat(3,var(--comm-target)) minmax(0,1fr) var(--comm-target);
+    align-items: end; padding: 6px 8px max(6px,env(safe-area-inset-bottom)); gap: 4px; border-top: 1px solid var(--comm-border); background: var(--comm-surface);
+  }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-chat-composer textarea {
+    color: var(--comm-text); font-size: 14px; line-height: 1.45; min-width: 0; min-height: 44px; padding: 11px 10px;
+    border-radius: var(--comm-radius); border: 1px solid var(--comm-border); background: var(--comm-canvas);
+  }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-chat-composer :is(.communication-emoji-toggle,.piece-transfer-chat-attach,.communication-voice-start,.piece-transfer-chat-send) {
+    width: var(--comm-target); min-width: var(--comm-target); height: 44px; min-height: 44px; padding: 0; border-radius: var(--comm-radius);
+  }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-chat-composer :is(.communication-emoji-toggle,.piece-transfer-chat-attach,.communication-voice-start,.piece-transfer-chat-send) svg { width: 17px; height: 17px; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-chat-send { background: var(--comm-accent); color: var(--tenant-on-primary,#fff); }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-chat-send:disabled { background: var(--comm-soft); color: var(--comm-muted); }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .communication-voice-recorder:not(.phase-idle) {
+    padding: 7px; gap: 6px; background: var(--comm-canvas); border-radius: var(--comm-radius); border-color: var(--comm-border);
+  }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .communication-voice-status { flex: 1; font-size: 12px; line-height: 1.4; color: var(--comm-text); }
+  .communication-recording-dot.is-paused { background: #a78a43; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .communication-voice-actions { gap: 3px; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .communication-voice-actions button { width: var(--comm-target); height: var(--comm-target); min-height: var(--comm-target); min-width: var(--comm-target); padding: 0; border-radius: var(--comm-radius); }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .communication-audio-card.communication-audio-compact { border-radius: var(--comm-radius); background: var(--comm-canvas); padding: 6px; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .communication-audio-card .communication-audio-play { background: var(--comm-accent); color: var(--tenant-on-primary,#fff); }
+  :root:root .communication-workspace :is(.piece-transfer-personal-files,.piece-transfer-admin-workspace-v5) {
+    width: 100%; min-height: calc(100dvh - 76px); padding: 0; gap: 8px; background: var(--comm-surface);
+    border: 1px solid var(--comm-border); border-radius: var(--comm-radius); box-shadow: none;
+  }
+  :root:root .communication-workspace .piece-transfer-admin-head-v5 { padding: 6px 8px; min-height: 44px; border-bottom: 1px solid var(--comm-border); margin: 0; background: var(--comm-surface); }
+  :root:root .communication-workspace .communication-admin-heading { display: flex; align-items: center; gap: 6px; }
+  :root:root .communication-workspace .communication-admin-heading strong { font-size: 13px; }
+  :root:root .communication-workspace .communication-admin-read-table { overflow: visible; padding: 8px; border-radius: var(--comm-radius); }
+  :root:root .communication-workspace .communication-admin-table-heading { display: flex; align-items: center; position: relative; gap: 6px; padding: 4px 0; }
+  :root:root .communication-workspace .communication-admin-table-heading strong { flex: 1; font-size: 13px; }
+  :root:root .communication-workspace .communication-read-explanation { font-size: 11px; color: var(--comm-muted); margin: 0 0 5px; }
+  :root:root .communication-workspace .piece-transfer-admin-stats-v5 { padding: 0 8px; gap: 8px; }
+}
+
+@media screen and (min-width: 768px) {
+  :root:root .communication-workspace .piece-transfer-chat-panel .piece-transfer-chat-header { grid-template-columns: auto minmax(0,1fr) auto; }
+  :root:root .communication-workspace .piece-transfer-chat-panel .piece-transfer-chat-back { display: none; }
+}
+
+@media screen and (max-width: 767px) {
+  :root:root .dashboard-content:has(.communication-workspace) { padding: 0; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) { --comm-target: 44px; }
+  :root:root .communication-workspace .piece-transfer-chat-shell { display: flex; flex-direction: column; border: 0; border-radius: 0; height: var(--communication-height,calc(100dvh - 60px)); }
+  :root:root .communication-workspace .piece-transfer-conversations-pane { height: 100%; flex: 1 1 0; border: 0; }
+  :root:root .communication-workspace .piece-transfer-chat-shell:not(.has-selection) .piece-transfer-chat-panel { display: none; }
+  :root:root .communication-workspace .piece-transfer-chat-shell.has-selection .piece-transfer-conversations-pane { display: none; }
+  :root:root .communication-workspace .piece-transfer-chat-shell.has-selection .piece-transfer-chat-panel { display: flex; flex: 1 1 0; height: 100%; }
+  :root:root .communication-workspace .communication-list-toolbar { min-height: 52px; }
+  :root:root .communication-workspace .communication-stat-row { min-height: 44px; }
+  :root:root .communication-workspace .piece-transfer-conversation-search input { min-height: 40px; font-size: 16px; }
+  :root:root .communication-workspace .communication-search-clear { min-width: 36px; min-height: 36px; }
+  :root:root .communication-workspace .piece-transfer-conversation-filters button { min-height: 34px; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-chat-avatar { display: grid; width: 30px; height: 30px; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-chat-header { min-height: 52px; grid-template-columns: auto auto minmax(0,1fr) auto; gap: 3px; padding: 4px; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-chat-header-actions > button[aria-label="Informations"] { display: none; } /* Le titre ouvre les mêmes informations. */
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-chat-back { display: grid; place-items: center; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-chat-messages { padding: 9px 8px; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) :is(.communication-message-unit,.piece-transfer-bubble) { max-width: 93%; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-chat-composer { gap: 2px; padding-inline: 4px; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-chat-composer textarea { font-size: 16px; padding-inline: 8px; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .piece-transfer-bubble .piece-transfer-bubble-meta .communication-message-more { width: 36px; min-width: 36px; height: 36px; min-height: 36px; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .communication-message-action-strip button { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
+  :root:root :is(.communication-workspace,.piece-transfer-drawer-layer) .communication-message-unit .communication-reactions button { min-height: 36px; }
+}

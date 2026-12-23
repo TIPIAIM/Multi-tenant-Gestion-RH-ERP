@@ -14,6 +14,7 @@ import type {
   UpdateEvaluationInput,
 } from "../../features/evaluations/evaluation.types";
 import "./evaluation-page.css";
+import "./evaluation-ui.css";
 
 type EvaluationFormMode = "CREATE" | "EDIT";
 
@@ -71,7 +72,7 @@ export default function EvaluationFormModal({
   onClose,
   onSubmit,
 }: EvaluationFormModalProps) {
-  const defaultPeriod = useMemo(getDefaultPeriod, []);
+  const [defaultPeriod] = useState(getDefaultPeriod);
 
   const [agentId, setAgentId] = useState(
     evaluation?.agentId ?? "",

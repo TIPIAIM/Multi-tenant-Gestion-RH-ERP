@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Search, UsersRound } from "lucide-react";
 import type { PieceTransferAdminOverview } from "../../features/piece-transfers/piece-transfer.types";
+import CommunicationStatsMenu from "./CommunicationStatsMenu";
 
 function formatRole(value: string): string {
   const labels: Record<string, string> = {
@@ -39,26 +40,23 @@ export default function CommunicationAdminReadStats({ overview, onNavigate }: {
     tableRef.current?.focus({ preventScroll: true });
   }
   if (!overview) return <div className="piece-transfer-chat-list-state">Aucune donnée.</div>;
-  const metric = (label: string, value: number, onClick: () => void) => (
-    <button type="button" key={label} onClick={onClick} aria-label={`${label} : ${value}. Consulter`}>
-      <span>{label}</span><strong>{new Intl.NumberFormat("fr-FR").format(value ?? 0)}</strong><small>Consulter →</small>
-    </button>
-  );
+  const metric = (label: string, value: number, onClick: () => void) => ({ label, value, onClick });
   return <div className="piece-transfer-admin-stats-v5">
-    <div className="piece-transfer-admin-summary-v5 communication-admin-summary">
-      {metric("Messages envoyés", overview.totals.messagesSent, () => onNavigate("MESSAGES"))}
-      {metric("Messages reçus", overview.totals.messagesReceived, () => onNavigate("MESSAGES"))}
-      {metric("Fichiers envoyés", overview.totals.filesSent, () => onNavigate("FILES"))}
-      {metric("Fichiers reçus", overview.totals.filesReceived, () => onNavigate("FILES"))}
-      {metric("Communications initiées", overview.totals.communicationsStarted, () => onNavigate("MESSAGES"))}
-      {metric("Communications reçues", overview.totals.communicationsReceived, () => onNavigate("MESSAGES"))}
-      {metric("Messages lus", overview.totals.messagesRead, () => inspect("ALL"))}
-      {metric("Messages non ouverts", overview.totals.messagesUnread, () => inspect("UNREAD"))}
-      {metric("Agents avec des non lus", overview.totals.agentsWithUnread, () => inspect("UNREAD"))}
-    </div>
     <div className="piece-transfer-agent-table-v5 communication-admin-read-table" ref={tableRef} tabIndex={-1}>
-      <header><UsersRound size={18} /><strong>Activité et lecture par agent</strong></header>
-      <p className="communication-read-explanation">Les compteurs de lecture portent sur les messages des communications actives, hors messages supprimés. L’activité historique reste affichée.</p>
+      <header className="communication-admin-table-heading"><UsersRound size={16} /><strong>Lecture par agent</strong>
+        <CommunicationStatsMenu label="Statistiques globales" items={[
+          metric("Messages envoyés", overview.totals.messagesSent, () => onNavigate("MESSAGES")),
+          metric("Messages reçus", overview.totals.messagesReceived, () => onNavigate("MESSAGES")),
+          metric("Fichiers envoyés", overview.totals.filesSent, () => onNavigate("FILES")),
+          metric("Fichiers reçus", overview.totals.filesReceived, () => onNavigate("FILES")),
+          metric("Communications initiées", overview.totals.communicationsStarted, () => onNavigate("MESSAGES")),
+          metric("Communications reçues", overview.totals.communicationsReceived, () => onNavigate("MESSAGES")),
+          metric("Messages lus", overview.totals.messagesRead, () => inspect("ALL")),
+          metric("Messages non ouverts", overview.totals.messagesUnread, () => inspect("UNREAD")),
+          metric("Agents avec des non lus", overview.totals.agentsWithUnread, () => inspect("UNREAD")),
+        ]} />
+      </header>
+      <small className="communication-read-explanation" title="Historique conservé : seuls les messages actifs et non supprimés sont comptés dans les lectures.">Lecture des messages actifs, hors suppressions.</small>
       <div className="communication-admin-filters">
         <label className="communication-admin-search"><Search size={16} aria-hidden="true" /><input aria-label="Rechercher un agent" placeholder="Nom, matricule, service ou email…" value={search} onChange={event => setSearch(event.target.value)} /></label>
         <label>Lecture<select value={filter} onChange={event => setFilter(event.target.value as Filter)}>

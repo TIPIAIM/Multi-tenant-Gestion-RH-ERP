@@ -1,9 +1,9 @@
 import { tenantDocumentMarksRouter } from "./settings-document-marks.js";
-import { env } from "../../config/env.js";
+import { isTrustedRequestOrigin } from "../../config/web-origin.js";
 import { Router, type RequestHandler } from "express";
 import { AppError } from "../../core/errors/app-error.js";
 import { settingsLogoUploadMiddleware } from "./settings-logo.upload.js";
-import { requireAuth } from "../../middlewares/auth.middleware.js";
+import { optionalAuth, requireAuth } from "../../middlewares/auth.middleware.js";
 import { tenantContextMiddleware } from "../../middlewares/tenant-context.middleware.js";
 import {
   uploadSettingsLogoController,
@@ -25,9 +25,6 @@ export const settingsRouter = Router();
 
 // Les lectures publiques restent possibles pour un espace explicitement choisi.
 // Lorsqu’un JWT valide existe, son tenant prévaut sur le header et le cookie.
-const optionalAuth: RequestHandler = (request, response, next) => {
-  void requireAuth(request, response, () => next());
-};
 settingsRouter.get(
   "/public",
   optionalAuth,
@@ -36,11 +33,9 @@ settingsRouter.get(
 );
 settingsRouter.use(requireAuth, tenantContextMiddleware);
 settingsRouter.use((request, _response, next) => {
-  const origin = request.get("origin");
   if (
     !["GET", "HEAD", "OPTIONS"].includes(request.method) &&
-    origin &&
-    origin !== new URL(env.webUrl).origin
+    !isTrustedRequestOrigin(request)
   ) {
     next(
       new AppError(

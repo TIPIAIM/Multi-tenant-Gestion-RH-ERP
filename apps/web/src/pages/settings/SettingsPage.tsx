@@ -416,7 +416,7 @@ export default function SettingsPage() {
             onClick={() => void refreshAll()}
             data-ui-action="compact"
             aria-label="Actualiser"
-            title="Actualiser"
+            data-tooltip="Actualiser"
           >
             <RefreshCw size={16} />
             <span className="ui-action-label"> Actualiser</span>
@@ -428,7 +428,7 @@ export default function SettingsPage() {
             disabled={exportMutation.isPending}
             data-ui-action="compact"
             aria-label="Exporter"
-            title="Exporter"
+            data-tooltip="Exporter"
           >
             <Download size={16} />
             <span className="ui-action-label"> Exporter</span>
@@ -439,7 +439,7 @@ export default function SettingsPage() {
             onClick={() => {setHistoryPage(1);setHistoryOpen(true);}}
             data-ui-action="compact"
             aria-label="Historique"
-            title="Historique"
+            data-tooltip="Historique"
           >
             <History size={16} />
             <span className="ui-action-label"> Historique</span>

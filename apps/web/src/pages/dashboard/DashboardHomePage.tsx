@@ -352,6 +352,9 @@ export default function DashboardHomePage() {
           <button
             className="db-button"
             type="button"
+            data-ui-action="compact"
+            data-tooltip="Exporter la synthèse"
+            aria-label="Exporter la synthèse"
             disabled={!hasData}
             onClick={exportData}
           >
@@ -361,6 +364,9 @@ export default function DashboardHomePage() {
           <button
             className="db-button"
             type="button"
+            data-ui-action="compact"
+            data-tooltip={d.isFetching ? "Actualisation en cours" : "Actualiser"}
+            aria-label={d.isFetching ? "Actualisation en cours" : "Actualiser"}
             disabled={d.isFetching || d.settingsState.isLoading}
             onClick={() => {
               if (d.settingsState.isError) void d.settingsState.refetch();

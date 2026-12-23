@@ -9,6 +9,7 @@ import {
   tenantContextMiddleware,
 } from "../../middlewares/tenant-context.middleware.js";
 import {
+  addDiscussionParticipantsController,
   setPieceTransferReactionController,
   forwardPieceTransferToAgentsController,
   getPieceTransferNotificationsController,
@@ -123,6 +124,7 @@ pieceTransferRouter.get(
   "/:id",
   getPieceTransferController,
 );
+pieceTransferRouter.post("/:id/participants", addDiscussionParticipantsController);
 
 pieceTransferRouter.get(
   "/:id/view",

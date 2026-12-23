@@ -22,6 +22,7 @@ import type { ManagementReport } from "../../features/reports/report.types";
 import "./report-page.css";
 import "./reports-ui.css";
 import { useReportDialog } from "./use-report-dialog";
+import { normalizeReportText, normalizeReportParagraphs, reportColumnGroups, reportColumnWidths, safeReportBreaks, paginateReport, type ReportRange, type ReportTableRange } from "./report-export-layout";
 type Props = {
   report: ManagementReport;
   isSubmitting: boolean;
@@ -120,25 +121,6 @@ function safeFileName(value: string): string {
   return normalized || "rapport-rh";
 }
 
-/**
- * Normalise le texte destiné aux exports bureautiques.
- *
- * Objectif :
- * - conserver des espaces humains entre chiffres et unités/mots ;
- * - supprimer les retours/espaces techniques issus du DOM ;
- * - stabiliser les séparateurs utilisés dans les rapports.
- */
-function normalizeReportText(value?: string | null): string {
-  return (value ?? "")
-    .replace(/\u00a0/g, " ")
-    .replace(/[ \t\r\n]+/g, " ")
-    .replace(/(\d)(\p{L})/gu, "$1 $2")
-    .replace(/(\d)\s*%/g, "$1 %")
-    .replace(/\s*·\s*/g, " · ")
-    .replace(/\s+([,.;!?])/g, "$1")
-    .trim();
-}
-
 function decorateReportTables(root: HTMLElement): void {
   root.querySelectorAll<HTMLTableElement>(".report-table").forEach((table) => {
     table.style.width = "100%";
@@ -146,30 +128,40 @@ function decorateReportTables(root: HTMLElement): void {
     table.style.minWidth = "0";
     table.style.tableLayout = "fixed";
     table.style.borderCollapse = "collapse";
+    const columns = Math.max(0, ...Array.from(table.rows, row => row.cells.length));
+    const group = document.createElement("colgroup");
+    reportColumnWidths(columns).forEach(width => {
+      const col = document.createElement("col");
+      col.style.width = width + "%";
+      group.appendChild(col);
+    });
+    table.querySelectorAll("colgroup").forEach(existing => existing.remove());
+    table.insertBefore(group, table.caption?.nextSibling ?? table.firstChild);
 
     table.querySelectorAll<HTMLTableCellElement>("th, td").forEach((cell) => {
       cell.style.whiteSpace = "normal";
       cell.style.overflowWrap = "anywhere";
       cell.style.wordBreak = "normal";
+      cell.style.textAlign = cell.cellIndex === 0 ? "left" : "right";
     });
 
     table
       .querySelectorAll<HTMLTableRowElement>("tbody tr")
       .forEach((row, index) => {
-        row.style.backgroundColor = index % 2 === 0 ? "#ffffff" : "#eef7f1";
+        row.style.backgroundColor = index % 2 === 0 ? "#ffffff" : "#f5f7f6";
 
-        row.querySelectorAll<HTMLTableCellElement>("td").forEach((cell) => {
-          cell.style.borderColor = "#9fbea9";
+        row.querySelectorAll<HTMLTableCellElement>("td, th[scope=row]").forEach((cell) => {
+          cell.style.borderColor = "#d7dfdb";
           cell.style.borderWidth = "1px";
           cell.style.borderStyle = "solid";
         });
 
         const firstCell =
-          row.querySelector<HTMLTableCellElement>("td:first-child");
+          row.querySelector<HTMLTableCellElement>(":is(td,th):first-child");
 
         if (firstCell) {
           firstCell.style.backgroundColor =
-            index % 2 === 0 ? "#f7fbf8" : "#e5f2e9";
+            index % 2 === 0 ? "#ffffff" : "#f5f7f6";
           firstCell.style.fontWeight = "700";
         }
       });
@@ -178,7 +170,7 @@ function decorateReportTables(root: HTMLElement): void {
 
 function prepareExportClone(): HTMLElement | null {
   const source = document.querySelector<HTMLElement>(
-    ".report-printable-document",
+    ".report-drawer .report-printable-document",
   );
 
   if (!source) {
@@ -189,12 +181,34 @@ function prepareExportClone(): HTMLElement | null {
 
   clone
     .querySelectorAll(
-      ".report-official-letterhead, .report-document-footer, .report-screen-only",
+      ".report-screen-only",
     )
     .forEach((element) => element.remove());
 
   clone.classList.add("report-export-clone");
 
+  // A4: retain the unit identifier and all indicators in balanced groups.
+  clone.querySelectorAll<HTMLTableElement>(".report-table").forEach(table => {
+    const columnCount = Math.max(0, ...Array.from(table.rows, row => row.cells.length));
+    const groups = reportColumnGroups(columnCount);
+    const wrapper = table.closest(".report-table-wrap");
+    if (groups.length <= 1 || !wrapper) return;
+    groups.forEach((group, index) => {
+      const copy = wrapper.cloneNode(true) as HTMLElement;
+      const part = copy.querySelector<HTMLTableElement>("table");
+      if (!part) return;
+      Array.from(part.rows).forEach(row => {
+        Array.from(row.cells).forEach((cell, column) => {
+          if (!group.includes(column)) cell.remove();
+        });
+      });
+      const caption = part.createCaption();
+      caption.textContent = "Indicateurs — " + (index + 1) + "/" + groups.length;
+      copy.removeAttribute("tabindex");
+      wrapper.before(copy);
+    });
+    wrapper.remove();
+  });
   decorateReportTables(clone);
 
   clone
@@ -530,6 +544,91 @@ function exportDocumentCss(): string {
   `;
 }
 
+
+/* Editorial styles shared by printed and PDF exports. */
+const editorialDocumentCss = `
+  @page { size: A4 portrait; margin: 18mm 16mm 18mm; }
+  :root:root .report-export-clone {
+    display: block !important; background: white !important; color: #24343a;
+    font-family: Georgia, "Times New Roman", serif; font-size: 11.5pt; font-variant-numeric: tabular-nums;
+    line-height: 1.48; border: 0 !important; box-shadow: none !important;
+  }
+  :root:root .report-export-host { width: 720px !important; }
+  :root:root .report-export-host .report-export-clone { width: 720px !important; max-width: 720px !important; padding: 0 !important; }
+  :root:root .report-export-clone .report-document-title {
+    display: block; padding: 0 0 12pt; margin: 0 0 12pt; border: 0;
+    border-bottom: 2pt solid #195941; border-radius: 0; background: white;
+    break-inside: avoid;
+  }
+  :root:root .report-export-clone .report-document-kicker { font-family: Arial,sans-serif; font-size: 8pt; letter-spacing: .06em; color:#195941; }
+  :root:root .report-export-clone .report-document-title h1 { font-family: Georgia,serif; font-size: 22pt; font-weight: 700; color: #172f36; margin: 6pt 0; line-height: 1.18; }
+  :root:root .report-export-clone .report-document-title p { font-size: 10pt; color: #475b60; }
+  :root:root .report-export-clone .report-index-badge {
+    display: inline-block; width: auto; height: auto; margin-top: 7pt; font: 700 10pt Arial,sans-serif;
+    background: #eef3ef; color: #195941; border: 0; border-radius: 0; padding: 5pt 8pt;
+  }
+  :root:root .report-export-clone .report-index-badge::before { content: "Indice de performance : "; }
+  :root:root .report-export-clone .report-section {
+    display: block; margin: 17pt 0 0; break-inside: auto; page-break-inside: auto;
+  }
+  :root:root .report-export-clone .report-section-title {
+    display: block; font: 700 13pt/1.3 Georgia,serif; color: #195941;
+    background: white; border: 0; border-bottom: 1pt solid #cbd8d0;
+    padding: 0 0 5pt; margin: 0 0 9pt; text-transform: none; letter-spacing: normal;
+    break-after: avoid; page-break-after: avoid;
+  }
+  :root:root .report-export-clone :is(.report-section p,.report-executive-summary,.report-director-note,.report-list,.report-source-list) {
+    font-size: 11pt; line-height: 1.55; color: #24343a; text-align: left;
+    white-space: pre-line; margin-bottom: 7pt; overflow-wrap: anywhere; orphans: 3; widows: 3;
+  }
+  :root:root .report-export-clone :is(.report-meta-grid,.report-kpi-grid,.report-module-grid,.report-analysis-grid,.report-comparison-grid) {
+    display: grid; gap: 7pt; margin-bottom: 9pt; break-inside: auto;
+  }
+  :root:root .report-export-clone :is(.report-meta-grid,.report-module-grid,.report-analysis-grid) { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
+  :root:root .report-export-clone :is(.report-kpi-grid,.report-comparison-grid) { grid-template-columns: repeat(3,minmax(0,1fr)) !important; }
+  :root:root .report-export-clone :is(.report-meta-card,.report-kpi-card,.report-module-card,.report-analysis-card,.report-comparison-grid article) {
+    padding: 7pt 8pt; border: 1pt solid #d9e1dc; border-radius: 0; background: white;
+    font-family: Arial,sans-serif; break-inside: avoid; page-break-inside: avoid;
+  }
+  :root:root .report-export-clone :is(.report-meta-card,.report-kpi-card,.report-module-card,.report-comparison-grid article) span { color: #536563; font-size: 9pt; }
+  :root:root .report-export-clone :is(.report-meta-card,.report-kpi-card,.report-module-card,.report-comparison-grid article,.report-analysis-card) strong {
+    display: block; font-size: 11pt; line-height: 1.4; color: #172f36;
+  }
+  :root:root .report-export-clone :is(.report-meta-card,.report-kpi-card,.report-module-card) small { font-size: 9pt; line-height: 1.4; color: #475b60; }
+  :root:root .report-export-clone :is(.report-editorial-block,.report-executive-summary,.report-director-note,.report-warning-box) {
+    padding: 4pt 0; border: 0; border-radius: 0; background: white;
+    break-inside: auto; page-break-inside: auto;
+  }
+  :root:root .report-export-clone .report-editorial-block.is-confidential { border-left: 2pt solid #a88635; padding-left: 8pt; }
+  :root:root .report-export-clone .report-editorial-block h4 { font: 700 11pt/1.4 Georgia,serif; color: #195941; margin: 4pt 0; break-after: avoid; }
+  :root:root .report-export-clone .report-table-wrap { margin: 8pt 0 12pt; overflow: visible !important; min-width:0; max-width:100%; }
+  :root:root .report-export-clone .report-table {
+    width: 100% !important; min-width: 0 !important; table-layout: fixed !important;
+    font-family: Arial,sans-serif; font-size: 9.5pt !important; border-collapse: collapse !important;
+  }
+  :root:root .report-export-clone .report-table :is(th,td) {
+    font-size: 9.5pt !important; padding: 5.5pt 5pt !important; white-space:normal !important;
+    overflow-wrap:anywhere !important; border: .5pt solid #d7dfdb !important; line-height: 1.35 !important;
+  }
+  :root:root .report-export-clone .report-table caption { text-align: left; font: 700 9pt/1.35 Arial,sans-serif; margin: 5pt 0; color: #475b60; break-after: avoid; }
+  :root:root .report-export-clone .report-table thead th { color: #195941 !important; background: #e9f0eb !important; box-shadow: none !important; font-weight: 700; }
+  :root:root .report-export-clone .report-table tbody th[scope=row] { color: #24343a !important; background: white !important; box-shadow: none !important; font-weight: 600; }
+  :root:root .report-export-clone .report-table tbody tr:nth-child(even) th[scope=row] { background: #f5f7f6 !important; }
+  :root:root .report-export-clone .report-table tbody td { color: #24343a; font-variant-numeric: tabular-nums; }
+  :root:root .report-export-clone .report-table :is(th,td):first-child { text-align: left; }
+  :root:root .report-export-clone .report-table :is(th,td):not(:first-child) { text-align: right; }
+  :root:root .report-export-clone .report-table tbody tr:nth-child(even) { background: #f5f7f6 !important; }
+  :root:root .report-export-clone .report-table tbody tr:nth-child(even) td:first-child { background: #f5f7f6 !important; }
+  :root:root .report-export-clone .report-table thead { display: table-header-group; }
+  :root:root .report-export-clone .report-table tr { break-inside: avoid; }
+  :root:root .report-export-clone .report-signatures {
+    display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12pt; margin-top: 28pt; break-inside: avoid;
+  }
+  :root:root .report-export-clone .report-signature { min-height: 64pt; padding-top: 6pt; border-top: .7pt solid #536563; }
+  :root:root .report-export-clone .report-signature strong { font-size: 10pt; }
+  :root:root .report-export-clone .report-signature span { font-size: 9pt; color: #536563; }
+`;
+
 function buildStandaloneHtml(report: ManagementReport): string | null {
   const clone = prepareExportClone();
 
@@ -544,8 +643,9 @@ function buildStandaloneHtml(report: ManagementReport): string | null {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>${safeTitle}</title>
-  <style>${exportDocumentCss()}</style>
+  <title>${safeTitle.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</title>
+  <style>${exportDocumentCss()}
+${editorialDocumentCss}</style>
 </head>
 <body>
   ${clone.outerHTML}
@@ -575,17 +675,23 @@ function createDocxTextParagraph(
     before?: number;
     after?: number;
     keepNext?: boolean;
+    font?: string;
+    heading?: string;
+    line?: number;
   } = {},
 ): any {
-  const normalized = normalizeReportText(text);
+  const lines = normalizeReportParagraphs(text);
 
   return new docx.Paragraph({
     alignment: options.align,
+    heading: options.heading,
     keepNext: options.keepNext,
+    keepLines: options.keepNext,
+    widowControl: true,
     spacing: {
       before: options.before ?? 0,
       after: options.after ?? 120,
-      line: 276,
+      line: options.line ?? 300,
     },
     shading: options.shading
       ? {
@@ -602,16 +708,15 @@ function createDocxTextParagraph(
           },
         }
       : undefined,
-    children: [
-      new docx.TextRun({
-        text: normalized,
-        bold: options.bold,
-        italics: options.italic,
-        color: options.color ?? "173841",
-        size: options.size ?? 20,
-        font: "Aptos",
-      }),
-    ],
+    children: lines.map((line, index) => new docx.TextRun({
+      text: line,
+      break: index === 0 ? undefined : 1,
+      bold: options.bold,
+      italics: options.italic,
+      color: options.color ?? "24343A",
+      size: options.size ?? 22,
+      font: options.font ?? "Aptos",
+    })),
   });
 }
 
@@ -627,9 +732,9 @@ function createDocxCell(
   const paragraphs: any[] = [];
 
   if (element) {
-    const label = directChildText(element, ":scope > span");
-
-    const value = directChildText(element, ":scope > strong");
+    const isSignature = element.classList.contains("report-signature");
+    const label = directChildText(element, isSignature ? ":scope > strong" : ":scope > span");
+    const value = directChildText(element, isSignature ? ":scope > span" : ":scope > strong");
 
     const details = Array.from(
       element.querySelectorAll(":scope > small, :scope > p"),
@@ -642,7 +747,7 @@ function createDocxCell(
         createDocxTextParagraph(docx, label, {
           bold: true,
           color: options.header ? "FFFFFF" : "60777F",
-          size: 15,
+          size: 18,
           after: 50,
         }),
       );
@@ -663,11 +768,13 @@ function createDocxCell(
       paragraphs.push(
         createDocxTextParagraph(docx, detail, {
           color: options.header ? "FFFFFF" : "60777F",
-          size: 15,
+          size: 18,
           after: 45,
         }),
       );
     }
+
+    if (isSignature) paragraphs.push(createDocxTextParagraph(docx, "", { size: 22, after: 660 }));
 
     const listItems = Array.from(
       element.querySelectorAll(":scope > ul > li, :scope > ol > li"),
@@ -690,7 +797,7 @@ function createDocxCell(
             new docx.TextRun({
               text,
               font: "Aptos",
-              size: 15,
+              size: 18,
               color: "405E66",
             }),
           ],
@@ -802,6 +909,8 @@ function createDocxDataTable(docx: any, htmlTable: HTMLTableElement): any {
   const htmlRows = Array.from(htmlTable.rows);
 
   const columnCount = Math.max(1, ...htmlRows.map((row) => row.cells.length));
+  const widths = reportColumnWidths(columnCount);
+  const columnWidth = (index: number) => widths[index] ?? 0;
 
   const rows = htmlRows.map((row, rowIndex) => {
     const headerRow =
@@ -811,22 +920,18 @@ function createDocxDataTable(docx: any, htmlTable: HTMLTableElement): any {
     const cells = Array.from(row.cells).map((htmlCell, cellIndex) => {
       const text = normalizeReportText(htmlCell.textContent);
 
-      const fill = headerRow
-        ? "046242"
-        : rowIndex % 2 === 0
-          ? "EEF7F1"
-          : "FFFFFF";
+      const fill = headerRow ? "E9F0EB" : rowIndex % 2 === 0 ? "F5F7F6" : "FFFFFF";
 
       const firstColumnFill =
         !headerRow && cellIndex === 0
           ? rowIndex % 2 === 0
-            ? "E5F2E9"
-            : "F7FBF8"
+            ? "F5F7F6"
+            : "FFFFFF"
           : fill;
 
       return new docx.TableCell({
         width: {
-          size: 100 / columnCount,
+          size: columnWidth(cellIndex),
           type: docx.WidthType.PERCENTAGE,
         },
         verticalAlign: docx.VerticalAlign.CENTER,
@@ -834,20 +939,21 @@ function createDocxDataTable(docx: any, htmlTable: HTMLTableElement): any {
           fill: firstColumnFill,
         },
         margins: {
-          top: 70,
-          right: 70,
-          bottom: 70,
-          left: 70,
+          top: 105,
+          right: 95,
+          bottom: 105,
+          left: 95,
         },
         children: [
           createDocxTextParagraph(docx, text, {
             bold: headerRow || cellIndex === 0,
-            color: headerRow ? "FFFFFF" : "173841",
-            size: columnCount > 6 ? 13 : 15,
+            color: headerRow ? "195941" : "24343A",
+            size: 20,
+            line: 260,
             align:
               cellIndex === 0
                 ? docx.AlignmentType.LEFT
-                : docx.AlignmentType.CENTER,
+                : docx.AlignmentType.RIGHT,
             after: 0,
           }),
         ],
@@ -857,7 +963,7 @@ function createDocxDataTable(docx: any, htmlTable: HTMLTableElement): any {
     while (cells.length < columnCount) {
       cells.push(
         createDocxCell(docx, null, {
-          widthPercent: 100 / columnCount,
+          widthPercent: columnWidth(cells.length),
         }),
       );
     }
@@ -875,36 +981,38 @@ function createDocxDataTable(docx: any, htmlTable: HTMLTableElement): any {
       type: docx.WidthType.PERCENTAGE,
     },
     rows,
+    layout: docx.TableLayoutType.FIXED,
+    columnWidths: widths.map(width => Math.round(width * 10106 / 100)),
     borders: {
       top: {
         style: docx.BorderStyle.SINGLE,
         size: 6,
-        color: "9FBEA9",
+        color: "D7DFDB",
       },
       bottom: {
         style: docx.BorderStyle.SINGLE,
         size: 6,
-        color: "9FBEA9",
+        color: "D7DFDB",
       },
       left: {
         style: docx.BorderStyle.SINGLE,
         size: 6,
-        color: "9FBEA9",
+        color: "D7DFDB",
       },
       right: {
         style: docx.BorderStyle.SINGLE,
         size: 6,
-        color: "9FBEA9",
+        color: "D7DFDB",
       },
       insideHorizontal: {
         style: docx.BorderStyle.SINGLE,
         size: 5,
-        color: "AAC8B6",
+        color: "D7DFDB",
       },
       insideVertical: {
         style: docx.BorderStyle.SINGLE,
         size: 5,
-        color: "AAC8B6",
+        color: "D7DFDB",
       },
     },
   });
@@ -928,7 +1036,7 @@ function buildDocxBlocks(docx: any, root: HTMLElement): any[] {
           createDocxTextParagraph(docx, kicker, {
             bold: true,
             color: "046242",
-            size: 15,
+            size: 18,
             after: 70,
           }),
         );
@@ -939,8 +1047,11 @@ function buildDocxBlocks(docx: any, root: HTMLElement): any[] {
           createDocxTextParagraph(docx, title, {
             bold: true,
             color: "0B2536",
-            size: 32,
-            after: 90,
+            size: 42,
+            font: "Georgia",
+            heading: docx.HeadingLevel.TITLE,
+            line: 260,
+            after: 110,
             keepNext: true,
           }),
         );
@@ -950,7 +1061,7 @@ function buildDocxBlocks(docx: any, root: HTMLElement): any[] {
         blocks.push(
           createDocxTextParagraph(docx, subtitle, {
             color: "536D74",
-            size: 17,
+            size: 21,
             after: 90,
           }),
         );
@@ -960,9 +1071,9 @@ function buildDocxBlocks(docx: any, root: HTMLElement): any[] {
         blocks.push(
           createDocxTextParagraph(docx, `Indice de performance : ${index}`, {
             bold: true,
-            color: "FFFFFF",
-            size: 18,
-            shading: "046242",
+            color: "195941",
+            size: 20,
+            shading: "E9F0EB",
             after: 180,
           }),
         );
@@ -978,12 +1089,14 @@ function buildDocxBlocks(docx: any, root: HTMLElement): any[] {
         blocks.push(
           createDocxTextParagraph(docx, title, {
             bold: true,
-            color: "0B2536",
-            size: 19,
-            shading: "F2F7F4",
-            borderColor: "E9B521",
-            before: 160,
-            after: 100,
+            color: "195941",
+            size: 26,
+            font: "Georgia",
+            heading: docx.HeadingLevel.HEADING_1,
+            line: 280,
+            borderColor: "195941",
+            before: 220,
+            after: 130,
             keepNext: true,
           }),
         );
@@ -1031,16 +1144,23 @@ function buildDocxBlocks(docx: any, root: HTMLElement): any[] {
       const table = element.querySelector<HTMLTableElement>(".report-table");
 
       if (table) {
+        const caption = table.caption?.textContent?.trim();
+        if (caption) blocks.push(createDocxTextParagraph(docx, caption, { bold: true, size: 19, color: "536563", before: 120, after: 90, keepNext: true }));
         blocks.push(createDocxDataTable(docx, table));
+        blocks.push(createDocxTextParagraph(docx, "", { size: 6, after: 80 }));
       }
 
+      return;
+    }
+
+    if (element.classList.contains("report-warning-box")) {
+      Array.from(element.children).forEach(processElement);
       return;
     }
 
     if (
       element.classList.contains("report-executive-summary") ||
       element.classList.contains("report-director-note") ||
-      element.classList.contains("report-warning-box") ||
       element.classList.contains("report-editorial-block")
     ) {
       const heading = directChildText(element, ":scope > h4");
@@ -1052,8 +1172,10 @@ function buildDocxBlocks(docx: any, root: HTMLElement): any[] {
             color: element.classList.contains("is-confidential")
               ? "86620F"
               : "046242",
-            size: 17,
-            after: 55,
+            size: 22,
+            font: "Georgia",
+            heading: docx.HeadingLevel.HEADING_2,
+            after: 60,
             keepNext: true,
           }),
         );
@@ -1063,14 +1185,15 @@ function buildDocxBlocks(docx: any, root: HTMLElement): any[] {
 
       if (paragraphs.length) {
         for (const paragraph of paragraphs) {
-          const text = normalizeReportText(paragraph.textContent);
+          const text = paragraph.textContent?.trim() ?? "";
 
           if (!text) continue;
 
           blocks.push(
             createDocxTextParagraph(docx, text, {
               color: "405E66",
-              size: 18,
+              size: 22,
+              font: "Georgia",
               shading: element.classList.contains("is-confidential")
                 ? "FFFAF0"
                 : element.classList.contains("report-director-note")
@@ -1081,13 +1204,14 @@ function buildDocxBlocks(docx: any, root: HTMLElement): any[] {
           );
         }
       } else {
-        const text = normalizeReportText(element.textContent);
+        const text = element.textContent?.trim() ?? "";
 
         if (text) {
           blocks.push(
             createDocxTextParagraph(docx, text, {
               color: "405E66",
-              size: 18,
+              size: 22,
+              font: "Georgia",
               shading: "F8FBF9",
               after: 100,
             }),
@@ -1124,7 +1248,7 @@ function buildDocxBlocks(docx: any, root: HTMLElement): any[] {
                 new docx.TextRun({
                   text: ordered ? `${index + 1}. ${text}` : text,
                   font: "Aptos",
-                  size: 17,
+                  size: 21,
                   color: "405E66",
                 }),
               ],
@@ -1149,13 +1273,13 @@ function buildDocxBlocks(docx: any, root: HTMLElement): any[] {
     }
 
     if (element.matches("p.report-comparison-reference, p")) {
-      const text = normalizeReportText(element.textContent);
+      const text = element.textContent?.trim() ?? "";
 
       if (text) {
         blocks.push(
           createDocxTextParagraph(docx, text, {
             color: "405E66",
-            size: 17,
+            size: 21,
             after: 90,
           }),
         );
@@ -1184,7 +1308,7 @@ async function downloadWordReport(report: ManagementReport): Promise<void> {
   const blocks = buildDocxBlocks(docx, clone);
 
   const document = new docx.Document({
-    creator: "RH",
+    creator: report.preparedByName || "RH",
     title: report.title,
     subject: report.reference,
     description: "Rapport de gestion ",
@@ -1193,8 +1317,8 @@ async function downloadWordReport(report: ManagementReport): Promise<void> {
         document: {
           run: {
             font: "Aptos",
-            size: 20,
-            color: "173841",
+            size: 22,
+            color: "24343A",
           },
           paragraph: {
             spacing: {
@@ -1215,13 +1339,22 @@ async function downloadWordReport(report: ManagementReport): Promise<void> {
               orientation: docx.PageOrientation.PORTRAIT,
             },
             margin: {
-              top: 720,
-              right: 650,
-              bottom: 720,
-              left: 650,
+              top: 1150,
+              right: 900,
+              bottom: 1150,
+              left: 900,
+              header: 460,
+              footer: 460,
             },
           },
         },
+        headers: { default: new docx.Header({ children: [
+          createDocxTextParagraph(docx, report.reference, { size: 18, color: "536563", borderColor: "195941", after: 80 }),
+        ] }) },
+        footers: { default: new docx.Footer({ children: [new docx.Paragraph({
+          alignment: docx.AlignmentType.RIGHT,
+          children: [new docx.TextRun({ text: "Page ", size: 18, color: "536563" }), new docx.TextRun({ children: [docx.PageNumber.CURRENT], size: 18, color: "536563" }), new docx.TextRun({ text: " / ", size: 18, color: "536563" }), new docx.TextRun({ children: [docx.PageNumber.TOTAL_PAGES], size: 18, color: "536563" })],
+        })] }) },
         children: blocks,
       },
     ],
@@ -1236,59 +1369,58 @@ async function downloadWordReport(report: ManagementReport): Promise<void> {
    PDF - rendu intégral avec découpage contrôlé des pages
    ------------------------------------------------------------------ */
 
-function collectPdfBreakpoints(root: HTMLElement, scale: number): number[] {
-  const rootRect = root.getBoundingClientRect();
+function collectPdfGeometry(root: HTMLElement, pageHeight: number): { breakpoints: number[]; tables: ReportTableRange[] } {
+  const origin = root.getBoundingClientRect().top;
+  const points: number[] = [0];
+  const protectedRanges: ReportRange[] = [];
+  const tables: ReportTableRange[] = [];
+  const rangeFor = (rect: DOMRect): ReportRange => ({
+    top: Math.floor(rect.top - origin),
+    bottom: Math.ceil(rect.bottom - origin),
+  });
+  const addRect = (rect: DOMRect, protect = false) => {
+    const range = rangeFor(rect);
+    if (range.bottom <= range.top) return;
+    points.push(range.top, range.bottom);
+    if (protect) protectedRanges.push(range);
+  };
 
-  const selectors = [
-    ".report-section",
-    ".report-section-title",
-    ".report-editorial-block",
-    ".report-module-card",
-    ".report-analysis-card",
-    ".report-kpi-card",
-    ".report-meta-card",
-    ".report-table tr",
-    ".report-signatures",
-  ];
-
-  const points = new Set<number>([0]);
-
-  root.querySelectorAll<HTMLElement>(selectors.join(",")).forEach((element) => {
-    const rect = element.getBoundingClientRect();
-
-    const bottom = Math.round((rect.bottom - rootRect.top) * scale);
-
-    if (bottom > 0) {
-      points.add(bottom);
-    }
+  root.querySelectorAll<HTMLElement>(".report-section,.report-table-wrap,.report-document-title,.report-meta-card,.report-kpi-card,.report-module-card,.report-analysis-card,.report-comparison-grid article,.report-signatures,.report-table tr").forEach(node => {
+    const rect = node.getBoundingClientRect();
+    const protect = !node.matches(".report-section,.report-table-wrap") && rect.height < pageHeight * 0.85;
+    addRect(rect, protect);
   });
 
-  return Array.from(points).sort((a, b) => a - b);
-}
+  // Keep section titles next to at least the first line of their content.
+  root.querySelectorAll<HTMLElement>("h1,h2,h4,caption").forEach(node => {
+    const rect = node.getBoundingClientRect();
+    addRect(rect, true);
+    protectedRanges.push({ top: Math.floor(rect.top-origin), bottom: Math.ceil(rect.bottom-origin)+24 });
+  });
 
-function choosePdfSliceEnd(
-  start: number,
-  target: number,
-  total: number,
-  breakpoints: number[],
-): number {
-  if (target >= total) {
-    return total;
+  root.querySelectorAll<HTMLTableElement>(".report-table").forEach(table => {
+    if (!table.tHead) return;
+    const header = rangeFor(table.tHead.getBoundingClientRect());
+    const tableRange = rangeFor(table.getBoundingClientRect());
+    const firstRow = table.tBodies[0]?.rows[0];
+    const firstBottom = firstRow ? rangeFor(firstRow.getBoundingClientRect()).bottom : header.bottom;
+    // A table heading never appears alone at the bottom of a page.
+    if (firstBottom - header.top < pageHeight * 0.85) protectedRanges.push({top: header.top, bottom: firstBottom});
+    tables.push({ ...tableRange, header });
+  });
+
+  // Capture actual text-line boundaries, including long written observations.
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  let textNode = walker.nextNode();
+  while (textNode) {
+    if (textNode.textContent?.trim()) {
+      range.selectNodeContents(textNode);
+      Array.from(range.getClientRects()).forEach(rect => addRect(rect, true));
+    }
+    textNode = walker.nextNode();
   }
-
-  const desiredHeight = target - start;
-
-  const minUsefulHeight = start + desiredHeight * 0.58;
-
-  const safeCandidates = breakpoints.filter(
-    (point) => point > minUsefulHeight && point <= target - 8,
-  );
-
-  if (safeCandidates.length) {
-    return safeCandidates[safeCandidates.length - 1];
-  }
-
-  return Math.min(target, total);
+  return { breakpoints: safeReportBreaks(points, protectedRanges), tables };
 }
 
 async function downloadPdfReport(report: ManagementReport): Promise<void> {
@@ -1310,7 +1442,9 @@ async function downloadPdfReport(report: ManagementReport): Promise<void> {
 
   host.setAttribute("aria-hidden", "true");
 
-  host.appendChild(clone);
+  const style = document.createElement("style");
+  style.textContent = editorialDocumentCss;
+  host.append(style, clone);
   document.body.appendChild(host);
 
   try {
@@ -1318,34 +1452,33 @@ async function downloadPdfReport(report: ManagementReport): Promise<void> {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
     );
 
-    const exportWidthPx = 794;
+    const exportWidthPx = 720;
 
     clone.style.width = `${exportWidthPx}px`;
     clone.style.maxWidth = `${exportWidthPx}px`;
 
-    const contentHeight = Math.max(clone.scrollHeight, clone.offsetHeight);
+    await document.fonts.ready;
+    const contentHeight = Math.ceil(Math.max(clone.scrollHeight, clone.getBoundingClientRect().height));
+    if (contentHeight <= 0) throw new Error("Le rapport ne contient aucune page.");
 
-    /**
-     * Le scale est ajusté pour conserver de la qualité sans dépasser
-     * les limites habituelles de hauteur de canvas des navigateurs.
-     */
-    const renderScale = Math.max(
-      1,
-      Math.min(1.75, 30000 / Math.max(contentHeight, 1)),
-    );
-
-    const canvas = await html2canvas(clone, {
+    const renderScale = 2;
+    const capture = (start: number, height: number) => html2canvas(clone, {
       backgroundColor: "#ffffff",
       scale: renderScale,
       useCORS: true,
       logging: false,
+      x: 0,
+      y: start,
       width: exportWidthPx,
-      windowWidth: exportWidthPx,
-      height: contentHeight,
-      windowHeight: contentHeight,
-      scrollX: 0,
-      scrollY: 0,
+      height,
+      windowWidth: window.innerWidth,
+      windowHeight: window.innerHeight,
     });
+    // Render short reports just once; long reports are captured page by page,
+    // avoiding the browser's very large canvas memory and dimension limits.
+    const canvas = contentHeight * renderScale <= 16000
+      ? await capture(0, contentHeight)
+      : null;
 
     const pdf = new jsPDF({
       orientation: "portrait",
@@ -1362,83 +1495,71 @@ async function downloadPdfReport(report: ManagementReport): Promise<void> {
       creator: "RH",
     });
 
-    const marginLeftMm = 12;
-    const marginTopMm = 12;
-    const marginBottomMm = 13;
-    const contentWidthMm = 210 - marginLeftMm - 12;
+    const marginLeftMm = 16;
+    const marginTopMm = 21;
+    const marginBottomMm = 19;
+    const contentWidthMm = 210 - marginLeftMm * 2;
 
     const contentHeightMm = 297 - marginTopMm - marginBottomMm;
 
-    const maxSliceHeightPx = Math.floor(
-      canvas.width * (contentHeightMm / contentWidthMm),
-    );
+    const maxSliceHeightPx = Math.floor(exportWidthPx * contentHeightMm / contentWidthMm);
+    const geometry = collectPdfGeometry(clone, maxSliceHeightPx);
+    const slices = paginateReport(contentHeight, maxSliceHeightPx, geometry.breakpoints, geometry.tables);
 
-    const scaleFromDomToCanvas = canvas.width / exportWidthPx;
-
-    const breakpoints = collectPdfBreakpoints(clone, scaleFromDomToCanvas);
-
-    let startY = 0;
-    let pageIndex = 0;
-
-    while (startY < canvas.height) {
-      const targetY = Math.min(canvas.height, startY + maxSliceHeightPx);
-
-      const endY = choosePdfSliceEnd(
-        startY,
-        targetY,
-        canvas.height,
-        breakpoints,
-      );
-
-      const sliceHeight = Math.max(1, endY - startY);
-
-      const pageCanvas = document.createElement("canvas");
-
-      pageCanvas.width = canvas.width;
-      pageCanvas.height = sliceHeight;
-
-      const context = pageCanvas.getContext("2d");
-
-      if (!context) {
-        throw new Error("Impossible de préparer une page PDF.");
+    async function drawRange(context: CanvasRenderingContext2D, start: number, height: number, offset: number) {
+      if (canvas) {
+        context.drawImage(canvas, 0, start * renderScale, canvas.width, height * renderScale,
+          0, offset * renderScale, canvas.width, height * renderScale);
+      } else {
+        const image = await capture(start, height);
+        context.drawImage(image, 0, offset * renderScale);
       }
+    }
 
+    for (const [pageIndex, slice] of slices.entries()) {
+      const bodyHeight = slice.end - slice.start;
+      const headerHeight = slice.header ? slice.header.bottom - slice.header.top : 0;
+      const offset = slice.header ? headerHeight + 6 : 0;
+      const pageCanvas = document.createElement("canvas");
+      pageCanvas.width = exportWidthPx * renderScale;
+      pageCanvas.height = (offset + bodyHeight) * renderScale;
+      const context = pageCanvas.getContext("2d");
+      if (!context) throw new Error("Impossible de préparer une page PDF.");
       context.fillStyle = "#ffffff";
       context.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+      if (slice.header) await drawRange(context, slice.header.top, headerHeight, 0);
+      await drawRange(context, slice.start, bodyHeight, offset);
 
-      context.drawImage(
-        canvas,
-        0,
-        startY,
-        canvas.width,
-        sliceHeight,
-        0,
-        0,
-        canvas.width,
-        sliceHeight,
-      );
-
-      if (pageIndex > 0) {
-        pdf.addPage("a4", "portrait");
-      }
-
-      const imageHeightMm = (sliceHeight / canvas.width) * contentWidthMm;
-
+      if (pageIndex > 0) pdf.addPage("a4", "portrait");
       pdf.addImage(
-        pageCanvas.toDataURL("image/jpeg", 0.97),
-        "JPEG",
+        pageCanvas.toDataURL("image/png"),
+        "PNG",
         marginLeftMm,
         marginTopMm,
         contentWidthMm,
-        imageHeightMm,
+        (offset + bodyHeight) * contentWidthMm / exportWidthPx,
         undefined,
         "FAST",
       );
-
-      startY = endY;
-      pageIndex += 1;
+      pageCanvas.width = 0;
+      pageCanvas.height = 0;
     }
 
+    const pages = pdf.getNumberOfPages();
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(9);
+    const headerReference = pdf.splitTextToSize(report.reference, 178)[0] ?? report.reference;
+    for (let page = 1; page <= pages; page++) {
+      pdf.setPage(page);
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(9);
+      pdf.setTextColor(83, 101, 99);
+      pdf.text(headerReference, 16, 12, { maxWidth: 178 });
+      pdf.setDrawColor(195, 208, 199);
+      pdf.line(16, 16, 194, 16);
+      pdf.line(16, 281, 194, 281);
+      pdf.text(`Page ${page} / ${pages}`, 194, 287, { align: "right" });
+    }
     pdf.save(`${safeFileName(report.reference)}.pdf`);
   } finally {
     host.remove();
@@ -1593,8 +1714,8 @@ export default function ReportDetailsDrawer({
                 className="report-secondary-button"
                 disabled={Boolean(exporting)}
                 onClick={() => void runExport("PDF")}
-                title="Télécharger ce rapport en PDF sans en-tête ni pied de page"
-                aria-label="Télécharger ce rapport en PDF sans en-tête ni pied de page"
+                title="Télécharger ce rapport en PDF"
+                aria-label="Télécharger ce rapport en PDF"
               >
                 {exporting === "PDF" ? (
                   <LoaderCircle size={17} className="is-spinning" />
@@ -1617,7 +1738,7 @@ export default function ReportDetailsDrawer({
                 ) : (
                   <FileText size={17} />
                 )}
-                Word (.docx)
+                Word
               </button>
 
               <button
@@ -1685,8 +1806,9 @@ export default function ReportDetailsDrawer({
             </button>
           )}
         </div>
+        <div className="report-drawer-body">
         {(errorMessage || exportError) && (
-          <div className="report-error report-screen-only">
+          <div className="report-error report-screen-only" role="alert">
             {errorMessage ?? exportError}
           </div>
         )}
@@ -1943,23 +2065,23 @@ export default function ReportDetailsDrawer({
               <h2 className="report-section-title">
                 Évolution mensuelle des indicateurs
               </h2>
-              <div className="report-table-wrap">
+              <div className="report-table-wrap" role="region" tabIndex={0} aria-label="Évolution mensuelle des indicateurs — tableau défilant">
                 <table className="report-table report-trend-table">
                   <thead>
                     <tr>
-                      <th>Période</th>
-                      <th>Tâches créées</th>
-                      <th>Tâches clôturées</th>
-                      <th>Présence</th>
-                      <th>Couverture</th>
-                      <th>Congés approuvés</th>
-                      <th>Retards</th>
+                      <th scope="col">Période</th>
+                      <th scope="col">Tâches créées</th>
+                      <th scope="col">Tâches clôturées</th>
+                      <th scope="col">Présence</th>
+                      <th scope="col">Couverture</th>
+                      <th scope="col">Congés approuvés</th>
+                      <th scope="col">Retards</th>
                     </tr>
                   </thead>
                   <tbody>
                     {(report.snapshot.monthlyTrend ?? []).map((item) => (
                       <tr key={item.periodKey}>
-                        <td>{item.label}</td>
+                        <th scope="row">{item.label}</th>
                         <td>{item.tasksCreated}</td>
                         <td>{item.tasksCompleted}</td>
                         <td>{item.attendancePresenceRate}%</td>
@@ -2164,23 +2286,23 @@ export default function ReportDetailsDrawer({
               </article>
             </div>
             {l.byType.length > 0 && (
-              <div className="report-table-wrap">
+              <div className="report-table-wrap" role="region" tabIndex={0} aria-label="Répartition des congés par type — tableau défilant">
                 <table className="report-table">
                   <thead>
                     <tr>
-                      <th>Type de congé</th>
-                      <th>Demandes</th>
-                      <th>Jours demandés</th>
-                      <th>Approuvées</th>
-                      <th>Jours approuvés</th>
+                      <th scope="col">Type de congé</th>
+                      <th scope="col">Demandes</th>
+                      <th scope="col">Jours demandés</th>
+                      <th scope="col">Approuvées</th>
+                      <th scope="col">Jours approuvés</th>
                     </tr>
                   </thead>
                   <tbody>
                     {l.byType.map((item) => (
                       <tr key={item.leaveType}>
-                        <td>
+                        <th scope="row">
                           {leaveTypeLabels[item.leaveType] ?? item.leaveType}
-                        </td>
+                        </th>
                         <td>{item.requests}</td>
                         <td>{formatNumber(item.requestedDays)}</td>
                         <td>{item.approvedRequests}</td>
@@ -2263,27 +2385,27 @@ export default function ReportDetailsDrawer({
               <h2 className="report-section-title">
                 7. Analyse comparative par unité
               </h2>
-              <div className="report-table-wrap">
+              <div className="report-table-wrap" role="region" tabIndex={0} aria-label="Analyse comparative par unité — tableau défilant">
                 <table className="report-table">
                   <thead>
                     <tr>
-                      <th>Unité</th>
-                      <th>Agents</th>
-                      <th>Tâches</th>
-                      <th>Clôture</th>
-                      <th>Retards</th>
-                      <th>Présence</th>
-                      <th>Couverture</th>
-                      <th>Congés</th>
-                      <th>Roadmap</th>
-                      <th>Évaluation</th>
-                      <th>Alertes</th>
+                      <th scope="col">Unité</th>
+                      <th scope="col">Agents</th>
+                      <th scope="col">Tâches</th>
+                      <th scope="col">Clôture</th>
+                      <th scope="col">Retards</th>
+                      <th scope="col">Présence</th>
+                      <th scope="col">Couverture</th>
+                      <th scope="col">Congés</th>
+                      <th scope="col">Roadmap</th>
+                      <th scope="col">Évaluation</th>
+                      <th scope="col">Alertes</th>
                     </tr>
                   </thead>
                   <tbody>
                     {(report.snapshot.unitBreakdown ?? []).map((item) => (
                       <tr key={item.unitId}>
-                        <td>{item.unitName}</td>
+                        <th scope="row">{item.unitName}</th>
                         <td>{item.agentsActive}</td>
                         <td>
                           {item.tasksCompleted}/{item.tasksTotal}
@@ -2397,6 +2519,7 @@ export default function ReportDetailsDrawer({
             </div>
           </div>
         </article>
+        </div>
 
         {validationOpen && (
           <div className="report-validation-layer report-screen-only">

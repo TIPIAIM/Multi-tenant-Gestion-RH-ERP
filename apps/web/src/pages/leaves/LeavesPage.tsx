@@ -993,7 +993,7 @@ function LeaveDetailsDrawer({
                   onClick={() => onEdit(request)}
                   data-ui-action="compact"
                   aria-label="Modifier le brouillon"
-                  title="Modifier le brouillon"
+                  data-tooltip="Modifier le brouillon"
                 >
                   <Edit3 size={16} />
                   <span className="ui-action-label">Modifier le brouillon</span>
@@ -1383,7 +1383,7 @@ export default function LeavesPage() {
             onClick={() => void refreshLeaves()}
             data-ui-action="compact"
             aria-label="Actualiser"
-            title="Actualiser"
+            data-tooltip="Actualiser"
           >
             <RefreshCw size={18} />
             <span className="ui-action-label">Actualiser</span>
@@ -1414,7 +1414,7 @@ export default function LeavesPage() {
             }}
             data-ui-action="compact"
             aria-label="Nouvelle demande"
-            title="Nouvelle demande"
+            data-tooltip="Nouvelle demande"
           >
             <Plus size={18} />
             <span className="ui-action-label">Nouvelle demande</span>

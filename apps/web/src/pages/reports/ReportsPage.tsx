@@ -348,7 +348,7 @@ export default function ReportsPage() {
             onClick={() => void refreshAll()}
             data-ui-action="compact"
             aria-label="Actualiser"
-            title="Actualiser"
+            data-tooltip="Actualiser"
           >
             <RefreshCw size={18} />
             <span className="ui-action-label"> Actualiser</span>
@@ -361,7 +361,7 @@ export default function ReportsPage() {
             onClick={() => exportMutation.mutate()}
             data-ui-action="compact"
             aria-label="Exporter la liste"
-            title="Exporter la liste"
+            data-tooltip="Exporter la liste"
           >
             {exportMutation.isPending ? (
               <LoaderCircle size={18} className="is-spinning" />
@@ -380,7 +380,7 @@ export default function ReportsPage() {
               }}
               data-ui-action="compact"
               aria-label="Nouveau rapport"
-              title="Nouveau rapport"
+              data-tooltip="Nouveau rapport"
             >
               <FilePlus2 size={18} />
               <span className="ui-action-label"> Nouveau rapport</span>
@@ -834,7 +834,7 @@ export default function ReportsPage() {
                 onClick={() => deleteMutation.mutate(toDelete.id)}
                 data-ui-action="compact"
                 aria-label="Supprimer"
-                title="Supprimer"
+                data-tooltip="Supprimer"
               >
                 {deleteMutation.isPending ? (
                   <LoaderCircle size={17} className="is-spinning" />

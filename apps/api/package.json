@@ -9,6 +9,7 @@
     "check:cloudinary": "tsx src/scripts/check-cloudinary.ts",
     "start": "node dist/server.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:auth": "tsx --test test/auth.test.ts",
     "seed:fades": "tsx src/scripts/seed-fades.ts",
     "seed:fades-admin": "tsx src/scripts/seed-fades-admin.ts"
   },

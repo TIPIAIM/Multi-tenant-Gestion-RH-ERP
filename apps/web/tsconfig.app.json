@@ -38,6 +38,9 @@
     "build",
     "../api",
     "../api/**/*",
-    "src/**/* - Copie.tsx"
+    "src/src-web/**/*",
+    "src/**/* - Copie.ts",
+    "src/**/* - Copie.tsx",
+    "src/**/* copy.tsx"
   ]
 }

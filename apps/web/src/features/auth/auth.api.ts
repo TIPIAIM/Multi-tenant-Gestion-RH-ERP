@@ -22,13 +22,43 @@ export async function loginRequest(input: LoginInput): Promise<AuthenticatedUser
     email: input.email.trim().toLowerCase(), password: input.password,
   });
   setSelectedTenantSlug(response.data.data.tenant.slug);
-  return response.data.data.user;
+  // A successful POST alone does not prove that the browser accepted the cookies.
+  try {
+    const currentUser = await getCurrentUser();
+    if (currentUser.id !== response.data.data.user.id || currentUser.tenantId !== response.data.data.tenant.id) {
+      throw new Error("Le navigateur a conservé une autre session. Déconnectez-vous de celle-ci ou effacez les cookies de la plateforme avant de réessayer.");
+    }
+    return currentUser;
+  } catch (error) {
+    if (isUnauthorizedError(error)) {
+      throw new Error("La session n'a pas été enregistrée par le navigateur. Vérifiez que les cookies sont autorisés et que la plateforme utilise une adresse compatible.", { cause: error });
+    }
+    throw error;
+  }
+}
+let pendingRestore: Promise<AuthenticatedUser | null> | undefined;
+async function fetchSession(): Promise<SessionRestorePayload> {
+  const request = () => api.get<ApiSuccess<SessionRestorePayload>>("/auth/session", { timeout: 10_000 });
+  try {
+    return (await request()).data.data;
+  } catch (error) {
+    if (!axios.isAxiosError(error) || error.response?.data?.error?.code !== "AUTH_REFRESH_CONFLICT") throw error;
+    // In another browser tab a renewal may be completing; try the new cookie once.
+    await new Promise<void>(resolve => setTimeout(resolve, 200));
+    return (await request()).data.data;
+  }
 }
 export async function restoreSessionRequest(): Promise<AuthenticatedUser | null> {
-  const response = await api.get<ApiSuccess<SessionRestorePayload>>("/auth/session");
-  const data = response.data.data;
-  if (data.authenticated && data.user && data.tenant) setSelectedTenantSlug(data.tenant.slug);
-  return data.user;
+  // StrictMode can mount the provider twice; never renew the same session twice.
+  pendingRestore ??= fetchSession()
+    .then(data => {
+      if (data.authenticated && data.user && data.tenant) {
+        setSelectedTenantSlug(data.tenant.slug);
+        return data.user;
+      }
+      return null;
+    }).finally(() => { pendingRestore = undefined; });
+  return pendingRestore;
 }
 export async function getCurrentUser(): Promise<AuthenticatedUser> {
   const response = await api.get<ApiSuccess<{ user: AuthenticatedUser }>>("/auth/me");

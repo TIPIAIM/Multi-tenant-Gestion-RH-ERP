@@ -54,7 +54,7 @@ export function attendanceDistribution(s: AttendanceStats) {
 }
 export function csvCell(value: unknown) {
   return `"${String(value ?? "")
-    .replace(/^\s*[=+@\-]/, "'$&")
+    .replace(/^\s*[=+@-]/, "'$&")
     .replace(/"/g, '""')}"`;
 }
 export function downloadSummary(rows: unknown[][]) {

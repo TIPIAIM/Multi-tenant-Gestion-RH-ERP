@@ -29,6 +29,8 @@ import type {
   ValidateEvaluationHrInput,
 } from "../../features/evaluations/evaluation.types";
 import "./evaluation-page.css";
+import "./evaluation-ui.css";
+import { normalizeEvaluationInline, normalizeEvaluationParagraphs, wrapEvaluationParagraphs, evaluationLinesThatFit, EVALUATION_DOCUMENT_LAYOUT } from "./evaluation-export-layout";
 
 type EvaluationDetailsDrawerProps = {
   evaluation: Evaluation;
@@ -107,10 +109,10 @@ const EVALUATION_DOCUMENT_THEME = {
   navy: "0B2536",
   gold: "E9B521",
   white: "FFFFFF",
-  greenSoft: "EEF7F1",
+  greenSoft: "E9F0EB",
   ink: "173841",
-  text: "405E66",
-  border: "D7E5DC",
+  text: "24343A",
+  border: "D7DFDB",
 
   // Alias de compatibilité : aucune couleur supplémentaire.
   primarySoft: "EEF7F1",
@@ -118,7 +120,7 @@ const EVALUATION_DOCUMENT_THEME = {
   muted: "405E66",
   borderStrong: "D7E5DC",
   goldSoft: "FFFFFF",
-  zebra: "EEF7F1",
+  zebra: "F5F7F6",
 } as const;
 
 
@@ -135,12 +137,12 @@ const EVALUATION_PDF_THEME = {
 
   // Charte documentaire — surfaces et texte
   ink: "173841",
-  text: "405E66",
+  text: "24343A",
   muted: "6B7F85",
-  line: "D7E5DC",
-  lineStrong: "B8CEC0",
+  line: "D7DFDB",
+  lineStrong: "D7DFDB",
   soft: "F8FBF9",
-  greenSoft: "EEF7F1",
+  greenSoft: "E9F0EB",
   goldSoft: "FFF9E8",
   white: "FFFFFF",
 } as const;
@@ -169,18 +171,7 @@ function formatMinutes(minutes?: number | null): string {
   return `${hours} h ${remaining} min`;
 }
 
-function normalizeExportText(
-  value?: string | null,
-): string {
-  return (value ?? "")
-    .replace(/\u00a0/g, " ")
-    .replace(/[ \t\r\n]+/g, " ")
-    .replace(/(\d)(\p{L})/gu, "$1 $2")
-    .replace(/(\d)\s*%/g, "$1 %")
-    .replace(/\s*·\s*/g, " · ")
-    .replace(/\s+([,.;!?])/g, "$1")
-    .trim();
-}
+const normalizeExportText = normalizeEvaluationInline;
 
 function safeExportFileName(
   value: string,
@@ -680,7 +671,7 @@ function prepareEvaluationExportClone(
   | null {
   const source =
     document.querySelector<HTMLElement>(
-      ".evaluation-printable-document",
+      ".evaluation-drawer .evaluation-printable-document",
     );
 
   if (!source) {
@@ -705,9 +696,8 @@ function prepareEvaluationExportClone(
       element.remove(),
     );
 
-  clone.classList.add(
-    "evaluation-export-clone",
-  );
+  clone.classList.add("evaluation-export-clone");
+  clone.removeAttribute("hidden");
 
   decorateEvaluationExportSections(
     clone,
@@ -1506,6 +1496,79 @@ const EVALUATION_EXPORT_STYLES = `
       box-shadow: none !important;
     }
   }
+
+  /* Editorial scale, kept separate from compact screen controls. */
+  @page {
+    size: A4 portrait;
+    margin: 16mm 15mm 17mm;
+    @bottom-right { content: "Page " counter(page) " / " counter(pages); font-family: Arial,sans-serif; font-size: 9pt; color: #536563; }
+  }
+  body.evaluation-export-document {
+    font-family: Georgia, "Times New Roman", serif !important;
+    color: #24343a !important; font-size: 11pt !important; line-height: 1.5 !important;
+  }
+  body.evaluation-export-document .evaluation-export-cover,
+  body.evaluation-export-document .evaluation-export-toc {
+    height:auto !important; min-height:0 !important; padding: 22px 16px !important;
+    box-shadow:none !important;
+  }
+  body.evaluation-export-document .evaluation-export-cover-main { gap: 18px !important; }
+  body.evaluation-export-document .evaluation-export-cover h1 {
+    font-family: Georgia,serif !important; font-size: 24pt !important; line-height: 1.2 !important; margin: 10px 0 !important;
+  }
+  body.evaluation-export-document .evaluation-export-cover-agent { padding: 10px 12px !important; }
+  body.evaluation-export-document .evaluation-export-cover-agent strong { font-size: 13pt !important; }
+  body.evaluation-export-document .evaluation-export-cover-summary article { padding: 9px 10px !important; }
+  body.evaluation-export-document .evaluation-export-cover-summary span { font-size: 8pt !important; }
+  body.evaluation-export-document .evaluation-export-cover-summary strong { font-size: 10pt !important; }
+  body.evaluation-export-document .evaluation-export-cover-insight p { font-size: 10pt !important; line-height: 1.45 !important; }
+  body.evaluation-export-document .evaluation-export-cover-confidential { padding-top: 8px !important; }
+  body.evaluation-export-document .evaluation-export-clone .print-header {
+    border: 0 !important; border-bottom: 2pt solid #195941 !important; padding: 0 0 10pt !important; background:#fff !important;
+  }
+  body.evaluation-export-document .evaluation-export-clone .print-header h2 {
+    font-family: Georgia,serif !important; font-size: 21pt !important; line-height: 1.2 !important;
+  }
+  body.evaluation-export-document .evaluation-export-clone .print-header p { font-size: 10pt !important; line-height: 1.5 !important; }
+  body.evaluation-export-document .evaluation-export-clone :is(.print-card,.intelligence-grid article,.leave-metrics-grid article,.snapshot-grid span,.smart-list-grid>div,.criterion-print) {
+    font-family: Arial,sans-serif !important; border-color: #d7dfdb !important; background: #fff !important;
+    box-shadow:none !important; border-radius:0 !important; padding: 7pt !important;
+  }
+  body.evaluation-export-document .evaluation-export-clone :is(.print-card,.intelligence-grid article,.leave-metrics-grid article)>span {
+    font-size: 9pt !important; font-weight: 600 !important; color: #536563 !important;
+  }
+  body.evaluation-export-document .evaluation-export-clone :is(.print-card,.intelligence-grid article,.leave-metrics-grid article)>strong {
+    font-size: 11pt !important; line-height: 1.35 !important; color: #172f36 !important;
+  }
+  body.evaluation-export-document .evaluation-export-clone :is(.print-card p,.leave-metrics-grid small,.signature-box span,.criterion-print small) {
+    font-size:9pt !important; line-height:1.45 !important; color:#536563 !important;
+  }
+  body.evaluation-export-document .evaluation-export-clone .evaluation-print-section {
+    border:0 !important; background:#fff !important; padding:0 !important;
+    margin: 16pt 0 0 !important; box-shadow:none !important; break-inside:auto !important; page-break-inside:auto !important;
+  }
+  body.evaluation-export-document .evaluation-export-clone :is(.evaluation-print-section>h4,.evaluation-section-heading h4) {
+    font: 700 13pt/1.3 Georgia,serif !important; color:#195941 !important;
+    border:0 !important; border-bottom:1pt solid #d7dfdb !important; padding:0 0 5pt !important;
+    margin:0 0 8pt !important; text-transform:none !important; break-after:avoid !important; page-break-after:avoid !important;
+  }
+  body.evaluation-export-document .evaluation-export-clone .evaluation-section-number {
+    background:#e9f0eb !important; color:#195941 !important; font: 700 9pt Arial,sans-serif !important;
+    width:auto !important; min-width:18pt !important; height:18pt !important; border-radius:0 !important;
+  }
+  body.evaluation-export-document .evaluation-export-clone :is(.evaluation-print-section p,.evaluation-preline-text,.criterion-automation-details li,.smart-list-grid li,.evaluation-automatic-summary li) {
+    font: 11pt/1.5 Georgia,serif !important; color:#24343a !important; white-space:pre-line !important;
+    overflow-wrap:anywhere !important; orphans:3; widows:3;
+  }
+  body.evaluation-export-document .evaluation-export-clone .criterion-print {
+    break-inside:auto !important; page-break-inside:auto !important; border: 0 !important;
+    border-bottom: .7pt solid #d7dfdb !important; padding: 8pt 0 !important;
+  }
+  body.evaluation-export-document .evaluation-export-clone .criterion-print>div { break-after:avoid !important; }
+  body.evaluation-export-document .evaluation-export-clone .criterion-print strong { font: 700 11pt/1.4 Arial,sans-serif !important; }
+  body.evaluation-export-document .evaluation-export-clone .criterion-print span { font-size:9pt !important; font-variant-numeric:tabular-nums; }
+  body.evaluation-export-document .evaluation-export-clone .snapshot-grid span { font-size:9.5pt !important; line-height:1.45 !important; }
+  body.evaluation-export-document .evaluation-export-clone .signature-box { box-shadow:none !important; min-height:65pt !important; }
 `;
 
 function buildEvaluationStandaloneHtml(
@@ -1663,7 +1726,7 @@ function pdfAddPage(
     "portrait",
   );
 
-  cursor.y = 15;
+  cursor.y = EVALUATION_DOCUMENT_LAYOUT.pageTop;
 }
 
 function pdfEnsureSpace(
@@ -1674,7 +1737,7 @@ function pdfEnsureSpace(
   if (
     cursor.y +
       requiredHeight >
-    282
+    EVALUATION_DOCUMENT_LAYOUT.pageBottom
   ) {
     pdfAddPage(
       pdf,
@@ -1688,100 +1751,35 @@ function pdfWrappedText(
   cursor: EvaluationPdfCursor,
   text: string,
   options: {
-    x?: number;
-    width?: number;
-    fontSize?: number;
-    color?: string;
-    fontStyle?: "normal" | "bold" | "italic";
-    lineHeight?: number;
-    after?: number;
-    align?: "left" | "center" | "right";
+    x?: number; width?: number; fontSize?: number; color?: string;
+    fontStyle?: "normal" | "bold" | "italic"; lineHeight?: number;
+    after?: number; align?: "left" | "center" | "right";
   } = {},
 ): void {
-  const x =
-    options.x ?? 15;
-
-  const width =
-    options.width ?? 180;
-
-  const fontSize =
-    options.fontSize ?? 9.5;
-
-  const lineHeight =
-    options.lineHeight ?? 4.6;
-
-  const normalized =
-    normalizeExportText(
-      text,
-    );
-
-  if (!normalized) {
-    return;
+  const x = options.x ?? EVALUATION_DOCUMENT_LAYOUT.margin;
+  const width = options.width ?? EVALUATION_DOCUMENT_LAYOUT.width;
+  const fontSize = options.fontSize ?? EVALUATION_DOCUMENT_LAYOUT.bodySize;
+  const lineHeight = options.lineHeight ?? fontSize * 0.352778 * 1.45;
+  const after = options.after ?? 3;
+  pdf.setFont("times", options.fontStyle ?? "normal");
+  pdf.setFontSize(fontSize);
+  pdfSetTextColor(pdf, options.color ?? EVALUATION_PDF_THEME.text);
+  const lines = wrapEvaluationParagraphs(text, value => pdf.splitTextToSize(value, width));
+  let offset = 0;
+  while (offset < lines.length) {
+    let count = evaluationLinesThatFit(EVALUATION_DOCUMENT_LAYOUT.pageBottom - cursor.y, lineHeight, after);
+    if (count < 1) {
+      pdfAddPage(pdf, cursor);
+      count = evaluationLinesThatFit(EVALUATION_DOCUMENT_LAYOUT.pageBottom - cursor.y, lineHeight, after);
+    }
+    const pageLines = lines.slice(offset, offset + Math.max(1,count));
+    pdf.text(pageLines, options.align === "center" ? x + width / 2 : options.align === "right" ? x + width : x, cursor.y, {
+      align: options.align ?? "left", lineHeightFactor: lineHeight / (fontSize * 0.352778),
+    });
+    cursor.y += pageLines.length * lineHeight + after;
+    offset += pageLines.length;
+    if (offset < lines.length) pdfAddPage(pdf, cursor);
   }
-
-  pdf.setFont(
-    "helvetica",
-    options.fontStyle ??
-      "normal",
-  );
-
-  pdf.setFontSize(
-    fontSize,
-  );
-
-  pdfSetTextColor(
-    pdf,
-    options.color ??
-      EVALUATION_PDF_THEME.text,
-  );
-
-  const lines =
-    pdf.splitTextToSize(
-      normalized,
-      width,
-    );
-
-  const height =
-    Math.max(
-      lineHeight,
-      lines.length *
-        lineHeight,
-    );
-
-  pdfEnsureSpace(
-    pdf,
-    cursor,
-    height +
-      (options.after ??
-        2),
-  );
-
-  pdf.text(
-    lines,
-    options.align ===
-      "center"
-      ? x + width / 2
-      : options.align ===
-          "right"
-        ? x + width
-        : x,
-    cursor.y,
-    {
-      align:
-        options.align ??
-        "left",
-      lineHeightFactor:
-        lineHeight /
-        (
-          fontSize *
-          0.352778
-        ),
-    },
-  );
-
-  cursor.y +=
-    height +
-    (options.after ?? 2);
 }
 
 function pdfSectionTitle(
@@ -1799,7 +1797,7 @@ function pdfSectionTitle(
   pdfEnsureSpace(
     pdf,
     cursor,
-    14,
+    25,
   );
 
   const numberWidth = 11;
@@ -1850,7 +1848,8 @@ function pdfSectionTitle(
     },
   );
 
-  pdf.setFontSize(10.5);
+  pdf.setFont("times", "bold");
+  pdf.setFontSize(13);
   pdfSetTextColor(
     pdf,
     EVALUATION_PDF_THEME.navy,
@@ -1859,7 +1858,7 @@ function pdfSectionTitle(
   pdf.text(
     normalizeExportText(
       title,
-    ).toUpperCase(),
+    ),
     titleX,
     cursor.y + 0.4,
   );
@@ -1892,237 +1891,72 @@ function pdfSectionTitle(
     cursor.y + 3.5,
   );
 
-  cursor.y += 10;
+  cursor.y += 12;
 }
 
 function pdfInfoBox(
   pdf: any,
   cursor: EvaluationPdfCursor,
   text: string,
-  options: {
-    fill?: string;
-    border?: string;
-    accent?: string;
-    color?: string;
-    fontSize?: number;
-  } = {},
+  options: { fill?: string; border?: string; accent?: string; color?: string; fontSize?: number } = {},
 ): void {
-  const width = 180;
-  const padding = 4.2;
-  const fontSize =
-    options.fontSize ?? 9;
-
-  pdf.setFont(
-    "helvetica",
-    "normal",
-  );
-
-  pdf.setFontSize(
-    fontSize,
-  );
-
-  const lines =
-    pdf.splitTextToSize(
-      normalizeExportText(
-        text,
-      ),
-      width -
-        padding * 2 -
-        2,
-    );
-
-  const lineHeight = 4.5;
-
-  const height =
-    Math.max(
-      12,
-      lines.length *
-        lineHeight +
-        padding * 2,
-    );
-
-  pdfEnsureSpace(
-    pdf,
-    cursor,
-    height + 3,
-  );
-
-  pdfSetFillColor(
-    pdf,
-    options.fill ??
-      EVALUATION_PDF_THEME.soft,
-  );
-
-  pdfSetDrawColor(
-    pdf,
-    options.border ??
-      EVALUATION_PDF_THEME.line,
-  );
-
-  pdf.setLineWidth(0.25);
-
-  pdf.roundedRect(
-    15,
-    cursor.y,
-    width,
-    height,
-    0,
-    2.5,
-    "FD",
-  );
-
-  if (options.accent) {
-    pdfSetFillColor(
-      pdf,
-      options.accent,
-    );
-
-    pdf.rect(
-      15,
-      cursor.y,
-      1.8,
-      height,
-      "F",
-    );
+  const width = EVALUATION_DOCUMENT_LAYOUT.width;
+  const padding = 3.8;
+  const fontSize = options.fontSize ?? 10.5;
+  const lineHeight = fontSize * 0.352778 * 1.45;
+  pdf.setFont("times", "normal");
+  pdf.setFontSize(fontSize);
+  const lines = wrapEvaluationParagraphs(text, value => pdf.splitTextToSize(value, width - padding * 2 - 2));
+  if (!lines.length) return;
+  const overhead = padding * 2 + 4;
+  const fullPage = EVALUATION_DOCUMENT_LAYOUT.pageBottom - EVALUATION_DOCUMENT_LAYOUT.pageTop;
+  if (lines.length * lineHeight + overhead <= fullPage) pdfEnsureSpace(pdf, cursor, lines.length * lineHeight + overhead);
+  let offset = 0;
+  while (offset < lines.length) {
+    let count = evaluationLinesThatFit(EVALUATION_DOCUMENT_LAYOUT.pageBottom - cursor.y, lineHeight, overhead);
+    if (count < 1) {
+      pdfAddPage(pdf, cursor);
+      count = evaluationLinesThatFit(fullPage, lineHeight, overhead);
+    }
+    const pageLines = lines.slice(offset, offset + Math.max(1,count));
+    const height = Math.max(12,pageLines.length*lineHeight+padding*2);
+    pdfSetFillColor(pdf, options.fill ?? EVALUATION_PDF_THEME.soft);
+    pdfSetDrawColor(pdf, options.border ?? EVALUATION_PDF_THEME.line);
+    pdf.setLineWidth(.2);
+    pdf.rect(15,cursor.y,width,height,"FD");
+    if (options.accent) {
+      pdfSetFillColor(pdf,options.accent);
+      pdf.rect(15,cursor.y,1.2,height,"F");
+    }
+    pdfSetTextColor(pdf, options.color ?? EVALUATION_PDF_THEME.text);
+    pdf.text(pageLines,15+padding+(options.accent?1.2:0),cursor.y+padding+fontSize*.352778,{
+      lineHeightFactor:lineHeight/(fontSize*.352778),
+    });
+    cursor.y += height+4;
+    offset += pageLines.length;
+    if (offset < lines.length) pdfAddPage(pdf,cursor);
   }
-
-  pdfSetTextColor(
-    pdf,
-    options.color ??
-      EVALUATION_PDF_THEME.text,
-  );
-
-  pdf.text(
-    lines,
-    15 +
-      padding +
-      (
-        options.accent
-          ? 1.8
-          : 0
-      ),
-    cursor.y +
-      padding +
-      2.5,
-    {
-      lineHeightFactor: 1.4,
-    },
-  );
-
-  cursor.y +=
-    height + 4;
 }
 
 function pdfBulletList(
   pdf: any,
   cursor: EvaluationPdfCursor,
   items: string[],
-  options: {
-    label?: string;
-    accent?: string;
-  } = {},
+  options: {label?: string; accent?: string} = {},
 ): void {
-  const filtered =
-    items
-      .map(
-        normalizeExportText,
-      )
-      .filter(Boolean);
-
-  if (!filtered.length) {
-    return;
-  }
-
+  const filtered = items.filter(item => item?.trim());
+  if (!filtered.length) return;
   if (options.label) {
-    pdfEnsureSpace(
-      pdf,
-      cursor,
-      9,
-    );
-
-    pdf.setFont(
-      "helvetica",
-      "bold",
-    );
-
-    pdf.setFontSize(9);
-    pdfSetTextColor(
-      pdf,
-      options.accent ??
-        EVALUATION_PDF_THEME.green,
-    );
-
-    pdf.text(
-      normalizeExportText(
-        options.label,
-      ),
-      15,
-      cursor.y,
-    );
-
-    cursor.y += 5.5;
+    pdfEnsureSpace(pdf,cursor,18);
+    pdfWrappedText(pdf,cursor,options.label,{fontStyle:"bold",fontSize:11,color:options.accent??EVALUATION_PDF_THEME.green,after:2});
   }
-
-  for (
-    const item of filtered
-  ) {
-    pdf.setFont(
-      "helvetica",
-      "normal",
-    );
-
-    pdf.setFontSize(8.8);
-
-    const lines =
-      pdf.splitTextToSize(
-        item,
-        170,
-      );
-
-    const height =
-      Math.max(
-        4.2,
-        lines.length * 4.2,
-      );
-
-    pdfEnsureSpace(
-      pdf,
-      cursor,
-      height + 2,
-    );
-
-    pdfSetFillColor(
-      pdf,
-      options.accent ??
-        EVALUATION_PDF_THEME.green,
-    );
-
-    pdf.circle(
-      17,
-      cursor.y - 0.9,
-      0.8,
-      "F",
-    );
-
-    pdfSetTextColor(
-      pdf,
-      EVALUATION_PDF_THEME.text,
-    );
-
-    pdf.text(
-      lines,
-      21,
-      cursor.y,
-      {
-        lineHeightFactor: 1.35,
-      },
-    );
-
-    cursor.y +=
-      height + 1.8;
+  for (const item of filtered) {
+    pdfEnsureSpace(pdf,cursor,12);
+    pdfSetFillColor(pdf,options.accent??EVALUATION_PDF_THEME.green);
+    pdf.circle(17,cursor.y-.9,.65,"F");
+    pdfWrappedText(pdf,cursor,item,{x:21,width:174,fontSize:10.5,after:2});
   }
-
-  cursor.y += 1.5;
+  cursor.y += 2;
 }
 
 function pdfThreeColumnCards(
@@ -3316,6 +3150,8 @@ async function pdfAutoTable(
   cursor: EvaluationPdfCursor,
   options: any,
 ): Promise<void> {
+  const { styles: customStyles, headStyles: customHeadStyles, ...rest } = options;
+  pdfEnsureSpace(pdf,cursor,22);
   autoTable(
     pdf,
     {
@@ -3323,13 +3159,13 @@ async function pdfAutoTable(
       margin: {
         left: 15,
         right: 15,
-        top: 15,
-        bottom: 15,
+        top: EVALUATION_DOCUMENT_LAYOUT.pageTop,
+        bottom: 20,
       },
       theme: "grid",
       styles: {
         font: "helvetica",
-        fontSize: 8,
+        fontSize: EVALUATION_DOCUMENT_LAYOUT.tableSize,
         textColor:
           pdfHexToRgb(
             EVALUATION_PDF_THEME.ink,
@@ -3338,31 +3174,26 @@ async function pdfAutoTable(
           pdfHexToRgb(
             EVALUATION_PDF_THEME.lineStrong,
           ),
-        lineWidth: 0.2,
-        cellPadding: 2.2,
+        lineWidth: 0.15,
+        cellPadding: 2.4,
         valign: "middle",
         overflow: "linebreak",
+        ...customStyles,
       },
       headStyles: {
-        fillColor:
-          pdfHexToRgb(
-            EVALUATION_PDF_THEME.navy,
-          ),
-        textColor: [
-          255,
-          255,
-          255,
-        ],
+        fillColor: pdfHexToRgb(EVALUATION_PDF_THEME.greenSoft),
+        textColor: pdfHexToRgb(EVALUATION_PDF_THEME.green),
         fontStyle: "bold",
         lineColor:
           pdfHexToRgb(
-            EVALUATION_PDF_THEME.navy,
+            EVALUATION_PDF_THEME.line,
           ),
+        ...customHeadStyles,
       },
       alternateRowStyles: {
         fillColor:
           pdfHexToRgb(
-            EVALUATION_PDF_THEME.greenSoft,
+            EVALUATION_PDF_THEME.soft,
           ),
       },
       didDrawCell: (data: any) => {
@@ -3389,7 +3220,7 @@ async function pdfAutoTable(
       },
       rowPageBreak: "avoid",
       showHead: "everyPage",
-      ...options,
+      ...rest,
     },
   );
 
@@ -3946,8 +3777,8 @@ async function downloadEvaluationPdf(
         ],
         body: leaveRows,
         styles: {
-          fontSize: 7.4,
-          cellPadding: 1.8,
+          fontSize: 9.5,
+          cellPadding: 2.2,
         },
         columnStyles: {
           0: {
@@ -3955,19 +3786,19 @@ async function downloadEvaluationPdf(
           },
           1: {
             cellWidth: 26,
-            halign: "center",
+            halign: "right",
           },
           2: {
             cellWidth: 34,
-            halign: "center",
+            halign: "right",
           },
           3: {
             cellWidth: 29,
-            halign: "center",
+            halign: "right",
           },
           4: {
             cellWidth: 35,
-            halign: "center",
+            halign: "right",
           },
         },
       },
@@ -3998,10 +3829,8 @@ async function downloadEvaluationPdf(
           criterion.comment,
         ]
           .filter(Boolean)
-          .map(
-            normalizeExportText,
-          )
-          .join(" — ") ||
+          .map(item => normalizeEvaluationParagraphs(item).join("\n"))
+          .join("\n") ||
           "—",
       ],
     );
@@ -4021,8 +3850,8 @@ async function downloadEvaluationPdf(
       ],
       body: criteriaRows,
       styles: {
-        fontSize: 7.2,
-        cellPadding: 1.7,
+        fontSize: 9.5,
+        cellPadding: 2.2,
       },
       columnStyles: {
         0: {
@@ -4031,11 +3860,11 @@ async function downloadEvaluationPdf(
         },
         1: {
           cellWidth: 19,
-          halign: "center",
+          halign: "right",
         },
         2: {
           cellWidth: 22,
-          halign: "center",
+          halign: "right",
         },
         3: {
           cellWidth: 96,
@@ -4379,6 +4208,21 @@ async function downloadEvaluationPdf(
     },
   );
 
+  const pageCount = pdf.getNumberOfPages();
+  for (let page = 1; page <= pageCount; page++) {
+    pdf.setPage(page);
+    pdf.setFont("helvetica","normal");
+    pdf.setFontSize(9);
+    pdfSetTextColor(pdf,EVALUATION_PDF_THEME.muted);
+    if (page > 1) {
+      pdf.text(pdf.splitTextToSize(evaluation.reference,180)[0] ?? "",15,12);
+      pdfSetDrawColor(pdf,EVALUATION_PDF_THEME.line);
+      pdf.setLineWidth(.2);
+      pdf.line(15,16,195,16);
+      pdf.line(15,282,195,282);
+    }
+    pdf.text("Page "+page+" / "+pageCount,195,289,{align:"right"});
+  }
   pdf.save(
     `${safeExportFileName(
       evaluation.reference,
@@ -4425,19 +4269,24 @@ function docxParagraph(
     before?: number;
     after?: number;
     keepNext?: boolean;
+    font?: string;
+    heading?: string;
+    line?: number;
   } = {},
 ): any {
   return new docx.Paragraph({
     alignment:
       options.alignment,
-    keepNext:
-      options.keepNext,
+    keepNext: options.keepNext,
+    keepLines: options.keepNext,
+    heading: options.heading,
+    widowControl: true,
     spacing: {
       before:
         options.before ?? 0,
       after:
-        options.after ?? 90,
-      line: 260,
+        options.after ?? 120,
+      line: options.line ?? 300,
     },
     shading:
       options.shading
@@ -4446,12 +4295,9 @@ function docxParagraph(
               options.shading,
           }
         : undefined,
-    children: [
-      new docx.TextRun({
-        text:
-          normalizeExportText(
-            text,
-          ),
+    children: normalizeEvaluationParagraphs(text).map((line,index) => new docx.TextRun({
+        text: line,
+        break: index ? 1 : undefined,
         bold:
           options.bold,
         italics:
@@ -4461,10 +4307,9 @@ function docxParagraph(
           EVALUATION_DOCUMENT_THEME.text,
         size:
           options.size ??
-          19,
-        font: "Aptos",
-      }),
-    ],
+          22,
+        font: options.font ?? "Aptos",
+      })),
   });
 }
 
@@ -4490,10 +4335,12 @@ function docxSectionTitle(
     normalized;
 
   return new docx.Paragraph({
+    heading: docx.HeadingLevel.HEADING_1,
     keepNext: true,
+    keepLines: true,
     spacing: {
-      before: 170,
-      after: 85,
+      before: 220,
+      after: 130,
     },
     border: {
       bottom: {
@@ -4513,19 +4360,19 @@ function docxSectionTitle(
               bold: true,
               color:
                 EVALUATION_DOCUMENT_THEME.primary,
-              size: 20,
+              size: 22,
               font: "Aptos",
             }),
           ]
         : []),
       new docx.TextRun({
         text:
-          title.toUpperCase(),
+          title,
         bold: true,
         color:
           EVALUATION_DOCUMENT_THEME.navy,
-        size: 19,
-        font: "Aptos",
+        size: 26,
+        font: "Georgia",
       }),
     ],
   });
@@ -4575,10 +4422,10 @@ function docxCell(
         EVALUATION_DOCUMENT_THEME.white,
     },
     margins: {
-      top: 85,
-      right: 90,
-      bottom: 85,
-      left: 90,
+      top: 105,
+      right: 100,
+      bottom: 105,
+      left: 100,
     },
     children: [
       docxParagraph(
@@ -4592,7 +4439,8 @@ function docxCell(
             EVALUATION_DOCUMENT_THEME.ink,
           size:
             options.size ??
-            16,
+            20,
+          line: 260,
           alignment:
             options.alignment,
           after: 0,
@@ -6022,9 +5870,9 @@ function docxCriteriaTable(
           docx,
           "Critère",
           {
-            fill: EVALUATION_DOCUMENT_THEME.navy,
+            fill: EVALUATION_DOCUMENT_THEME.greenSoft,
             bold: true,
-            color: EVALUATION_DOCUMENT_THEME.white,
+            color: EVALUATION_DOCUMENT_THEME.primary,
             widthPercent: 24,
           },
         ),
@@ -6032,9 +5880,9 @@ function docxCriteriaTable(
           docx,
           "Poids",
           {
-            fill: EVALUATION_DOCUMENT_THEME.navy,
+            fill: EVALUATION_DOCUMENT_THEME.greenSoft,
             bold: true,
-            color: EVALUATION_DOCUMENT_THEME.white,
+            color: EVALUATION_DOCUMENT_THEME.primary,
             widthPercent: 10,
           },
         ),
@@ -6042,9 +5890,9 @@ function docxCriteriaTable(
           docx,
           "Score",
           {
-            fill: EVALUATION_DOCUMENT_THEME.navy,
+            fill: EVALUATION_DOCUMENT_THEME.greenSoft,
             bold: true,
-            color: EVALUATION_DOCUMENT_THEME.white,
+            color: EVALUATION_DOCUMENT_THEME.primary,
             widthPercent: 10,
           },
         ),
@@ -6052,9 +5900,9 @@ function docxCriteriaTable(
           docx,
           "Appréciation / base",
           {
-            fill: EVALUATION_DOCUMENT_THEME.navy,
+            fill: EVALUATION_DOCUMENT_THEME.greenSoft,
             bold: true,
-            color: EVALUATION_DOCUMENT_THEME.white,
+            color: EVALUATION_DOCUMENT_THEME.primary,
             widthPercent: 56,
           },
         ),
@@ -6083,7 +5931,7 @@ function docxCriteriaTable(
             : EVALUATION_DOCUMENT_THEME.greenSoft;
 
         return new docx.TableRow({
-          cantSplit: true,
+          cantSplit: details.length < 650,
           children: [
             docxCell(
               docx,
@@ -6101,7 +5949,7 @@ function docxCriteriaTable(
                 fill,
                 widthPercent: 10,
                 alignment:
-                  docx.AlignmentType.CENTER,
+                  docx.AlignmentType.RIGHT,
               },
             ),
             docxCell(
@@ -6111,7 +5959,7 @@ function docxCriteriaTable(
                 fill,
                 widthPercent: 10,
                 alignment:
-                  docx.AlignmentType.CENTER,
+                  docx.AlignmentType.RIGHT,
               },
             ),
             docxCell(
@@ -6133,6 +5981,8 @@ function docxCriteriaTable(
       type:
         docx.WidthType.PERCENTAGE,
     },
+    layout: docx.TableLayoutType.FIXED,
+    columnWidths: [2425,1011,1011,5659],
     rows: [
       header,
       ...rows,
@@ -6205,9 +6055,9 @@ function docxLeaveBreakdownTable(
           docx,
           "Type de congé",
           {
-            fill: EVALUATION_DOCUMENT_THEME.navy,
+            fill: EVALUATION_DOCUMENT_THEME.greenSoft,
             bold: true,
-            color: EVALUATION_DOCUMENT_THEME.white,
+            color: EVALUATION_DOCUMENT_THEME.primary,
             widthPercent: 35,
           },
         ),
@@ -6215,9 +6065,9 @@ function docxLeaveBreakdownTable(
           docx,
           "Demandes",
           {
-            fill: EVALUATION_DOCUMENT_THEME.navy,
+            fill: EVALUATION_DOCUMENT_THEME.greenSoft,
             bold: true,
-            color: EVALUATION_DOCUMENT_THEME.white,
+            color: EVALUATION_DOCUMENT_THEME.primary,
             widthPercent: 15,
           },
         ),
@@ -6225,9 +6075,9 @@ function docxLeaveBreakdownTable(
           docx,
           "Jours demandés",
           {
-            fill: EVALUATION_DOCUMENT_THEME.navy,
+            fill: EVALUATION_DOCUMENT_THEME.greenSoft,
             bold: true,
-            color: EVALUATION_DOCUMENT_THEME.white,
+            color: EVALUATION_DOCUMENT_THEME.primary,
             widthPercent: 20,
           },
         ),
@@ -6235,9 +6085,9 @@ function docxLeaveBreakdownTable(
           docx,
           "Approuvées",
           {
-            fill: EVALUATION_DOCUMENT_THEME.navy,
+            fill: EVALUATION_DOCUMENT_THEME.greenSoft,
             bold: true,
-            color: EVALUATION_DOCUMENT_THEME.white,
+            color: EVALUATION_DOCUMENT_THEME.primary,
             widthPercent: 15,
           },
         ),
@@ -6245,9 +6095,9 @@ function docxLeaveBreakdownTable(
           docx,
           "Jours approuvés",
           {
-            fill: EVALUATION_DOCUMENT_THEME.navy,
+            fill: EVALUATION_DOCUMENT_THEME.greenSoft,
             bold: true,
-            color: EVALUATION_DOCUMENT_THEME.white,
+            color: EVALUATION_DOCUMENT_THEME.primary,
             widthPercent: 15,
           },
         ),
@@ -6288,7 +6138,7 @@ function docxLeaveBreakdownTable(
                 fill,
                 widthPercent: 15,
                 alignment:
-                  docx.AlignmentType.CENTER,
+                  docx.AlignmentType.RIGHT,
               },
             ),
             docxCell(
@@ -6298,7 +6148,7 @@ function docxLeaveBreakdownTable(
                 fill,
                 widthPercent: 20,
                 alignment:
-                  docx.AlignmentType.CENTER,
+                  docx.AlignmentType.RIGHT,
               },
             ),
             docxCell(
@@ -6310,7 +6160,7 @@ function docxLeaveBreakdownTable(
                 fill,
                 widthPercent: 15,
                 alignment:
-                  docx.AlignmentType.CENTER,
+                  docx.AlignmentType.RIGHT,
               },
             ),
             docxCell(
@@ -6320,7 +6170,7 @@ function docxLeaveBreakdownTable(
                 fill,
                 widthPercent: 15,
                 alignment:
-                  docx.AlignmentType.CENTER,
+                  docx.AlignmentType.RIGHT,
               },
             ),
           ],
@@ -6418,8 +6268,10 @@ async function downloadEvaluationWord(
         bold: true,
         color:
           EVALUATION_DOCUMENT_THEME.navy,
-        size: 32,
-        after: 75,
+        size: 38,
+        font: "Georgia",
+        heading: docx.HeadingLevel.TITLE,
+        after: 100,
       },
     ),
     docxParagraph(
@@ -7411,14 +7263,14 @@ async function downloadEvaluationWord(
           document: {
             run: {
               font: "Aptos",
-              size: 18,
+              size: 22,
               color:
                 EVALUATION_DOCUMENT_THEME.text,
             },
             paragraph: {
               spacing: {
-                after: 90,
-                line: 260,
+                after: 120,
+                line: 300,
               },
             },
           },
@@ -7435,13 +7287,17 @@ async function downloadEvaluationWord(
                   docx.PageOrientation.PORTRAIT,
               },
               margin: {
-                top: 680,
-                right: 680,
-                bottom: 700,
-                left: 680,
+                top: 920,
+                right: 900,
+                bottom: 920,
+                left: 900,
+                header: 360,
+                footer: 360,
               },
             },
           },
+          headers: { default: new docx.Header({ children: [docxParagraph(docx,evaluation.reference,{size:18,color:"536563",after:50})] }) },
+          footers: { default: new docx.Footer({ children: [new docx.Paragraph({alignment:docx.AlignmentType.RIGHT,children:[new docx.TextRun({text:"Page ",size:18,color:"536563"}),new docx.TextRun({children:[docx.PageNumber.CURRENT],size:18,color:"536563"}),new docx.TextRun({text:" / ",size:18,color:"536563"}),new docx.TextRun({children:[docx.PageNumber.TOTAL_PAGES],size:18,color:"536563"})]})] }) },
           children,
         },
       ],
@@ -7638,11 +7494,11 @@ export default function EvaluationDetailsDrawer({
   return (
     <div className="evaluation-drawer-layer" role="presentation">
       <button className="evaluation-drawer-backdrop" type="button" aria-label="Fermer" onClick={onClose} />
-      <aside className="evaluation-drawer" role="dialog" aria-modal="true">
+      <aside className="evaluation-drawer" role="dialog" aria-modal="true" aria-labelledby="evaluation-drawer-title">
         <header className="evaluation-drawer-header no-print">
           <div>
             <p>DOSSIER D’ÉVALUATION</p>
-            <h3>{evaluation.reference}</h3>
+            <h3 id="evaluation-drawer-title">{evaluation.reference}</h3>
           </div>
           <button className="evaluation-icon-button" type="button" aria-label="Fermer le dossier d’évaluation" autoFocus onClick={onClose}>
             <X size={20} />
@@ -7677,7 +7533,7 @@ export default function EvaluationDetailsDrawer({
             ) : (
               <FileText size={17} />
             )}
-            Word (.docx)
+            Word
           </button>
 
           <button
@@ -7702,18 +7558,17 @@ export default function EvaluationDetailsDrawer({
           )}
         </section>
 
-        {errorMessage && <div className="evaluation-error no-print">{errorMessage}</div>}
-        {exportError && <div className="evaluation-error no-print">{exportError}</div>}
-
-        <div className="evaluation-tabs no-print">
-          <button type="button" className={activePanel === "overview" ? "is-active" : ""} onClick={() => setActivePanel("overview")}>Synthèse</button>
-          {canSelfReview && <button type="button" className={activePanel === "self" ? "is-active" : ""} onClick={() => setActivePanel("self")}>Auto-évaluation</button>}
-          {canManagerReview && <button type="button" className={activePanel === "manager" ? "is-active" : ""} onClick={() => setActivePanel("manager")}>Hiérarchie</button>}
-          {canHrValidate && <button type="button" className={activePanel === "hr" ? "is-active" : ""} onClick={() => setActivePanel("hr")}>Validation RH</button>}
+        <div className="evaluation-tabs no-print" role="group" aria-label="Étapes de l’évaluation">
+          <button type="button" className={activePanel === "overview" ? "is-active" : ""} aria-pressed={activePanel === "overview"} onClick={() => setActivePanel("overview")}>Synthèse</button>
+          {canSelfReview && <button type="button" className={activePanel === "self" ? "is-active" : ""} aria-pressed={activePanel === "self"} onClick={() => setActivePanel("self")}>Auto-évaluation</button>}
+          {canManagerReview && <button type="button" className={activePanel === "manager" ? "is-active" : ""} aria-pressed={activePanel === "manager"} onClick={() => setActivePanel("manager")}>Hiérarchie</button>}
+          {canHrValidate && <button type="button" className={activePanel === "hr" ? "is-active" : ""} aria-pressed={activePanel === "hr"} onClick={() => setActivePanel("hr")}>Validation RH</button>}
         </div>
 
-        {activePanel === "overview" && (
-          <section className="evaluation-printable-document">
+        <div className="evaluation-drawer-body">
+          {errorMessage && <div className="evaluation-error no-print" role="alert">{errorMessage}</div>}
+          {exportError && <div className="evaluation-error no-print" role="alert">{exportError}</div>}
+          <section className="evaluation-printable-document" hidden={activePanel !== "overview"}>
             <div className="print-header">
               <div>
                 <span>RH · ÉVALUATION PROFESSIONNELLE</span>
@@ -7995,7 +7850,6 @@ export default function EvaluationDetailsDrawer({
               
             </section>
           </section>
-        )}
 
         {activePanel === "self" && canSelfReview && (
           <ReviewForm
@@ -8050,6 +7904,7 @@ export default function EvaluationDetailsDrawer({
             </button>
           </section>
         )}
+        </div>
       </aside>
     </div>
   );

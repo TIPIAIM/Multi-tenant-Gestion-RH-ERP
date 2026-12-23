@@ -6,7 +6,13 @@ import CommunicationAvatar from "./CommunicationAvatar";
 import MessageReceipt from "./MessageReceipt";
 import CommunicationVoiceRecorder from "./CommunicationVoiceRecorder";
 import CommunicationAttachmentCard from "./CommunicationAttachmentCard";
+import CommunicationEmojiPicker from "./CommunicationEmojiPicker";
+import { insertCommunicationEmoji } from "./communication-emoji-data";
+import type { CommunicationFileSource } from "./communication-document-utils";
+import DiscussionExplorer, { type DiscussionExplorerMode } from "./DiscussionExplorer";
+import { LinkifiedText } from "./discussion-links";
 import {
+  Fragment,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -23,20 +29,25 @@ import {
   Ban,
   Check,
   Clock3,
+  Copy,
   Download,
   Eye,
   FileText,
   Info,
+  Images,
   LoaderCircle,
   MessageCircle,
   MoreVertical,
   Paperclip,
   Pencil,
+  RefreshCw,
+  Search,
   Save,
   Send,
   ShieldCheck,
   Trash2,
   UsersRound,
+  UserPlus,
   X,
 } from "lucide-react";
 import {
@@ -59,7 +70,6 @@ import {
   markPieceTransferRead,
   sendPieceTransferMessage,
   updatePieceTransferMessage,
-  viewPieceTransferMessageFile,
 } from "../../features/piece-transfers/piece-transfer.api";
 import { getApiErrorMessage } from "../../features/auth/auth.api";
 import { useAuth } from "../../features/auth/auth.context";
@@ -76,7 +86,7 @@ type Props = {
   pendingAction?: "VIEW" | "DOWNLOAD" | "REVOKE" | null;
   error?: string | null;
   onClose: () => void;
-  onView: (transferId: string) => void;
+  onView: (source: CommunicationFileSource) => void;
   onDownload: (transferId: string, fileName: string) => void;
   onRevoke: (transferId: string) => void;
 };
@@ -96,6 +106,13 @@ function formatTime(value?: string): string {
 function formatDateTime(value?: string): string {
   if (!value) return "—";
   return dateTime.format(new Date(value));
+}
+
+const dayFormat = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+function formatDay(value?: string): string {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : dayFormat.format(date);
 }
 
 function initials(value: string): string {
@@ -168,7 +185,27 @@ export default function PieceTransferDetailsDrawer({
   const [debouncedAgentSearch, setDebouncedAgentSearch] = useState("");
   const [selectedAgents, setSelectedAgents] = useState<Map<string, PieceTransferRecipientOption>>(() => new Map());
   const [reactingMessageId, setReactingMessageId] = useState<string | null>(null);
+  const [actionMessageId, setActionMessageId] = useState<string | null>(null);
   const [forwardNotice, setForwardNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!forwardNotice) return;
+    const timer = window.setTimeout(() => setForwardNotice(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [forwardNotice]);
+  useEffect(() => {
+    if (!actionMessageId && !reactingMessageId) return;
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Element && !event.target.closest(".communication-message-unit")) {
+        setActionMessageId(null); setReactingMessageId(null);
+      }
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { event.stopPropagation(); setActionMessageId(null); setReactingMessageId(null); }
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", escape, true);
+    return () => { document.removeEventListener("pointerdown", dismiss); document.removeEventListener("keydown", escape, true); };
+  }, [actionMessageId, reactingMessageId]);
   useEffect(() => { const timer = window.setTimeout(() => setDebouncedAgentSearch(agentSearch.trim().slice(0, 120)), 300); return () => window.clearTimeout(timer); }, [agentSearch]);
   const allAgentsQuery = useInfiniteQuery({
     queryKey: ["piece-transfers", "forward-agents", user?.id, "all"],
@@ -217,6 +254,7 @@ export default function PieceTransferDetailsDrawer({
 
   const [emojiOpen, setEmojiOpen] = useState(false);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const emojiSelectionRef = useRef({ start: 0, end: 0 });
   const replyDraftsRef = useRef(new Map<string, PieceTransferMessage | null>());
   const replyRef = useRef(replyTarget);
   replyRef.current = replyTarget;
@@ -237,6 +275,7 @@ export default function PieceTransferDetailsDrawer({
     onSuccess: async () => { setForwardTarget(null); setForwardDestination(""); setForwardNotice("Message transféré dans la discussion sélectionnée."); await queryClient.invalidateQueries({ queryKey: ["piece-transfers"] }); },
   });
   const [mentionCursor, setMentionCursor] = useState(0);
+  const [mentionIndex, setMentionIndex] = useState(0);
   const [mentionSelection, setMentionSelection] = useState<Map<string, string>>(() => new Map());
   const mentionDraftsRef = useRef(new Map<string, Map<string, string>>());
   const mentionSelectionRef = useRef(mentionSelection);
@@ -247,7 +286,24 @@ export default function PieceTransferDetailsDrawer({
   const [messageFileAction, setMessageFileAction] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [showInfo, setShowInfo] = useState(false);
+  const [explorerMode, setExplorerMode] = useState<DiscussionExplorerMode | null>(null);
   const [showMenu, setShowMenu] = useState(false);
+  useEffect(() => {
+    if (!showMenu && !emojiOpen) return;
+    const dismiss = (event: PointerEvent) => {
+      if (!(event.target instanceof Element)) return;
+      if (!event.target.closest(".piece-transfer-chat-menu-wrap")) setShowMenu(false);
+      if (!event.target.closest(".communication-emoji-picker,.communication-emoji-toggle")) setEmojiOpen(false);
+    };
+    const keyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation(); setShowMenu(false); setEmojiOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", keyDown, true);
+    return () => { document.removeEventListener("pointerdown", dismiss); document.removeEventListener("keydown", keyDown, true); };
+  }, [showMenu, emojiOpen]);
   const draftsRef = useRef(new Map<string, { body: string; files: File[] }>());
   const previousTransferRef = useRef<string | null>(null);
   const currentDraftRef = useRef({ body: messageBody, files: messageFiles });
@@ -351,12 +407,20 @@ export default function PieceTransferDetailsDrawer({
   });
 
   const editMessageMutation = useMutation({
-    mutationFn: ({ messageId, body }: { messageId: string; body: string }) =>
-      updatePieceTransferMessage(transferId!, messageId, body),
-    onSuccess: async () => {
-      setEditingMessageId(null);
-      setEditingBody("");
-      await queryClient.invalidateQueries({ queryKey: ["piece-transfers"] });
+    mutationFn: ({ source, messageId, body }: { source: string; messageId: string; body: string }) =>
+      updatePieceTransferMessage(source, messageId, body),
+    onSuccess: async (message, variables) => {
+      queryClient.setQueryData<InfiniteData<PieceTransferMessagesResult>>(
+        ["piece-transfers", "messages", variables.source, user?.id],
+        current => current ? { ...current, pages: current.pages.map(page => ({
+          ...page, items: page.items.map(item => item.id === message.id ? message : item),
+        })) } : current,
+      );
+      if (currentTransferRef.current === variables.source) {
+        setEditingMessageId(null);
+        setEditingBody("");
+      }
+      await queryClient.invalidateQueries({ queryKey: ["piece-transfers", "messages", variables.source, user?.id] });
     },
   });
 
@@ -380,6 +444,38 @@ export default function PieceTransferDetailsDrawer({
   const mentionStart = mentionMatch ? mentionCursor - (mentionMatch[1] ?? "").length - 1 : -1;
   const normalizeMention = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const mentionCandidates = mentionMatch ? (transfer?.participants ?? []).filter(person => person.userId !== user?.id && normalizeMention(person.fullName).includes(normalizeMention(mentionMatch[1] ?? ""))).slice(0, 8) : [];
+  useEffect(() => { setMentionIndex(0); }, [mentionMatch?.[1], transferId]);
+  function launchMention() {
+    const node = composerRef.current;
+    const start = node?.selectionStart ?? messageBody.length;
+    const end = node?.selectionEnd ?? start;
+    const token = start && !/\s/.test(messageBody.charAt(start - 1)) ? " @" : "@";
+    const body = messageBody.slice(0, start) + token + messageBody.slice(end);
+    if (body.length > 4000) return;
+    setEmojiOpen(false); setMessageBody(body); setMentionCursor(start + token.length); setMentionIndex(0);
+    window.requestAnimationFrame(() => { node?.focus(); node?.setSelectionRange(start + token.length, start + token.length); });
+  }
+  function toggleEmojiPicker() {
+    if (emojiOpen) { setEmojiOpen(false); return; }
+    const node = composerRef.current;
+    const start = node?.selectionStart ?? messageBody.length;
+    emojiSelectionRef.current = { start, end: node?.selectionEnd ?? start };
+    setEmojiOpen(true);
+  }
+  function insertEmoji(emoji: string): boolean {
+    const { start, end } = emojiSelectionRef.current;
+    const result = insertCommunicationEmoji(messageBody, emoji, start, end);
+    if (!result) { setLocalError("Le message ne peut pas dépasser 4 000 caractères."); return false; }
+    setLocalError(null); setMessageBody(result.body); setMentionCursor(result.caret);
+    emojiSelectionRef.current = { start: result.caret, end: result.caret };
+    window.requestAnimationFrame(() => composerRef.current?.setSelectionRange(result.caret, result.caret));
+    return true;
+  }
+  function mentionFromEmojiPicker() {
+    const { start, end } = emojiSelectionRef.current;
+    composerRef.current?.setSelectionRange(start, end);
+    launchMention();
+  }
   function chooseMention(person: { userId: string; fullName: string }): void {
     if (mentionStart < 0) return;
     const token = `@${person.fullName} `;
@@ -395,15 +491,15 @@ export default function PieceTransferDetailsDrawer({
     let index = 0;
     for (const mention of [...(message.mentions ?? [])].sort((a, b) => a.start - b.start)) {
       if (mention.start < index || mention.end > text.length) continue;
-      output.push(text.slice(index, mention.start));
+      output.push(<LinkifiedText key={`text:${index}`} text={text.slice(index, mention.start)}/>);
       output.push(<mark key={`${mention.start}:${mention.userId}`} className={`communication-mention ${mention.userId === user?.id ? "is-me" : ""}`} title={mention.userId === user?.id ? "Vous êtes mentionné" : mention.fullName}>{text.slice(mention.start, mention.end)}</mark>);
       index = mention.end;
     }
-    output.push(text.slice(index)); return output;
+    output.push(<LinkifiedText key={`text:${index}`} text={text.slice(index)}/>); return output;
   }
   const latestMessageId = messages[messages.length - 1]?.id;
   useEffect(() => {
-    if (!transferId || !latestMessageId || !user?.id || !transfer ||
+    if (explorerMode || !transferId || !latestMessageId || !user?.id || !transfer ||
       messagesQuery.isFetching || document.visibilityState === "hidden" || !nearBottomRef.current) return;
     const key = `${user.id}:${transferId}:${latestMessageId}`;
     if (acknowledgedRef.current.has(key) || pendingReadRef.current.has(key)) return;
@@ -421,7 +517,7 @@ export default function PieceTransferDetailsDrawer({
       }).finally(() => pendingReadRef.current.delete(key));
     }, 200);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [transferId, latestMessageId, user?.id, transfer, messagesQuery.isFetching,
+  }, [explorerMode, transferId, latestMessageId, user?.id, transfer, messagesQuery.isFetching,
       messagesQuery.dataUpdatedAt, queryClient, readSignal]);
 
 
@@ -443,7 +539,7 @@ export default function PieceTransferDetailsDrawer({
     const previousId = previousTransferRef.current;
     if (previousId) { mentionDraftsRef.current.set(previousId, mentionSelectionRef.current); draftsRef.current.set(previousId, currentDraftRef.current); replyDraftsRef.current.set(previousId, replyRef.current); }
     setReplyTarget(transferId ? replyDraftsRef.current.get(transferId) ?? null : null);
-    setForwardTarget(null);  setEmojiOpen(false); setReactingMessageId(null); setForwardNotice(null); setSelectedAgents(new Map());
+    setForwardTarget(null);  setEmojiOpen(false); setReactingMessageId(null); setActionMessageId(null); setForwardNotice(null); setSelectedAgents(new Map());
     previousTransferRef.current = transferId;
     const draft = transferId ? draftsRef.current.get(transferId) : undefined;
     setMentionSelection(transferId ? mentionDraftsRef.current.get(transferId) ?? new Map() : new Map());
@@ -454,19 +550,20 @@ export default function PieceTransferDetailsDrawer({
     setEditingBody("");
     setLocalError(null);
     setShowInfo(false);
+    setExplorerMode(null);
     setShowMenu(false);
     setHasNewMessages(false);
     nearBottomRef.current = true;
   }, [transferId]);
 
   useEffect(() => {
-    if (!transferId || messages.length === 0) return;
+    if (explorerMode || !transferId || messages.length === 0) return;
     if (!nearBottomRef.current) { setHasNewMessages(true); return; }
     const timer = window.setTimeout(() => {
       endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
     }, 60);
     return () => window.clearTimeout(timer);
-  }, [transferId, latestMessageId]);
+  }, [explorerMode, transferId, latestMessageId]);
 
   useEffect(() => {
     if (!transfer?.currentUser.isRecipient || transfer.currentUser.isRead !== true) {
@@ -517,10 +614,9 @@ export default function PieceTransferDetailsDrawer({
     return (
       <section className="piece-transfer-chat-panel piece-transfer-chat-empty">
         <div className="piece-transfer-chat-empty-mark">
-          <MessageCircle size={42} />
+          <MessageCircle size={25} />
         </div>
-        <strong>Communications</strong>
-        <span>Sélectionnez une conversation.</span>
+        <span>Sélectionnez une discussion.</span>
       </section>
     );
   }
@@ -548,20 +644,39 @@ export default function PieceTransferDetailsDrawer({
     });
   }
 
+  function openExplorer(mode: DiscussionExplorerMode) {
+    if (voiceBusy || sendMessageMutation.isPending) return;
+    setShowMenu(false); setShowInfo(false); setEmojiOpen(false); setReactingMessageId(null); setActionMessageId(null);
+    setExplorerMode(current => current === mode ? null : mode);
+  }
+
   function beginEdit(message: PieceTransferMessage): void {
+    setActionMessageId(null);
     setEditingMessageId(message.id);
     setEditingBody(message.body ?? "");
     setLocalError(null);
   }
 
   function saveEdit(message: PieceTransferMessage): void {
+    if (!transferId || !message.permissions.canEdit || editMessageMutation.isPending) return;
     const body = editingBody.trim();
     if (!body && message.attachments.length === 0) {
       setLocalError("Le message ne peut pas être vide.");
       return;
     }
 
-    editMessageMutation.mutate({ messageId: message.id, body });
+    editMessageMutation.mutate({ source: transferId, messageId: message.id, body });
+  }
+
+  async function copyMessage(message: PieceTransferMessage): Promise<void> {
+    if (!message.body) return;
+    try {
+      await navigator.clipboard.writeText(message.body);
+      setForwardNotice("Message copié.");
+      setActionMessageId(null);
+    } catch {
+      setLocalError("Impossible de copier le message. Sélectionnez son texte pour le copier.");
+    }
   }
 
   async function deleteMessage(message: PieceTransferMessage): Promise<void> {
@@ -573,30 +688,6 @@ export default function PieceTransferDetailsDrawer({
       )
     ) {
       deleteMessageMutation.mutate(message.id);
-    }
-  }
-
-  async function viewMessageFile(
-    messageId: string,
-    fileIndex: number,
-  ): Promise<void> {
-    if (!transferId) {
-      setLocalError("Aucune communication sélectionnée.");
-      return;
-    }
-
-    setLocalError(null);
-    setMessageFileAction(`view:${messageId}:${fileIndex}`);
-    try {
-      await viewPieceTransferMessageFile(
-        transferId,
-        messageId,
-        fileIndex,
-      );
-    } catch (actionError) {
-      setLocalError(getApiErrorMessage(actionError));
-    } finally {
-      setMessageFileAction(null);
     }
   }
 
@@ -663,11 +754,14 @@ export default function PieceTransferDetailsDrawer({
 
   const content = detailQuery.isLoading ? (
     <div className="piece-transfer-chat-loading">
+      <button type="button" className="communication-tool-button" onClick={onClose} aria-label="Retour"><ArrowLeft size={17}/></button>
       <LoaderCircle size={24} className="is-spinning" />
     </div>
   ) : detailQuery.isError || !transfer ? (
     <div className="piece-transfer-chat-loading is-error">
-      Communication indisponible.
+      <button type="button" className="communication-tool-button" onClick={onClose} aria-label="Retour"><ArrowLeft size={17}/></button>
+      <span>Discussion indisponible.</span>
+      <button type="button" className="communication-tool-button" onClick={() => void detailQuery.refetch()} aria-label="Réessayer" data-tooltip="Réessayer"><RefreshCw size={16} /></button>
     </div>
   ) : (
     <>
@@ -688,7 +782,10 @@ export default function PieceTransferDetailsDrawer({
         <button
           type="button"
           className="piece-transfer-chat-title"
-          onClick={() => setShowInfo((current) => !current)}
+          aria-expanded={explorerMode === "MEMBERS"}
+          aria-label={`${transfer.title} - Participants`}
+          disabled={voiceBusy || sendMessageMutation.isPending}
+          onClick={() => openExplorer("MEMBERS")}
         >
           <strong>{transfer.title}</strong>
           <span>
@@ -698,36 +795,25 @@ export default function PieceTransferDetailsDrawer({
         </button>
 
         <div className="piece-transfer-chat-header-actions">
-          {transfer.originalFileName && transfer.permissions.canView && (
-            <button
-              type="button"
-              onClick={() => onView(transfer.id)}
-              disabled={Boolean(pendingAction)}
-              title="Voir la pièce"
-             aria-label="Voir la pièce">
-              <Paperclip size={18} />
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setShowInfo((current) => !current)}
-            title="Informations"
-           aria-label="Informations">
-            <Info size={18} />
-          </button>
+          <button type="button" disabled={voiceBusy || sendMessageMutation.isPending} onClick={() => openExplorer("SEARCH")} aria-label="Rechercher dans la discussion" aria-pressed={explorerMode === "SEARCH"} data-tooltip="Rechercher" title="Rechercher"><Search size={17}/></button>
+          <button type="button" disabled={voiceBusy || sendMessageMutation.isPending} onClick={() => openExplorer("GALLERY")} aria-label="Médias et documents partagés" aria-pressed={explorerMode === "GALLERY"} data-tooltip="Médias et documents" title="Médias et documents"><Images size={17}/></button>
 
           <div className="piece-transfer-chat-menu-wrap">
             <button
               type="button"
               onClick={() => setShowMenu((current) => !current)}
-              title="Plus"
-             aria-label="Plus">
+              data-tooltip="Plus d'actions"
+             aria-label="Plus d'actions" aria-expanded={showMenu}>
               <MoreVertical size={18} />
             </button>
 
             {showMenu && (
               <div className="piece-transfer-chat-menu">
+                <button type="button" onClick={() => { setShowMenu(false); setExplorerMode(null); setShowInfo(value => !value); }}><Info size={15} /> Informations</button>
+                <button type="button" disabled={voiceBusy || sendMessageMutation.isPending} onClick={() => openExplorer("MEMBERS")}><UsersRound size={15}/> Participants</button>
+                {transfer.permissions.canAddParticipants && <button type="button" disabled={voiceBusy || sendMessageMutation.isPending} onClick={() => openExplorer("MEMBERS")}><UserPlus size={15}/> Ajouter des personnes</button>}
+                <button type="button" disabled={voiceBusy || sendMessageMutation.isPending} onClick={() => openExplorer("GALLERY")}><Images size={15}/> Médias, documents et liens</button>
+                <button type="button" disabled={voiceBusy || sendMessageMutation.isPending} onClick={() => openExplorer("MENTIONS")}><AtSign size={15}/> Mes mentions</button>
                 {transfer.originalFileName && transfer.permissions.canDownload && (
                   <button
                     type="button"
@@ -760,7 +846,13 @@ export default function PieceTransferDetailsDrawer({
         </div>
       </header>
 
-      {showInfo && (
+      {explorerMode && <DiscussionExplorer key={`${transfer.id}:${explorerMode}`} transfer={transfer} mode={explorerMode}
+        onClose={() => setExplorerMode(null)}
+        onOpenFile={onView}
+        onDownloadFile={(messageId, index, name) => messageId ? void downloadMessageFile(messageId, index, name) : onDownload(transfer.id, name)}
+      />}
+
+      {showInfo && !explorerMode && (
         <section className="piece-transfer-chat-info">
           <div>
             <strong>{transfer.senderName}</strong>
@@ -773,7 +865,7 @@ export default function PieceTransferDetailsDrawer({
             <button
               type="button"
               className="piece-transfer-chat-root-file"
-              onClick={() => transfer.permissions.canView && onView(transfer.id)}
+              onClick={() => transfer.permissions.canView && onView({ transferId: transfer.id, fileName: transfer.originalFileName!, mimeType: transfer.mimeType, bytes: transfer.bytes, canDownload: transfer.permissions.canDownload })}
               disabled={!transfer.permissions.canView}
             >
               <FileText size={18} />
@@ -818,9 +910,7 @@ export default function PieceTransferDetailsDrawer({
         nearBottomRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 100;
         if (nearBottomRef.current) { setHasNewMessages(false); setReadSignal(value => value + 1); }
       }}>
-        <div className="piece-transfer-chat-day-chip">
-          {formatDateTime(transfer.createdAt)}
-        </div>
+        {formatDay(transfer.createdAt) && <div className="piece-transfer-chat-day-chip">{formatDay(transfer.createdAt)}</div>}
 
         {transfer.description && (
           <article
@@ -832,7 +922,7 @@ export default function PieceTransferDetailsDrawer({
                 <strong className="piece-transfer-bubble-author">{transfer.senderName}</strong>
               </div>
             )}
-            <p>{transfer.description}</p>
+            <p><LinkifiedText text={transfer.description}/></p>
             <footer className="piece-transfer-bubble-meta">
               <time>{formatTime(transfer.createdAt)}</time>
               {transfer.senderUserId === user?.id && <MessageReceipt receipt={transfer.recipients ? {
@@ -853,7 +943,7 @@ export default function PieceTransferDetailsDrawer({
                 bytes: transfer.bytes, status: transfer.fileStatus,
                 canView: transfer.permissions.canView, canDownload: transfer.permissions.canDownload }}
               busy={pendingAction === "VIEW" || pendingAction === "DOWNLOAD" ? pendingAction : null}
-              onView={() => onView(transfer.id)} onDownload={() => onDownload(transfer.id, transfer.originalFileName!)}
+              onView={() => onView({ transferId: transfer.id, fileName: transfer.originalFileName!, mimeType: transfer.mimeType, bytes: transfer.bytes, canDownload: transfer.permissions.canDownload })} onDownload={() => onDownload(transfer.id, transfer.originalFileName!)}
             />
           </article>
         )}
@@ -872,19 +962,26 @@ export default function PieceTransferDetailsDrawer({
             <LoaderCircle size={18} className="is-spinning" />
           </div>
         ) : (
-          messages.map((message) => {
+          messages.map((message, index) => {
             const mine = message.senderUserId === user?.id;
+            const messageDay = formatDay(message.createdAt);
+            const previousDay = formatDay(index > 0 ? messages[index - 1]?.createdAt : transfer.createdAt);
             const editableNow =
               message.permissions.canEdit &&
               Boolean(message.editableUntil) &&
               now < new Date(message.editableUntil!).getTime();
             const editing = editingMessageId === message.id;
+            const actionsOpen = actionMessageId === message.id;
+            const hasActions = message.status !== "DELETED" && !editing &&
+              (Boolean(message.body) || transfer.permissions.canSendMessage || editableNow || message.permissions.canDelete);
             const deleting =
               deleteMessageMutation.isPending &&
               deleteMessageMutation.variables === message.id;
 
             return (
-              <div key={message.id} className={`communication-message-unit ${mine ? "is-mine" : "is-theirs"}`}>
+              <Fragment key={message.id}>
+              {messageDay && messageDay !== previousDay && <div className="piece-transfer-chat-day-chip">{messageDay}</div>}
+              <div className={`communication-message-unit ${mine ? "is-mine" : "is-theirs"}`}>
               <article
                 id={`communication-message-${message.id}`}
                 tabIndex={-1}
@@ -905,6 +1002,7 @@ export default function PieceTransferDetailsDrawer({
                 ) : editing ? (
                   <div className="piece-transfer-bubble-editor">
                     <textarea
+                      aria-label="Modifier le message"
                       value={editingBody}
                       onChange={(event) => setEditingBody(event.target.value)}
                       maxLength={4000}
@@ -966,7 +1064,7 @@ export default function PieceTransferDetailsDrawer({
                             attachment={attachment} pending={Boolean(messageFileAction)}
                             busy={messageFileAction === `view:${message.id}:${attachment.index}` ? "VIEW"
                               : messageFileAction === `download:${message.id}:${attachment.index}` ? "DOWNLOAD" : null}
-                            onView={() => void viewMessageFile(message.id, attachment.index)}
+                            onView={() => onView({ transferId: transfer.id, messageId: message.id, index: attachment.index, fileName: attachment.originalFileName, mimeType: attachment.mimeType, bytes: attachment.bytes, canDownload: attachment.canDownload })}
                             onDownload={() => void downloadMessageFile(message.id, attachment.index, attachment.originalFileName)}
                           />
                         ))}
@@ -979,11 +1077,19 @@ export default function PieceTransferDetailsDrawer({
                   {message.editedAt && <span>modifié</span>}
                   <time>{formatTime(message.createdAt)}</time>
                   {mine && message.status !== "DELETED" && <MessageReceipt receipt={message.receipt} />}
+                  {hasActions && <button type="button" className="communication-message-more" aria-label="Actions du message"
+                    aria-expanded={actionsOpen} data-tooltip="Actions du message"
+                    onClick={() => { setActionMessageId(actionsOpen ? null : message.id); setReactingMessageId(null); }}>
+                    <MoreVertical size={15} />
+                  </button>}
+                </footer>
 
+                {hasActions && actionsOpen && <div className="communication-message-action-strip" role="group" aria-label="Actions du message">
+                  {message.body && <button type="button" aria-label="Copier le texte" data-tooltip="Copier" onClick={() => void copyMessage(message)}><Copy size={15}/></button>}
                   {message.status !== "DELETED" && !editing && transfer.permissions.canSendMessage && (
                     <div className="communication-message-actions">
-                      <button type="button" aria-label="Répondre au message" title="Répondre" disabled={sendMessageMutation.isPending} onClick={() => { setReplyTarget(message); composerRef.current?.focus(); }}><Reply size={16} /></button>
-                      <button type="button" aria-label="Transférer le message" title="Transférer" disabled={forwardMutation.isPending || forwardAgentsMutation.isPending} onClick={() => { setForwardTarget(message); setForwardGroupName(""); setSharingMode("INDIVIDUAL"); setForwardPartialError(null); setForwardMode("DISCUSSION"); setForwardSearch(""); setAgentSearch(""); setDebouncedAgentSearch(""); setSelectedAgents(new Map()); setForwardDestination(""); forwardMutation.reset(); forwardAgentsMutation.reset(); }}><Forward size={16} /></button>
+                      <button type="button" aria-label="Répondre au message" title="Répondre" disabled={sendMessageMutation.isPending} onClick={() => { setActionMessageId(null); setReplyTarget(message); composerRef.current?.focus(); }}><Reply size={16} /></button>
+                      <button type="button" aria-label="Transférer le message" title="Transférer" disabled={forwardMutation.isPending || forwardAgentsMutation.isPending} onClick={() => { setActionMessageId(null); setForwardTarget(message); setForwardGroupName(""); setSharingMode("INDIVIDUAL"); setForwardPartialError(null); setForwardMode("DISCUSSION"); setForwardSearch(""); setAgentSearch(""); setDebouncedAgentSearch(""); setSelectedAgents(new Map()); setForwardDestination(""); forwardMutation.reset(); forwardAgentsMutation.reset(); }}><Forward size={16} /></button>
                     </div>
                   )}
                   {editableNow && !editing && (
@@ -1013,7 +1119,7 @@ export default function PieceTransferDetailsDrawer({
                       )}
                     </button>
                   )}
-                </footer>
+                </div>}
               </article>
                 {message.status !== "DELETED" && <div className="communication-reactions" aria-label="Réactions au message">
                   {(message.reactions ?? []).map(reaction => <button key={reaction.emoji} type="button" aria-pressed={reaction.reactedByMe} aria-label={`${reaction.emoji} : ${reaction.count} réaction(s)${reaction.reactedByMe ? ", votre réaction" : ""}`} disabled={!transfer.permissions.canSendMessage || reactionMutation.isPending} onClick={() => { setLocalError(null); reactionMutation.mutate({ source: transfer.id, messageId: message.id, emoji: reaction.reactedByMe ? null : reaction.emoji }); }}>{reaction.emoji}<span>{reaction.count}</span></button>)}
@@ -1021,6 +1127,7 @@ export default function PieceTransferDetailsDrawer({
                   {reactingMessageId === message.id && <div className="communication-reaction-picker" aria-label="Choisir une réaction">{[{ emoji: "👍", label: "J’aime" }, { emoji: "❤️", label: "Cœur" }, { emoji: "😂", label: "Joie" }, { emoji: "🙏", label: "Merci" }, { emoji: "💪", label: "Force" }, { emoji: "👋", label: "Salutation" }, { emoji: "👏", label: "Bravo" }, { emoji: "✅", label: "Approuvé" }].map(item => <button type="button" key={item.emoji} title={item.label} aria-label={item.label} disabled={reactionMutation.isPending} onClick={() => { setLocalError(null); reactionMutation.mutate({ source: transfer.id, messageId: message.id, emoji: message.reactions?.some(reaction => reaction.emoji === item.emoji && reaction.reactedByMe) ? null : item.emoji }); }}>{item.emoji}</button>)}<button type="button" aria-label="Fermer les réactions" onClick={() => setReactingMessageId(null)}><X size={14} /></button></div>}
                 </div>}
               </div>
+              </Fragment>
             );
           })
         )}
@@ -1088,16 +1195,11 @@ export default function PieceTransferDetailsDrawer({
         <form className="piece-transfer-chat-composer" onSubmit={submitMessage}>
 
 
-          {mentionCandidates.length > 0 && <div className="communication-mention-picker" aria-label="Participants à mentionner"><small>Choisir un participant</small>{mentionCandidates.map(person => <button key={person.userId} type="button" onClick={() => chooseMention(person)} aria-label={`Mentionner ${person.fullName}`}><AtSign size={15} /><span>{person.fullName}</span></button>)}</div>}
+          {mentionCandidates.length > 0 && <div className="communication-mention-picker" aria-label="Participants à mentionner">{mentionCandidates.map((person, index) => <button key={person.userId} className={mentionIndex === index ? "is-highlighted" : ""} type="button" onMouseDown={event => event.preventDefault()} onClick={() => chooseMention(person)} aria-label={`Mentionner ${person.fullName}`}><AtSign size={15} /><span>{person.fullName}</span></button>)}</div>}
 
           {replyTarget && <div className="communication-reply-preview" role="status"><Reply size={18} /><div><strong>Réponse à {replyTarget.senderName}</strong><span>{replyTarget.body || replyTarget.attachments[0]?.originalFileName || "Message"}</span></div><button type="button" aria-label="Annuler la réponse citée" disabled={sendMessageMutation.isPending} onClick={() => setReplyTarget(null)}><X size={18} /></button></div>}
-          {emojiOpen && <div className="communication-emoji-picker" aria-label="Insérer un emoji">{["👍", "✅", "🙏", "📌", "📎", "🙂", "👏", "🤝"].map(emoji => <button type="button" key={emoji} aria-label={`Insérer ${emoji}`} onClick={() => {
-            const node = composerRef.current; const start = node?.selectionStart ?? messageBody.length; const end = node?.selectionEnd ?? start;
-            if (messageBody.length - (end - start) + emoji.length > 4000) return;
-            setMessageBody(messageBody.slice(0, start) + emoji + messageBody.slice(end)); setEmojiOpen(false);
-            window.requestAnimationFrame(() => { node?.focus(); node?.setSelectionRange(start + emoji.length, start + emoji.length); });
-          }}>{emoji}</button>)}</div>}
-          <button type="button" className="communication-emoji-toggle" aria-label="Choisir un emoji" aria-expanded={emojiOpen} disabled={sendMessageMutation.isPending} onClick={() => setEmojiOpen(value => !value)}><Smile size={20} /></button>
+          {emojiOpen && <CommunicationEmojiPicker key={user?.id} userId={user?.id} disabled={sendMessageMutation.isPending} onSelect={insertEmoji} onMention={mentionFromEmojiPicker} onClose={() => { setEmojiOpen(false); window.requestAnimationFrame(() => composerRef.current?.focus()); }}/>}
+          <button type="button" className="communication-emoji-toggle" aria-label="Emojis et mentions" title="Emojis et mentions" aria-expanded={emojiOpen} disabled={sendMessageMutation.isPending} onMouseDown={event => event.preventDefault()} onClick={toggleEmojiPicker}><Smile size={20} /></button>
           {messageFiles.length > 0 && (
             <div className="piece-transfer-chat-files-preview">
               <div className="piece-transfer-chat-files-summary">
@@ -1158,11 +1260,21 @@ export default function PieceTransferDetailsDrawer({
             onSelect={event => setMentionCursor(event.currentTarget.selectionStart)}
             maxLength={4000}
             rows={1}
-            placeholder="Message · @ pour mentionner"
+            placeholder="Message"
             onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              if (mentionCandidates.length && !event.nativeEvent.isComposing) {
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                  event.preventDefault();
+                  setMentionIndex(index => (index + (event.key === "ArrowDown" ? 1 : -1) + mentionCandidates.length) % mentionCandidates.length);
+                  return;
+                }
+                if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setMentionCursor(0); return; }
+                if (event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault(); chooseMention(mentionCandidates[mentionIndex] ?? mentionCandidates[0]!); return;
+                }
+              }
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && !window.matchMedia("(pointer: coarse)").matches) {
                 event.preventDefault();
-                if (mentionCandidates[0]) { chooseMention(mentionCandidates[0]); return; }
                 if (canSend) submitMessage(event as unknown as FormEvent);
               }
             }}

@@ -343,7 +343,7 @@ export default function OrganizationPage() {
             aria-busy={organizationQuery.isFetching}
             data-ui-action="compact"
             aria-label="Actualiser"
-            title="Actualiser"
+            data-tooltip="Actualiser"
           >
             <RefreshCw
               size={18}
@@ -362,7 +362,7 @@ export default function OrganizationPage() {
               onClick={openCreateDirectionModal}
               data-ui-action="compact"
               aria-label="Nouvelle Direction"
-              title="Nouvelle Direction"
+              data-tooltip="Nouvelle Direction"
             >
               <Plus size={18} />
               <span className="ui-action-label">Nouvelle Direction</span>
@@ -493,7 +493,7 @@ export default function OrganizationPage() {
                     onClick={openCreateDirectionModal}
                     data-ui-action="compact"
                     aria-label="Créer une Direction"
-                    title="Créer une Direction"
+                    data-tooltip="Créer une Direction"
                   >
                     <Plus size={18} />
                     <span className="ui-action-label">Créer une Direction</span>
@@ -751,7 +751,7 @@ export default function OrganizationPage() {
                           onClick={() => openCreateServiceModal(direction.id)}
                           data-ui-action="compact"
                           aria-label="Ajouter un Service"
-                          title="Ajouter un Service"
+                          data-tooltip="Ajouter un Service"
                         >
                           <Plus size={16} />
                           <span className="ui-action-label">

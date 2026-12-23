@@ -22,21 +22,24 @@ import {
     Menu,
     PanelLeftClose,
     PanelLeftOpen,
+    Search,
     ShieldCheck,
-    Sparkles,
     X,
   } from "lucide-react";
-  import { NavLink, Outlet, useLocation } from "react-router-dom";
+  import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
   import { getNavigationGroups, roleLabels } from "../config/navigation";
+  import { searchNavigationGroups } from "../config/navigation-search";
   import { useAuth } from "../features/auth/auth.context";
   import { getCurrentTenant } from "../features/tenant/tenant.api";
   import "./dashboard-layout.css";
   import "./sidebar-hover.css";
   import "./communication-notifications.css";
+  import "./sidebar-navigation.css";
   import { usePieceTransferNotifications } from "../features/piece-transfers/use-piece-transfer-notifications";
   export default function DashboardLayout() {
     const { user, logout } = useAuth();
     const location = useLocation();
+    const navigate = useNavigate();
     const { settings: publishedSettings } = useTenantSettings();
     const notificationsQuery = usePieceTransferNotifications();
     const unreadMessages = notificationsQuery.data?.unreadMessages ?? 0;
@@ -55,9 +58,15 @@ import {
     });
     const [isSidebarHovered, setIsSidebarHovered] = useState(false);
     const [isSidebarFocused, setIsSidebarFocused] = useState(false);
-    const isSidebarPreview = isSidebarCollapsed && (isSidebarHovered || isSidebarFocused);
-    const isVisuallyCollapsed = isSidebarCollapsed && !isSidebarPreview;
+    const [isPreviewSuppressed, setIsPreviewSuppressed] = useState(false);
+    const [moduleQuery, setModuleQuery] = useState("");
+    const [isSearchFocused, setIsSearchFocused] = useState(false);
+    const [searchFocusRequested, setSearchFocusRequested] = useState(false);
+    const isSidebarPreview = isSidebarCollapsed && !isSidebarOpen && !isPreviewSuppressed && (isSidebarHovered || isSidebarFocused || isSearchFocused || Boolean(moduleQuery.trim()));
+    const isVisuallyCollapsed = isSidebarCollapsed && !isSidebarPreview && !isSidebarOpen;
     const sidebarRef = useRef<HTMLElement>(null);
+    const searchInputRef = useRef<HTMLInputElement>(null);
+    const navigationRef = useRef<HTMLElement>(null);
     const menuButtonRef = useRef<HTMLButtonElement>(null);
     const profileRef = useRef<HTMLDivElement>(null);
     const profileButtonRef = useRef<HTMLButtonElement>(null);
@@ -77,6 +86,9 @@ import {
       const handleChange = () => {
         setIsSidebarHovered(false);
         setIsSidebarFocused(false);
+        setIsPreviewSuppressed(false);
+        setIsSearchFocused(false);
+        setModuleQuery("");
         if (desktop.matches) setIsSidebarOpen(false);
       };
       desktop.addEventListener("change", handleChange);
@@ -86,11 +98,11 @@ import {
       if (!isSidebarOpen) return;
       const sidebar = sidebarRef.current;
       const focusables = () => Array.from(sidebar?.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), [tabindex="0"]',
-      ) ?? []).filter((element) => element.getClientRects().length > 0);
-      const focusTimer = window.setTimeout(() => focusables()[0]?.focus(), 190);
+        'a[href], button:not([disabled]), input:not([disabled]), [tabindex="0"]',
+      ) ?? []).filter((element) => element.tabIndex >= 0 && element.getClientRects().length > 0);
+      const focusTimer = window.setTimeout(() => { if (!sidebar?.contains(document.activeElement)) focusables()[0]?.focus(); }, 220);
       const onKeyDown = (event: KeyboardEvent) => {
-        if (event.key === "Escape") { event.preventDefault(); setIsSidebarOpen(false); }
+        if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); setIsSidebarOpen(false); setModuleQuery(""); }
         if (event.key !== "Tab") return;
         const elements = focusables();
         const first = elements[0];
@@ -107,6 +119,33 @@ import {
         if (document.activeElement && sidebar?.contains(document.activeElement)) menuButtonRef.current?.focus();
       };
     }, [isSidebarOpen]);
+    useEffect(() => {
+      if (!searchFocusRequested || isVisuallyCollapsed) return;
+      searchInputRef.current?.focus();
+      setSearchFocusRequested(false);
+    }, [searchFocusRequested, isVisuallyCollapsed, isSidebarOpen]);
+    useEffect(() => {
+      const keyboardSearch = (event: KeyboardEvent) => {
+        if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.key.toLowerCase() !== "m" || event.repeat || event.defaultPrevented) return;
+        if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+        if (document.querySelector('dialog[open], [aria-modal="true"]:not(#dashboard-sidebar)')) return;
+        event.preventDefault(); setIsPreviewSuppressed(false); setIsSidebarFocused(true);
+        if (!window.matchMedia("(min-width: 1024px)").matches) setIsSidebarOpen(true);
+        setSearchFocusRequested(true);
+      };
+      document.addEventListener("keydown", keyboardSearch);
+      return () => document.removeEventListener("keydown", keyboardSearch);
+    }, []);
+    useEffect(() => {
+      if (!isSidebarPreview) return;
+      const closeOutside = (event: PointerEvent) => {
+        if (event.target instanceof Node && !sidebarRef.current?.contains(event.target)) {
+          setModuleQuery(""); setIsSearchFocused(false); setIsSidebarHovered(false); setIsSidebarFocused(false);
+        }
+      };
+      document.addEventListener("pointerdown", closeOutside);
+      return () => document.removeEventListener("pointerdown", closeOutside);
+    }, [isSidebarPreview]);
     useEffect(() => {
       if (!isProfileMenuOpen) return;
       const onPointerDown = (event: PointerEvent) => {
@@ -125,6 +164,8 @@ import {
     useEffect(() => {
       setIsSidebarOpen(false);
       setIsProfileMenuOpen(false);
+      setModuleQuery("");
+      setIsSearchFocused(false);
     }, [location.pathname, location.search]);
     useEffect(() => {
       if (!isSidebarOpen) {
@@ -142,6 +183,9 @@ import {
     const navigationGroups = getNavigationGroups(user.role).map(group => ({ ...group,
       items: group.items.filter(item => { const feature = featureForPath(item.to); return item.available && (!feature || publishedSettings?.featureFlags[feature] === true); })
     })).filter(group => group.items.length > 0);
+    const visibleNavigationGroups = searchNavigationGroups(navigationGroups, moduleQuery);
+    const visibleModules = visibleNavigationGroups.flatMap(group => group.items);
+    const searchingModules = Boolean(moduleQuery.trim());
     const activeNavigationItem = navigationGroups
       .flatMap((group) => group.items)
       .find(
@@ -152,7 +196,6 @@ import {
       );
     const pageTitle = activeNavigationItem?.label ?? "Tableau de bord";
     const organizationName = publishedSettings?.institution.shortName ?? tenantQuery.data?.name ?? "Mon organisation";
-    const brandName = publishedSettings?.branding.appName ?? "Plateforme RH";
     const logoUrl = publishedSettings?.branding.logoUrl || tenantQuery.data?.branding.logoUrl;
     const tenantTheme = appearanceVariables(publishedSettings?.branding ?? tenantQuery.data?.branding);
     const sidebarClassName = [
@@ -163,6 +206,31 @@ import {
     ]
       .filter(Boolean)
       .join(" ");
+    function activateSidebarSearch(): void {
+      setIsPreviewSuppressed(false); setIsSidebarFocused(true);
+      if (!window.matchMedia("(min-width: 1024px)").matches) setIsSidebarOpen(true);
+      setSearchFocusRequested(true);
+    }
+    function closeMobileSidebar(): void { setIsSidebarOpen(false); setModuleQuery(""); setIsSearchFocused(false); }
+    function toggleSidebar(): void {
+      if (isSidebarCollapsed) { setIsPreviewSuppressed(false); setIsSidebarCollapsed(false); }
+      else {
+        setModuleQuery(""); setIsSearchFocused(false); setIsSidebarHovered(false); setIsSidebarFocused(false);
+        setIsPreviewSuppressed(true); setIsSidebarCollapsed(true);
+      }
+    }
+    function moduleDestination(path: string): string { return path === "/piece-transfers" && unreadMessages > 0 ? `${path}?unread=1` : path; }
+    function resetModuleSearch(): void { setModuleQuery(""); setIsSearchFocused(false); setIsSidebarOpen(false); }
+    function focusModule(index: number): void {
+      const links = Array.from(navigationRef.current?.querySelectorAll<HTMLAnchorElement>('a[href]') ?? []);
+      links[index]?.focus();
+    }
+    function openFirstModule(): void {
+      const first = visibleModules[0];
+      if (!first || !searchingModules) return;
+      resetModuleSearch(); navigate(moduleDestination(first.to));
+      window.requestAnimationFrame(() => document.getElementById("main-content")?.focus());
+    }
     async function handleLogout(): Promise<void> {
       setIsLoggingOut(true);
       try {
@@ -180,25 +248,21 @@ import {
         style={tenantTheme}
       >
         <a className="ui-skip-link" href="#main-content">Aller au contenu</a>
-        {isSidebarOpen && (
-          <button
-            className="dashboard-sidebar-backdrop"
-            type="button"
-            aria-label="Fermer le menu"
-            onClick={() => setIsSidebarOpen(false)}
-          />
-        )}
-        <aside ref={sidebarRef} id="dashboard-sidebar" className={sidebarClassName} aria-label="Navigation principale"
+        <button className={`dashboard-sidebar-backdrop ${isSidebarOpen ? "is-visible" : ""}`} type="button" tabIndex={-1} aria-hidden={!isSidebarOpen} aria-label="Fermer le menu" onClick={closeMobileSidebar}/>
+        <aside ref={sidebarRef} id="dashboard-sidebar" className={sidebarClassName} aria-label="Navigation principale" role={isSidebarOpen ? "dialog" : undefined} aria-modal={isSidebarOpen || undefined}
           onPointerEnter={(event) => {
             if (event.pointerType === "mouse" && window.matchMedia("(min-width: 1024px) and (hover: hover) and (pointer: fine)").matches) {
-              setIsSidebarHovered(true);
+              setIsPreviewSuppressed(false); setIsSidebarHovered(true);
             }
           }}
-          onPointerLeave={() => setIsSidebarHovered(false)}
+          onPointerLeave={() => { setIsSidebarHovered(false); setIsPreviewSuppressed(false); }}
           onPointerCancel={() => setIsSidebarHovered(false)}
-          onPointerDown={() => setIsSidebarFocused(false)}
           onFocusCapture={(event) => {
-            if (window.matchMedia("(min-width: 1024px)").matches && event.target.matches(":focus-visible")) setIsSidebarFocused(true);
+            if (window.matchMedia("(min-width: 1024px)").matches && event.target.matches(":focus-visible")) {
+              if (!event.target.closest(".dashboard-sidebar-toggle")) setIsPreviewSuppressed(false);
+              setIsSidebarFocused(true);
+              if (event.target.closest(".dashboard-sidebar-search-launch")) setSearchFocusRequested(true);
+            }
           }}
           onBlurCapture={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) setIsSidebarFocused(false);
@@ -208,63 +272,51 @@ import {
           <div className="sidebar-background-orb sidebar-orb-two" />
           <div className="sidebar-background-grid" />
           <div className="dashboard-sidebar-content">
+            <div className="dashboard-sidebar-top">
             <div className="dashboard-sidebar-toolbar">
-              <div className="dashboard-brand-shell">
+              <div className="dashboard-brand-shell" title={`${organizationName} — Organisation active`}>
                 <div className="dashboard-logo-wrap">
                   {logoUrl ? <img src={logoUrl} alt={`Logo de ${organizationName}`} className="dashboard-tenant-logo" /> : <span className="dashboard-brand-name">RH</span>}
                 </div>
-                <div className="dashboard-brand-copy">
-                  <span>
-                    <Sparkles size={13} />
-                    {brandName}
-                  </span>
-                 </div>
               </div>
+              <button className="dashboard-sidebar-toggle" aria-controls="dashboard-sidebar" aria-expanded={!isVisuallyCollapsed} aria-pressed={!isSidebarCollapsed} type="button" onClick={toggleSidebar}
+                aria-label={isSidebarCollapsed ? isSidebarPreview ? "Garder la barre latérale ouverte" : "Déployer la barre latérale" : "Réduire la barre latérale"} data-tooltip={isSidebarCollapsed ? isSidebarPreview ? "Garder ouverte" : "Déployer" : "Réduire"} title={isSidebarCollapsed ? isSidebarPreview ? "Garder la barre latérale ouverte" : "Déployer la barre latérale" : "Réduire la barre latérale"}>
+                {isSidebarCollapsed ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}
+              </button>
               <button
                 className="dashboard-sidebar-close"
                 type="button"
                 aria-label="Fermer le menu"
-                onClick={() => setIsSidebarOpen(false)}
+                data-tooltip="Fermer le menu"
+                onClick={closeMobileSidebar}
               >
                 <X size={20} />
               </button>
             </div>
-            <button
-              className="dashboard-sidebar-toggle"
-              aria-controls="dashboard-sidebar"
-              aria-pressed={!isSidebarCollapsed}
-              type="button"
-              onClick={() =>
-                setIsSidebarCollapsed((currentValue) => !currentValue)
-              }
-              aria-label={
-                isSidebarCollapsed
-                  ? "Garder la barre latérale ouverte"
-                  : "Activer le repli automatique"
-              }
-              title={
-                isSidebarCollapsed
-                  ? "Garder la barre latérale ouverte"
-                  : "Activer le repli automatique"
-              }
-            >
-              {isSidebarCollapsed ? (
-                <PanelLeftOpen size={18} />
-              ) : (
-                <PanelLeftClose size={18} />
-              )}
-            </button>
-            <div
-              className="dashboard-tenant-badge"
-              title={`${organizationName} · Organisation active`}
-            >
-              <span className="dashboard-tenant-pulse" />
-              <span className="dashboard-tenant-badge-copy">
-                {organizationName}
-              </span>
+              <button className="dashboard-sidebar-search-launch" type="button" aria-label="Rechercher un module" aria-keyshortcuts="Alt+M" title="Rechercher un module (Alt+M)" data-tooltip="Rechercher un module" onClick={activateSidebarSearch}><Search size={17}/></button>
+              <form className="dashboard-sidebar-search" role="search" aria-label="Recherche des modules" onSubmit={event => { event.preventDefault(); openFirstModule(); }}>
+                <label htmlFor="sidebar-module-search"><Search size={16} aria-hidden="true"/></label>
+                <input id="sidebar-module-search" ref={searchInputRef} type="text" inputMode="search" autoComplete="off" spellCheck={false} maxLength={80} aria-label="Rechercher un module" aria-controls="dashboard-navigation" aria-keyshortcuts="Alt+M" placeholder="Rechercher un module" value={moduleQuery}
+                  onFocus={() => setIsSearchFocused(true)} onBlur={() => setIsSearchFocused(false)}
+                  onChange={event => { setModuleQuery(event.target.value); navigationRef.current?.scrollTo({ top: 0 }); }}
+                  onKeyDown={event => {
+                    if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); focusModule(event.key === "ArrowDown" ? 0 : visibleModules.length - 1); }
+                    if (event.key === "Escape" && moduleQuery) { event.preventDefault(); event.stopPropagation(); setModuleQuery(""); }
+                  }}/>
+                {moduleQuery ? <button type="button" aria-label="Effacer la recherche" title="Effacer" onClick={() => { setModuleQuery(""); searchInputRef.current?.focus(); }}><X size={15}/></button> : <kbd aria-hidden="true" title="Alt+M">Alt M</kbd>}
+              </form>
             </div>
-            <nav className="dashboard-navigation">
-              {navigationGroups.map((group) => (
+            <nav className="dashboard-navigation" ref={navigationRef} id="dashboard-navigation" aria-label="Modules disponibles" onKeyDown={event => {
+              if (!searchingModules || !["ArrowDown", "ArrowUp"].includes(event.key)) return;
+              const links = Array.from(navigationRef.current?.querySelectorAll<HTMLAnchorElement>('a[href]') ?? []);
+              const index = links.indexOf(document.activeElement as HTMLAnchorElement);
+              if (index < 0) return;
+              event.preventDefault(); const next = index + (event.key === "ArrowDown" ? 1 : -1);
+              if (next < 0) searchInputRef.current?.focus(); else focusModule(Math.min(next, links.length - 1));
+            }}>
+              {searchingModules && <span role="status" aria-live="polite" className="dashboard-sidebar-search-count">{visibleModules.length} module{visibleModules.length !== 1 ? "s" : ""}</span>}
+              {searchingModules && visibleModules.length === 0 && <div className="dashboard-sidebar-empty"><Search size={20}/><span>Aucun module trouvé.</span><button type="button" onClick={() => { setModuleQuery(""); searchInputRef.current?.focus(); }}>Effacer la recherche</button></div>}
+              {visibleNavigationGroups.map((group) => (
                 <section key={group.label} className="dashboard-nav-group">
                   <p className="dashboard-nav-group-title">{group.label}</p>
                   <div className="dashboard-nav-list">
@@ -275,7 +327,8 @@ import {
                       return (
                         <NavLink
                           key={item.label}
-                          to={isCommunications && unreadMessages > 0 ? `${item.to}?unread=1` : item.to}
+                          to={moduleDestination(item.to)}
+                          onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) resetModuleSearch(); }}
                           data-tooltip={isCommunications ? `${item.label} · ${notificationLabel}` : item.label}
                           aria-label={isCommunications ? `${item.label} · ${notificationLabel}` : item.label}
                           title={isCommunications ? notificationLabel : item.label}
@@ -304,14 +357,7 @@ import {
               ))}
             </nav>
             <div className="dashboard-sidebar-footer">
-              <div
-                className="dashboard-sidebar-user"
-                title={`${user.fullName} · ${roleLabels[user.role]}`}
-              >
-               
-              
-              </div>
-              <div className="dashboard-security-status">
+              <div className="dashboard-security-status" title={`${user.fullName} · ${roleLabels[user.role]}`}>
                 <ShieldCheck size={16} />
                    <span>{roleLabels[user.role]}</span>
               </div>

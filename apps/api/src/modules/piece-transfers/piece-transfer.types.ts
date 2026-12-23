@@ -36,6 +36,7 @@ export const pieceTransferAuditActions = [
   "REVOKE",
   "FILE_DELETE",
   "ADMIN_THREAD_VIEW",
+  "PARTICIPANTS_ADD",
 ] as const;
 
 export type PieceTransferAudienceMode =
@@ -91,6 +92,8 @@ export interface PieceTransferRecipient {
 
   recipientUserId: Types.ObjectId;
   recipientNameSnapshot: string;
+  addedAt?: Date;
+  addedByUserId?: Types.ObjectId;
 
   senderUserId: Types.ObjectId;
   senderNameSnapshot: string;
@@ -175,6 +178,7 @@ export interface PieceTransferAudit {
 
   actorUserId: Types.ObjectId;
   actorRoleSnapshot: string;
+  targetUserIds?: Types.ObjectId[];
 
   action: PieceTransferAuditAction;
 
@@ -284,7 +288,7 @@ export type PublicPieceTransferMessage = {
 };
 
 export type PublicPieceTransferDetail = {
-  participants?: Array<{ userId: string; fullName: string }>;
+  participants?: Array<{ userId: string; fullName: string; addedAt?: string }>;
   id: string;
 
   title: string;
@@ -325,6 +329,7 @@ export type PublicPieceTransferDetail = {
     canRevoke: boolean;
     canDeleteFile: boolean;
     canSendMessage: boolean;
+    canAddParticipants: boolean;
   };
 };
 

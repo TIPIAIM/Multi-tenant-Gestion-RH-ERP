@@ -1,9 +1,8 @@
 import axios, { type InternalAxiosRequestConfig } from "axios";
 
-const configuredApiUrl = String(import.meta.env.VITE_API_URL ?? "http://localhost:5000/api/v1")
-  .trim().replace(/\/+$/, "");
+const configuredApiUrl = String(import.meta.env.VITE_API_URL ?? "")
+  .trim().replace(/\/+$/, "") || "/api/v1";
 function resolveApiBaseUrl(): string {
-  if (!import.meta.env.DEV) return configuredApiUrl;
   try {
     const configured = new URL(configuredApiUrl);
     if (["localhost", "127.0.0.1", "[::1]"].includes(configured.hostname)

@@ -54,6 +54,7 @@ import type {
 const EvaluationDetailsDrawer = lazy(() => import("./EvaluationDetailsDrawer"));
 const EvaluationFormModal = lazy(() => import("./EvaluationFormModal"));
 import "./evaluation-page.css";
+import "./evaluation-ui.css";
 
 type EvaluationFilters = {
   search: string;
@@ -481,7 +482,7 @@ export default function EvaluationsPage() {
             className="evaluation-secondary-button"
             type="button"
             onClick={() => void refreshEvaluations()}
-           data-ui-action="compact" aria-label="Actualiser" title="Actualiser">
+           data-ui-action="compact" aria-label="Actualiser" data-tooltip="Actualiser">
             <RefreshCw size={18} /><span className="ui-action-label">
             Actualiser
           </span></button>
@@ -490,7 +491,7 @@ export default function EvaluationsPage() {
             type="button"
             onClick={() => exportMutation.mutate()}
             disabled={exportMutation.isPending}
-           data-ui-action="compact" aria-label="Export Excel" title="Export Excel">
+           data-ui-action="compact" aria-label="Export Excel" data-tooltip="Export Excel">
             {exportMutation.isPending ? (
               <LoaderCircle size={18} className="is-spinning" />
             ) : (
@@ -504,7 +505,7 @@ export default function EvaluationsPage() {
               type="button"
               onClick={openCreateModal}
               disabled={agents.length === 0}
-             data-ui-action="compact" aria-label="Nouvelle évaluation" title="Nouvelle évaluation">
+             data-ui-action="compact" aria-label="Nouvelle évaluation" data-tooltip="Nouvelle évaluation">
               <Plus size={18} /><span className="ui-action-label">
               Nouvelle évaluation
             </span></button>
@@ -979,7 +980,7 @@ export default function EvaluationsPage() {
                 onClick={() =>
                   deleteMutation.mutate(evaluationToDelete.id)
                 }
-               data-ui-action="compact" aria-label="Supprimer" title="Supprimer">
+               data-ui-action="compact" aria-label="Supprimer" data-tooltip="Supprimer">
                 {deleteMutation.isPending ? (
                   <LoaderCircle size={17} className="is-spinning" />
                 ) : (

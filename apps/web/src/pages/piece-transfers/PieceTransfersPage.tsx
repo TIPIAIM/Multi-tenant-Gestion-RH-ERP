@@ -1,6 +1,7 @@
-import { shortDate, dateTime, timeOnly, numberLabel } from "./communication-formatters";
+import { shortDate, dateTime, timeOnly } from "./communication-formatters";
 import CommunicationAvatar from "./CommunicationAvatar";
 import CommunicationAdminReadStats from "./CommunicationAdminReadStats";
+import CommunicationStatsMenu from "./CommunicationStatsMenu";
 import { useSearchParams } from "react-router-dom";
 import { usePieceTransferNotifications } from "../../features/piece-transfers/use-piece-transfer-notifications";
 import {
@@ -10,9 +11,9 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from "react";
 import {
+  ArrowLeft,
   BarChart3,
   Check,
   Download,
@@ -54,8 +55,6 @@ import {
   getMyCommunicationFiles,
   getMyCommunicationMessages,
   revokePieceTransfer,
-  viewPieceTransferFile,
-  viewPieceTransferMessageFile,
 } from "../../features/piece-transfers/piece-transfer.api";
 import type {
   CreatePieceTransferInput,
@@ -68,9 +67,12 @@ import { useAuth } from "../../features/auth/auth.context";
 const PieceTransferComposer = lazy(() => import("./PieceTransferComposer"));
 import { useCommunicationConfirm } from "./use-communication-confirm";
 import PieceTransferDetailsDrawer from "./PieceTransferDetailsDrawer";
+import CommunicationFileViewer from "./CommunicationFileViewer";
+import type { CommunicationFileSource } from "./communication-document-utils";
 import "./piece-transfers-page.css";
 import "./communication-readability.css";
 import "./communications-ui.css";
+import "./communication-workspace.css";
 
 type UserFilter = "ALL" | "INBOX" | "SENT" | "UNREAD";
 type Workspace = "CHATS" | "ADMIN" | "FILES" | "MESSAGES";
@@ -144,6 +146,7 @@ export default function PieceTransfersPage() {
   const [filesSearch, setFilesSearch] = useState("");
   const [filesPage, setFilesPage] = useState(1);
   const [notice, setNotice] = useState<string | null>(null);
+  const [viewer, setViewer] = useState<{ source: CommunicationFileSource; userId: string | undefined } | null>(null);
   const debouncedSearch = useDebouncedSearch(search);
   const debouncedAdminSearch = useDebouncedSearch(adminSearch);
   const debouncedFilesSearch = useDebouncedSearch(filesSearch);
@@ -156,7 +159,7 @@ export default function PieceTransfersPage() {
     const resize = () => {
       const viewport = window.visualViewport;
       const bottom = viewport ? viewport.height + viewport.offsetTop : window.innerHeight;
-      const available = Math.max(160, bottom - node.getBoundingClientRect().top - 12);
+      const available = Math.max(160, bottom - node.getBoundingClientRect().top - 4);
       node.style.setProperty("--communication-height", `${available}px`);
     };
     resize();
@@ -391,17 +394,9 @@ export default function PieceTransfersPage() {
     await queryClient.invalidateQueries({ queryKey: ["piece-transfers"] });
   }
 
-  async function handleView(transferId: string): Promise<void> {
+  function handleView(source: CommunicationFileSource): void {
     setActionError(null);
-    setFileAction("VIEW");
-    try {
-      await viewPieceTransferFile(transferId);
-      await queryClient.invalidateQueries({ queryKey: ["piece-transfers"] });
-    } catch (error) {
-      setActionError(getApiErrorMessage(error));
-    } finally {
-      setFileAction(null);
-    }
+    setViewer({ source, userId: user?.id });
   }
 
   async function handleDownload(
@@ -453,23 +448,9 @@ export default function PieceTransfersPage() {
   }
 
   async function handleAdminFileView(item: PieceTransferAdminFile): Promise<void> {
-    setAdminFileAction(`view:${item.id}`);
-    setActionError(null);
-    try {
-      if (item.kind === "TRANSFER") {
-        await viewPieceTransferFile(item.transferId);
-      } else if (item.messageId) {
-        await viewPieceTransferMessageFile(
-          item.transferId,
-          item.messageId,
-          item.fileIndex ?? 0,
-        );
-      }
-    } catch (error) {
-      setActionError(getApiErrorMessage(error));
-    } finally {
-      setAdminFileAction(null);
-    }
+    if (item.fileStatus !== "AVAILABLE" || (item.kind === "MESSAGE" && !item.messageId)) return;
+    handleView({ transferId: item.transferId, messageId: item.kind === "MESSAGE" ? item.messageId : undefined,
+      index: item.fileIndex, fileName: item.fileName, mimeType: item.mimeType, bytes: item.bytes, canDownload: true });
   }
 
   async function handleAdminFileDownload(item: PieceTransferAdminFile): Promise<void> {
@@ -493,51 +474,39 @@ export default function PieceTransfersPage() {
     }
   }
 
+  const tools = (
+    <div className="communication-workspace-tools">
+      <CommunicationStatsMenu label="Mes statistiques" error={statsQuery.isError ? getApiErrorMessage(statsQuery.error) : undefined} items={[
+        { label: "Messages envoyés", value: stats?.messagesSent, icon: <Send size={15} />, onClick: () => openFiles("SENT", "MESSAGES") },
+        { label: "Messages reçus", value: stats?.messagesReceived, icon: <Inbox size={15} />, onClick: () => openFiles("INBOX", "MESSAGES") },
+        { label: "Fichiers envoyés", value: stats?.filesSent, icon: <FileText size={15} />, onClick: () => openFiles("SENT") },
+        { label: "Fichiers reçus", value: stats?.filesReceived, icon: <Download size={15} />, onClick: () => openFiles("INBOX") },
+      ]} />
+      <button className="communication-tool-button" type="button" disabled={refreshing} aria-label="Actualiser" onClick={() => void refresh()} data-tooltip="Actualiser">
+        <RefreshCw size={16} className={refreshing ? "is-spinning" : ""} />
+      </button>
+      {isAdmin && <button type="button" className="communication-tool-button" aria-label="Administration" data-tooltip="Administration"
+        onClick={() => { setWorkspace("ADMIN"); setSelectedTransferId(null); setActionError(null); }}>
+        <ShieldCheck size={17} />
+      </button>}
+      <button type="button" className="communication-tool-button is-primary" onClick={openComposer} aria-label="Nouvelle discussion" data-tooltip="Nouvelle discussion">
+        <Plus size={18} />
+      </button>
+    </div>
+  );
+
   return (
-    <main className="piece-transfers-page piece-transfers-page-v5">
-      <header className="piece-transfer-appbar">
-        <div>
-           
-          <h1>Communications</h1>
-        </div>
-
-        <div className="piece-transfer-appbar-actions">
-          <button type="button" disabled={refreshing} aria-label="Actualiser les communications" onClick={() => void refresh()} title="Actualiser">
-            <RefreshCw size={18} className={refreshing ? "is-spinning" : ""} /><span>Actualiser</span>
-          </button>
-
-          {isAdmin && (
-            <button
-              type="button"
-              className={workspace === "ADMIN" ? "is-active" : ""}
-              onClick={() => {
-                setWorkspace((current) => (current === "ADMIN" ? "CHATS" : "ADMIN"));
-                setSelectedTransferId(null);
-              }}
-              aria-label="Administration"
-              title="Administration"
-            >
-              <ShieldCheck size={18} /><span>Administration</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            className="is-primary"
-            onClick={openComposer}
-            aria-label="Nouvelle communication"
-            title="Nouvelle communication"
-          >
-            <Plus size={18} /><span>Nouvelle communication</span>
-          </button>
-        </div>
-      </header>
+    <section className="piece-transfers-page piece-transfers-page-v5 communication-workspace" aria-label="Messagerie">
 
       {notice && <div className="piece-transfer-notice" role="status"><Check size={17} /><span>{notice}</span><button type="button" onClick={() => setNotice(null)} aria-label="Fermer la notification"><X size={15} /></button></div>}
 
       {workspace === "FILES" || workspace === "MESSAGES" ? (
         <section className="piece-transfer-personal-files">
-          <header><div><span>{workspace === "FILES" ? "MES PIÈCES JOINTES" : "MES MESSAGES"}</span><h2>{workspace === "FILES" ? (fileDirection === "SENT" ? "Fichiers envoyés" : "Fichiers reçus") : (fileDirection === "SENT" ? "Messages envoyés" : "Messages reçus")}</h2><p>{workspace === "FILES" ? "Retrouvez les pièces initiales et celles partagées dans les discussions." : "Retrouvez les messages de toutes vos conversations."}</p></div><button type="button" onClick={() => openConversations("ALL")}>Retour aux conversations</button></header>
+          <header className="communication-subview-header">
+            <button type="button" className="communication-tool-button" aria-label="Retour aux discussions" data-tooltip="Retour" onClick={() => openConversations("ALL")}><ArrowLeft size={18}/></button>
+            <h2>{workspace === "FILES" ? "Fichiers" : "Messages"}</h2>
+            {tools}
+          </header>
           <nav className="piece-transfer-conversation-filters" aria-label="Direction des éléments">
             <button type="button" aria-pressed={fileDirection === "INBOX"} className={fileDirection === "INBOX" ? "is-active" : ""} onClick={() => { setFileDirection("INBOX"); setFilesPage(1); }}>Reçus</button>
             <button type="button" aria-pressed={fileDirection === "SENT"} className={fileDirection === "SENT" ? "is-active" : ""} onClick={() => { setFileDirection("SENT"); setFilesPage(1); }}>Envoyés</button>
@@ -554,22 +523,19 @@ export default function PieceTransfersPage() {
           className={`piece-transfer-chat-shell ${selectedTransferId ? "has-selection" : ""}`}
         >
           <aside className="piece-transfer-conversations-pane">
-            <div className="piece-transfer-quick-stats" aria-label="Statistiques personnelles">
-              <MiniStat icon={<Send size={17} />} value={stats?.messagesSent} title="Messages envoyés" onClick={() => openFiles("SENT", "MESSAGES")} />
-              <MiniStat icon={<Inbox size={17} />} value={stats?.messagesReceived} title="Messages reçus" onClick={() => openFiles("INBOX", "MESSAGES")} />
-              <MiniStat icon={<FileText size={17} />} value={stats?.filesSent} title="Fichiers envoyés" onClick={() => openFiles("SENT")} />
-              <MiniStat icon={<Download size={17} />} value={stats?.filesReceived} title="Fichiers reçus" onClick={() => openFiles("INBOX")} />
-            </div>
-
-            {statsQuery.isError && <div className="piece-transfer-error" role="alert">{getApiErrorMessage(statsQuery.error)}</div>}
+            <header className="communication-list-toolbar">
+              <MessageCircle className="communication-workspace-mark" size={19} aria-hidden="true" />
+              {tools}
+            </header>
             <div className="piece-transfer-conversation-search">
               <Search size={17} />
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                aria-label="Rechercher une communication"
-                placeholder="Objet, expéditeur…"
+                aria-label="Rechercher une discussion"
+                placeholder="Rechercher"
               />
+              {search && <button type="button" className="communication-search-clear" aria-label="Effacer la recherche" data-tooltip="Effacer" onClick={() => setSearch("")}><X size={14}/></button>}
             </div>
 
             <nav className="piece-transfer-conversation-filters" aria-label="Filtres">
@@ -611,10 +577,9 @@ export default function PieceTransfersPage() {
                 </div>
               ) : conversations.length === 0 ? (
                 <div className="piece-transfer-chat-list-state">
-                  <MessageCircle size={28} />
-                  <strong>{search ? "Aucun résultat" : filter === "UNREAD" ? "Tout est à jour" : "Aucune communication"}</strong>
-                  <span>{search ? "Essayez un autre objet ou un autre expéditeur." : filter === "UNREAD" ? "Vous avez consulté toutes vos communications." : "Commencez une discussion avec vos collègues."}</span>
-                  <button type="button" onClick={search ? () => setSearch("") : openComposer}>{search ? "Effacer la recherche" : "Nouvelle communication"}</button>
+                  <MessageCircle size={24} />
+                  <strong>{search ? "Aucun résultat" : filter === "UNREAD" ? "Tout est à jour" : "Aucune discussion"}</strong>
+                  <button type="button" onClick={search ? () => setSearch("") : openComposer}>{search ? "Effacer" : "Nouvelle discussion"}</button>
                 </div>
               ) : (
                 conversations.map((item) => (
@@ -647,14 +612,10 @@ export default function PieceTransfersPage() {
       ) : (
         <section className="piece-transfer-admin-workspace-v5">
           <header className="piece-transfer-admin-head-v5">
-            <div>
-              <ShieldCheck size={20} />
-              <div>
-                <strong>Administration</strong>
-                <span>Vue d’ensemble des communications</span>
-              </div>
+            <div className="communication-admin-heading">
+              <button className="communication-tool-button" type="button" data-tooltip="Retour" aria-label="Retour aux discussions" onClick={() => openConversations("ALL")}><ArrowLeft size={17}/></button>
+              <strong>Administration</strong>
             </div>
-
             <nav>
               <button
                 type="button"
@@ -775,6 +736,7 @@ export default function PieceTransfersPage() {
       )}
 
       {confirmation}
+      {viewer && user?.id && viewer.userId === user.id && <CommunicationFileViewer key={`${viewer.source.transferId}:${viewer.source.messageId ?? "root"}:${viewer.source.index ?? 0}`} source={viewer.source} onClose={() => setViewer(null)} onNavigate={handleView} onAccess={() => { void queryClient.invalidateQueries({ queryKey: ["piece-transfers"] }); }}/>}
       {composerOpen && <Suspense fallback={<div className="piece-transfer-notice" role="status">Ouverture du formulaire…</div>}>
       <PieceTransferComposer
         open={composerOpen}
@@ -784,16 +746,8 @@ export default function PieceTransfersPage() {
         onSubmit={(input: CreatePieceTransferInput) => createMutation.mutate(input)}
       />
       </Suspense>}
-    </main>
+    </section>
   );
-}
-
-function MiniStat({ icon, value, title, active = false, onClick }: {
-  icon: ReactNode; value?: number; title: string; active?: boolean; onClick: () => void;
-}) {
-  return <button type="button" className={`piece-transfer-mini-stat ${active ? "is-active" : ""}`} onClick={onClick} aria-pressed={active} aria-label={`${title} : ${value ?? "chargement"}. Ouvrir`}>
-    <span className="piece-transfer-stat-icon">{icon}</span><strong>{value === undefined ? "—" : numberLabel.format(value)}</strong><span>{title}</span>
-  </button>;
 }
 
 function ConversationItem({
@@ -822,22 +776,19 @@ function ConversationItem({
 
       <span className="piece-transfer-conversation-copy">
         <span className="piece-transfer-conversation-line">
-          <strong>{item.title} {item.unreadMessageCount ? <span className="piece-transfer-unread-badge" aria-label={`${item.unreadMessageCount} messages non lus`}>{item.unreadMessageCount}</span> : null}</strong>
-          <time>{formatShortDate(item.createdAt)}</time>
+          <strong>{item.title}</strong>
+          <time>{formatShortDate(item.lastActivityAt ?? item.createdAt)}</time>
         </span>
 
         <span className="piece-transfer-conversation-line is-preview">
           <span>
-            {item.direction === "SENT" ? <Check size={13} /> : null}
+            {item.direction === "SENT" ? <Check size={13} /> : <span className="communication-sender-preview">{item.senderName}: </span>}
             {preview}
           </span>
-          {item.isRead === false && <em />}
+          {item.unreadMessageCount ? <span className="piece-transfer-unread-badge" aria-label={`${item.unreadMessageCount} messages non lus`}>{item.unreadMessageCount}</span> : item.isRead === false && <em />}
         </span>
 
-        <small>
-          {item.direction === "SENT" ? "Envoyé" : item.senderName}
-          {item.status === "REVOKED" ? " · Révoquée" : ""}
-        </small>
+        {item.status === "REVOKED" && <small>Révoquée</small>}
       </span>
     </button>
   );

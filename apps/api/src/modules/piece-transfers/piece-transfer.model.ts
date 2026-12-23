@@ -180,6 +180,8 @@ const pieceTransferRecipientSchema =
         trim: true,
         maxlength: 160,
       },
+      addedAt: { type: Date },
+      addedByUserId: { type: Schema.Types.ObjectId, ref: "User" },
 
       senderUserId: {
         type: Schema.Types.ObjectId,
@@ -505,6 +507,7 @@ const pieceTransferAuditSchema =
         trim: true,
         maxlength: 80,
       },
+      targetUserIds: [{ type: Schema.Types.ObjectId, ref: "User" }],
 
       action: {
         type: String,

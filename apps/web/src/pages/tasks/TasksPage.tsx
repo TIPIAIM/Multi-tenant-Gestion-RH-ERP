@@ -1043,7 +1043,7 @@ export default function TasksPage() {
               void handleManualRefresh()
             }
             disabled={isRefreshing}
-           data-ui-action="compact" aria-label="Actualiser" title="Actualiser">
+           data-ui-action="compact" aria-label="Actualiser" data-tooltip="Actualiser">
             <RefreshCw
               size={18}
               className={
@@ -1067,7 +1067,7 @@ export default function TasksPage() {
               disabled={
                 !canOpenCreateModal
               }
-             data-ui-action="compact" aria-label="Nouvelle tâche" title="Nouvelle tâche">
+             data-ui-action="compact" aria-label="Nouvelle tâche" data-tooltip="Nouvelle tâche">
               <Plus size={18} />
               <span className="ui-action-label">
                 Nouvelle tâche

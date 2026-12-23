@@ -1,8 +1,9 @@
-import type { NextFunction, Request, Response } from "express";
+import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { AppError } from "../core/errors/app-error.js";
 import { UserModel } from "../modules/users/user.model.js";
 import type { UserRole } from "../modules/users/user.types.js";
 import { authCookieNames, verifyAccessToken } from "../modules/auth/auth.tokens.js";
+import { requireActiveSession } from "../modules/auth/auth.service.js";
 import { hasPermission, type Permission } from "../modules/auth/permissions.js";
 
 type AuthPayload = {
@@ -41,6 +42,7 @@ export async function requireAuth(
     }
 
     const payload = verifyAccessToken(accessToken) as AuthPayload;
+    await requireActiveSession(payload);
 
     const user = (await (UserModel as any)
       .findOne({
@@ -76,6 +78,15 @@ export async function requireAuth(
     next(error);
   }
 }
+
+// Public endpoints may still resolve their context from a valid session. Do
+// not silently fall back to another tenant when the database is unavailable.
+export const optionalAuth: RequestHandler = (request, response, next) => {
+  void requireAuth(request, response, (error?: unknown) => {
+    if (error && !(error instanceof AppError && error.statusCode === 401)) return next(error);
+    next();
+  });
+};
 
 export function requirePermissions(...permissions: Permission[]) {
   return (request: Request, _response: Response, next: NextFunction): void => {

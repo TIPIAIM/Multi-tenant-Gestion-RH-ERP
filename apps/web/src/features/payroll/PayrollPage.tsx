@@ -288,7 +288,7 @@ export default function PayrollPage() {
             className="payroll-secondary"
             onClick={() => void query.refetch()}
             disabled={query.isFetching}
-            title="Actualiser les bulletins"
+            data-tooltip="Actualiser les bulletins"
             aria-label="Actualiser les bulletins"
             data-ui-action="compact"
             aria-busy={query.isFetching}

@@ -181,6 +181,9 @@ export const listPieceTransfersQuerySchema =
 
 export const listPieceTransferMessagesQuerySchema =
   z.object({
+    search: z.string().trim().max(160).optional(),
+    kind: z.enum(["MEDIA", "DOCUMENTS", "AUDIO", "LINKS", "MENTIONS"]).optional(),
+    anchorId: objectIdSchema.optional(),
     page: z.coerce
       .number()
       .int()
@@ -194,6 +197,12 @@ export const listPieceTransferMessagesQuerySchema =
       .max(100)
       .default(100),
   });
+
+export const addDiscussionParticipantsSchema = z.object({
+  recipientUserIds: z.array(objectIdSchema).min(1).max(500),
+  groupName: z.string().trim().max(180).optional(),
+  shareHistory: z.literal(true),
+});
 
 export const recipientOptionsQuerySchema =
   z.object({

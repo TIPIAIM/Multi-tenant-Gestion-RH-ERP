@@ -1,0 +1,61 @@
+/* Standalone, accessible attachment reader. Native dialog preserves the conversation below. */
+.comm-file-viewer {
+  --reader-ink: #18332b; --reader-muted: #61756d; --reader-accent: #086247;
+  --reader-line: #dce7e2; --reader-canvas: #f1f6f3; --reader-radius: 8px 0 8px 0;
+  box-sizing: border-box; padding: 0; margin: auto; border: 1px solid var(--reader-line);
+  border-radius: var(--reader-radius); width: min(1000px, calc(100vw - 32px));
+  height: min(850px, calc(100dvh - 32px)); max-width: none; max-height: none;
+  background: #fff; color: var(--reader-ink); overflow: hidden; box-shadow: 0 20px 70px #152e2850;
+}
+.comm-file-viewer::backdrop { background: #102720a0; }
+.comm-reader-shell { height: 100%; display: flex; flex-direction: column; min-height: 0; background: #fff; font-size: 13px; }
+.comm-reader-header { flex: 0 0 auto; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--reader-line); }
+.comm-reader-header > div { flex: 1; min-width: 0; }
+.comm-reader-header strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; font-weight: 650; }
+.comm-reader-header small { display: block; font-size: 11px; color: var(--reader-muted); margin-top: 2px; }
+.comm-file-viewer button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid transparent; padding: 6px; background: transparent; color: var(--reader-accent); border-radius: var(--reader-radius); min-width: 36px; min-height: 36px; cursor: pointer; font: inherit; flex-shrink: 0; }
+.comm-file-viewer button:hover:not(:disabled) { background: #e5f1ea; }
+.comm-file-viewer button:disabled { opacity: .45; cursor: default; }
+.comm-file-viewer button:focus-visible,.comm-file-viewer input:focus-visible,.comm-file-viewer select:focus-visible { outline: 2px solid var(--reader-accent); outline-offset: 2px; }
+.comm-reader-placeholder { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 10px; text-align: center; padding: 20px; color: var(--reader-muted); }
+.comm-reader-placeholder > strong { color: var(--reader-ink); font-size: 14px; }
+.comm-reader-placeholder p { max-width: 380px; margin: 0; overflow-wrap: anywhere; }
+.comm-reader-placeholder button { border-color: var(--reader-line); color: var(--reader-accent); padding: 7px 12px; }
+.comm-reader-error { padding: 8px 12px; background: #fff1f0; color: #a02725; }
+.comm-reader-pdf,.comm-reader-document { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.comm-reader-pdf object { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--reader-canvas); }
+.comm-reader-pdf > small,.comm-reader-format-note { flex-shrink: 0; color: var(--reader-muted); background: var(--reader-canvas); padding: 5px 10px; font-size: 11px; }
+.comm-reader-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--reader-line); }
+.comm-reader-page-nav,.comm-reader-search { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.comm-reader-page-nav select,.comm-reader-search { border: 1px solid var(--reader-line); border-radius: var(--reader-radius); background: #fff; color: var(--reader-ink); padding: 0 7px; min-height: 36px; font: inherit; }
+.comm-reader-page-nav select { max-width: min(230px, 50vw); }
+.comm-reader-search { flex: 1; min-width: 190px; color: var(--reader-muted); }
+.comm-reader-search input { flex: 1; width: 0; min-width: 0; border: 0; outline: none; font: inherit; color: var(--reader-ink); background: transparent; }
+.comm-reader-search button { min-width: 28px; min-height: 28px; padding: 0; }
+.comm-reader-document-scroll,.comm-reader-image { flex: 1; min-height: 0; overflow: auto; background: var(--reader-canvas); padding: 14px; }
+.comm-reader-paper { box-sizing: border-box; background: #fff; color: #17251f; border: 1px solid var(--reader-line); max-width: 760px; min-height: 100%; margin: 0 auto; padding: clamp(15px, 4vw, 40px); font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
+.comm-reader-paper p { margin: 0 0 12px; white-space: pre-wrap; }
+.comm-reader-sheet { width: max-content; min-width: 100%; background: #fff; border: 1px solid var(--reader-line); }
+.comm-reader-sheet table { border-collapse: collapse; font-size: 12px; width: 100%; }
+.comm-reader-sheet :is(th,td) { padding: 6px 9px; border: 1px solid var(--reader-line); text-align: left; min-width: 80px; max-width: 280px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.comm-reader-sheet th { background: #e8f2ec; color: var(--reader-muted); font-weight: 500; }
+.comm-reader-sheet thead th { position: sticky; top: 0; }
+.comm-reader-sheet :is(th,td):first-child { min-width: 34px; }
+.comm-file-viewer mark { background: #ffe49b; color: #152b20; border-radius: 2px; }
+.comm-reader-image-tools { display: flex; justify-content: center; align-items: center; gap: 6px; border-bottom: 1px solid var(--reader-line); }
+.comm-reader-gallery-nav { display: flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 14px; border-bottom: 1px solid var(--reader-line); font-size: 11px; font-variant-numeric: tabular-nums; color: var(--reader-muted); }
+.comm-reader-image { display: flex; align-items: flex-start; justify-content: safe center; }
+.comm-reader-image img { display: block; max-width: 100%; height: auto; object-fit: contain; margin: auto; }
+.comm-reader-placeholder audio { max-width: 100%; }
+@media (max-width: 640px) {
+  .comm-file-viewer { width: 100vw; height: 100dvh; margin: 0; border: 0; border-radius: 0; }
+  .comm-reader-header { padding: max(4px, env(safe-area-inset-top)) 6px 4px; }
+  .comm-file-viewer button { min-width: 44px; min-height: 44px; }
+  .comm-reader-header button:last-child { display: none; }
+  .comm-reader-controls { padding: 6px; gap: 5px; }
+  .comm-reader-search { flex-basis: 100%; min-height: 44px; }
+  .comm-reader-search input { font-size: 16px; }
+  .comm-reader-document-scroll { padding: 6px; }
+  .comm-reader-paper { min-height: 100%; padding: 14px; }
+  .comm-reader-pdf > small { padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+}

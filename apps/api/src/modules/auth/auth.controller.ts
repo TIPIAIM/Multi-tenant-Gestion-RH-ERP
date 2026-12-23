@@ -4,7 +4,7 @@ import { TenantModel } from "../tenants/tenant.model.js";
 import { changePasswordSchema, loginSchema } from "./auth.schema.js";
 import {
   changeOwnPassword, getAuthenticatedUser, loginUserFromCredentials,
-  logoutUserSession, refreshUserSession,
+  logoutUserSession, refreshUserSession, requireActiveSession,
 } from "./auth.service.js";
 import {
   authCookieNames, clearAuthCookies, verifyAccessToken,
@@ -20,27 +20,39 @@ function readCookie(request: Request, name: string): string | null {
   return typeof value === "string" && value.trim() ? value : null;
 }
 
+async function getActiveTenant(tenantId: string) {
+  const tenant = await TenantModel.findOne({ _id: tenantId, status: "ACTIVE" }).exec();
+  if (!tenant) throw new AppError("L'organisation associée à cette session est indisponible.", 401, "AUTH_TENANT_NOT_FOUND");
+  return tenant;
+}
+
+function isInvalidSession(error: unknown): boolean {
+  return error instanceof AppError && error.statusCode === 401;
+}
+
 export async function restoreSessionController(request: Request, response: Response, next: NextFunction): Promise<void> {
+  response.setHeader("Cache-Control", "no-store");
   try {
     const accessToken = readCookie(request, authCookieNames.access);
     if (accessToken) {
       try {
         const payload = verifyAccessToken(accessToken);
-        const tenant = await (TenantModel as any).findOne({ _id: payload.tid, status: "ACTIVE" }).exec();
+        const tenant = await getActiveTenant(payload.tid);
         if (tenant) {
+          await requireActiveSession(payload);
           const user = await getAuthenticatedUser({ tenant, userId: payload.sub });
           response.status(200).json({ success: true, data: {
             authenticated: true, user, tenant: { id: tenant.id, slug: tenant.slug },
           } });
           return;
         }
-      } catch { /* Essayer la restauration via refresh. */ }
+      } catch (error) { if (!isInvalidSession(error)) throw error; /* Essayer la restauration via refresh. */ }
     }
     const refreshToken = readCookie(request, authCookieNames.refresh);
     if (refreshToken) {
       try {
         const payload = verifyRefreshToken(refreshToken);
-        const tenant = await (TenantModel as any).findOne({ _id: payload.tid, status: "ACTIVE" }).exec();
+        const tenant = await getActiveTenant(payload.tid);
         if (tenant) {
           const result = await refreshUserSession({ tenant, refreshToken, ipAddress: request.ip, userAgent: request.get("user-agent") });
           writeAuthCookies(response, result.tokens);
@@ -49,7 +61,7 @@ export async function restoreSessionController(request: Request, response: Respo
           } });
           return;
         }
-      } catch { /* Session absente ou invalide : état anonyme. */ }
+      } catch (error) { if (!isInvalidSession(error)) throw error; /* Session absente ou invalide : état anonyme. */ }
     }
     clearAuthCookies(response);
     response.status(200).json({ success: true, data: { authenticated: false, user: null, tenant: null } });
@@ -57,6 +69,7 @@ export async function restoreSessionController(request: Request, response: Respo
 }
 
 export async function loginController(request: Request, response: Response, next: NextFunction): Promise<void> {
+  response.setHeader("Cache-Control", "no-store");
   try {
     const credentials = loginSchema.parse(request.body);
     const result = await loginUserFromCredentials({
@@ -69,17 +82,19 @@ export async function loginController(request: Request, response: Response, next
 }
 
 export async function refreshController(request: Request, response: Response, next: NextFunction): Promise<void> {
+  response.setHeader("Cache-Control", "no-store");
   try {
-    const tenant = getTenantOrThrow(request);
     const refreshToken = readCookie(request, authCookieNames.refresh);
     if (!refreshToken) throw new AppError("Session de renouvellement introuvable.", 401, "AUTH_REFRESH_REQUIRED");
+    const tenant = await getActiveTenant(verifyRefreshToken(refreshToken).tid);
     const result = await refreshUserSession({ tenant, refreshToken, ipAddress: request.ip, userAgent: request.get("user-agent") });
     writeAuthCookies(response, result.tokens);
     response.status(200).json({ success: true, data: { user: result.user } });
-  } catch (error) { clearAuthCookies(response); next(error); }
+  } catch (error) { if (isInvalidSession(error)) clearAuthCookies(response); next(error); }
 }
 
 export async function getMeController(request: Request, response: Response, next: NextFunction): Promise<void> {
+  response.setHeader("Cache-Control", "no-store");
   try {
     const tenant = getTenantOrThrow(request);
     if (!request.auth) throw new AppError("Authentification requise.", 401, "AUTH_REQUIRED");
@@ -100,10 +115,11 @@ export async function changePasswordController(request: Request, response: Respo
 }
 
 export async function logoutController(request: Request, response: Response, next: NextFunction): Promise<void> {
+  response.setHeader("Cache-Control", "no-store");
   try {
-    const tenant = getTenantOrThrow(request);
     const refreshToken = readCookie(request, authCookieNames.refresh);
-    await logoutUserSession({ tenant, refreshToken: refreshToken ?? undefined });
+    const accessToken = readCookie(request, authCookieNames.access);
+    await logoutUserSession({ refreshToken: refreshToken ?? undefined, accessToken: accessToken ?? undefined });
     clearAuthCookies(response);
     response.status(204).send();
   } catch (error) { clearAuthCookies(response); next(error); }

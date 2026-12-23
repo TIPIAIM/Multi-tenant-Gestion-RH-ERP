@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { optionalAuth } from "../../middlewares/auth.middleware.js";
 import { tenantContextMiddleware } from "../../middlewares/tenant-context.middleware.js";
 import {
   checkTenantSlugAvailabilityController,
@@ -30,6 +31,7 @@ tenantRouter.post(
 
 tenantRouter.get(
   "/current",
+  optionalAuth,
   tenantContextMiddleware,
   getCurrentTenantController,
 );
