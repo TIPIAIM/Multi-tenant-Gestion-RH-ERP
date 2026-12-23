@@ -18,5 +18,10 @@
     },
     "dependencies": {
         "mongoose": "^9.7.3"
+    },
+    "overrides": {
+        "readdir-glob": {
+            "minimatch": "11.0.22"
+        }
     }
 }
