@@ -91,7 +91,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (input: LoginInput): Promise<AuthenticatedUser> => {
       const authenticatedUser = await loginRequest(input);
 
-      queryClient.removeQueries();
+      // Discard both query and mutation caches before entering another session.
+      // No cached HR response from an earlier account should survive login.
+      queryClient.clear();
       setUser(authenticatedUser);
       setIsBootstrapping(false);
 

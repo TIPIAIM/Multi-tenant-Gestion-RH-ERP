@@ -309,7 +309,7 @@ export async function remove(a: Actor, id: string, token: string) {
     await session.endSession();
   }
   await cleanupOne(jobId, a.tenantId);
-  const job = await FileDeletion.findById(jobId).lean().exec();
+  const job = await FileDeletion.findOne({ _id: jobId, tenantId: a.tenantId }).lean().exec();
   return {
     completed: job?.state === "DONE",
     message:

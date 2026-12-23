@@ -162,6 +162,32 @@ export async function getPublicTenantSettings(tenant: TenantDocument) {
   };
 }
 
+/** Anonymous login needs published appearance, not the company's HR configuration.
+ * Keep the response shape compatible with the web settings context, using
+ * neutral defaults for private fields. Do not create a settings record here.
+ */
+export async function getAnonymousTenantAppearance(tenant: TenantDocument) {
+  const defaults = buildDefaultTenantSettings(tenantDefaultIdentity(tenant));
+  const record = await TenantSettingsModel.findOne({ tenantId: tenant._id })
+    .select("active activeVersion").lean().exec();
+  const published = record?.active ? normalizePayload(record.active as TenantSettingsPayload) : null;
+  return {
+    training: defaults.training,
+    recruitment: defaults.recruitment,
+    notifications: { enabled: false, inAppEnabled: false, trainingPopupEnabled: false, recruitmentPopupEnabled: false },
+    institution: {
+      ...defaults.institution,
+      legalName: published?.institution.legalName ?? tenant.legalName ?? tenant.name,
+      shortName: published?.institution.shortName ?? tenant.name,
+      acronym: published?.institution.acronym ?? defaults.institution.acronym,
+    },
+    branding: published?.branding ?? brandingSchema.parse({ ...defaults.branding, ...tenant.branding }),
+    featureFlags: defaults.featureFlags,
+    documents: { confidentialLabel: defaults.documents.confidentialLabel, footerText: "" },
+    activeVersion: record?.activeVersion ?? 1,
+  };
+}
+
 export async function saveTenantSettingsSection(input: {
   tenant: TenantDocument; actor: SettingsActor; section: SettingsSectionKey; value: unknown; expectedRevision?: number;
 }) {

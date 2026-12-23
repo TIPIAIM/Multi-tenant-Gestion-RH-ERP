@@ -14,6 +14,7 @@ import {
   uploadTenantLogo,
   discardTenantSettingsDraft,
   exportTenantSettings,
+  getAnonymousTenantAppearance,
   getPublicTenantSettings,
   getTenantSettings,
   getTenantSettingsImpact,
@@ -45,7 +46,10 @@ async function getContext(request: Request) {
 
 export async function getPublicSettingsController(request: Request, response: Response, next: NextFunction) {
   try {
-    const data = await getPublicTenantSettings(getTenantOrThrow(request));
+    const tenant = getTenantOrThrow(request);
+    const data = request.auth
+      ? await getPublicTenantSettings(tenant)
+      : await getAnonymousTenantAppearance(tenant);
     response.status(200).json({ success: true, data });
   } catch (error) { next(error); }
 }

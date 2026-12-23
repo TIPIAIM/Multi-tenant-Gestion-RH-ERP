@@ -31,10 +31,12 @@ function getAccessTokenFromRequest(request: Request): string | null {
 
 export async function requireAuth(
   request: Request,
-  _response: Response,
+  response: Response,
   next: NextFunction,
 ): Promise<void> {
   try {
+    // Tenant-specific RH responses must not be reused by shared HTTP caches.
+    response.setHeader("Cache-Control", "no-store");
     const accessToken = getAccessTokenFromRequest(request);
 
     if (!accessToken) {
@@ -43,6 +45,12 @@ export async function requireAuth(
 
     const payload = verifyAccessToken(accessToken) as AuthPayload;
     await requireActiveSession(payload);
+
+    // Fail closed if a tenant was resolved before authentication on any route.
+    // An explicitly selected workspace must never override the signed session.
+    if (request.tenant && String(request.tenant._id) !== payload.tid) {
+      throw new AppError("Accès à cette organisation non autorisé.", 403, "AUTH_TENANT_MISMATCH");
+    }
 
     const user = (await (UserModel as any)
       .findOne({

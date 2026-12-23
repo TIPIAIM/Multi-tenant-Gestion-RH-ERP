@@ -46,11 +46,11 @@ export const pieceTransferRouter =
   Router();
 
 pieceTransferRouter.use(
-  tenantContextMiddleware,
+  requireAuth,
 );
 
 pieceTransferRouter.use(
-  requireAuth,
+  tenantContextMiddleware,
 );
 
 /* Routes fixes avant /:id */

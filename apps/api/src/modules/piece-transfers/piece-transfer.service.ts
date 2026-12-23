@@ -336,18 +336,21 @@ export async function listPieceTransferRecipients(
         .populate({
           path:
             "agentId",
+          match: { tenantId: tenant._id },
           select:
             "_id matricule jobTitle directionId serviceId",
           populate: [
             {
               path:
                 "directionId",
+              match: { tenantId: tenant._id },
               select:
                 "name",
             },
             {
               path:
                 "serviceId",
+              match: { tenantId: tenant._id },
               select:
                 "name",
             },
@@ -4103,18 +4106,21 @@ export async function getAdminCommunicationOverview(
         .populate({
           path:
             "agentId",
+          match: { tenantId: tenant._id },
           select:
             "_id fullName matricule jobTitle directionId serviceId",
           populate: [
             {
               path:
                 "directionId",
+              match: { tenantId: tenant._id },
               select:
                 "name",
             },
             {
               path:
                 "serviceId",
+              match: { tenantId: tenant._id },
               select:
                 "name",
             },

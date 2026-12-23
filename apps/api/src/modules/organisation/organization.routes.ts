@@ -16,8 +16,8 @@ import {
 
 export const organizationRouter = Router();
 
-organizationRouter.use(tenantContextMiddleware);
 organizationRouter.use(requireAuth);
+organizationRouter.use(tenantContextMiddleware);
 
 organizationRouter.get(
   "/",

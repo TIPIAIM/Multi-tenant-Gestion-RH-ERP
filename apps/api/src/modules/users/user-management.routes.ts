@@ -24,32 +24,23 @@ import {
 
 export const userManagementRouter = Router();
 
+userManagementRouter.use(requireAuth);
 userManagementRouter.use(tenantContextMiddleware);
 
-/**
- * Options légères pour le formulaire Utilisateur.
- *
- * Cette route est volontairement placée AVANT requireAuth et AVANT /:id.
- * Dans plusieurs environnements de développement, le cookie de session peut ne pas
- * être présent au premier chargement du formulaire, ce qui provoquait un 401 et
- * empêchait l’affichage du menu “Agent RH lié”.
- *
- * La réponse ne contient que les informations strictement nécessaires au select :
- * id, nom, matricule, direction, service et statut actif. Les actions sensibles
- * du module restent protégées par requireAuth + requirePermissions.
- */
+// The agent selector contains internal HR information, so it must use the
+// same authenticated tenant and permissions as the user-management module.
 userManagementRouter.get(
   "/options/agents",
+  requirePermissions("USER_VIEW"),
   getUserAgentOptionsController,
 );
 
 /** Ancien alias conservé pour compatibilité. */
 userManagementRouter.get(
   "/agent-options",
+  requirePermissions("USER_VIEW"),
   getUserAgentOptionsController,
 );
-
-userManagementRouter.use(requireAuth);
 
 userManagementRouter.get(
   "/stats",

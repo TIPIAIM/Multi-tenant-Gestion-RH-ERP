@@ -213,8 +213,8 @@ async function getLinkedAgentsMap(
     .select(
       "_id userId firstName lastName fullName matricule directionId serviceId employmentStatus",
     )
-    .populate("directionId", "name")
-    .populate("serviceId", "name")
+    .populate({ path: "directionId", select: "name", match: { tenantId } })
+    .populate({ path: "serviceId", select: "name", match: { tenantId } })
     .lean()
     .exec()) as unknown as Array<Record<string, unknown>>;
 
@@ -373,8 +373,8 @@ export async function listAgentOptionsForUserLink(
     .select(
       "_id firstName lastName fullName matricule directionId serviceId employmentStatus",
     )
-    .populate("directionId", "name")
-    .populate("serviceId", "name")
+    .populate({ path: "directionId", select: "name", match: { tenantId: tenant._id } })
+    .populate({ path: "serviceId", select: "name", match: { tenantId: tenant._id } })
     .sort({ firstName: 1, lastName: 1, fullName: 1 })
     .lean()
     .exec()) as unknown as Array<Record<string, unknown>>;

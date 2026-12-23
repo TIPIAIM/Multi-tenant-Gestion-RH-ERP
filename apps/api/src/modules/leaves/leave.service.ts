@@ -1316,7 +1316,7 @@ export async function upsertLeaveBalance(
         metadata: { calendarYear: balance.calendarYear, openingDays: balance.openingDays, adjustmentDays: balance.adjustmentDays },
       });
       // Pour un exercice historique, le report peut avoir changé lors du recalcul.
-      const refreshed = await LeaveBalanceModel.findById(balance._id).session(session).exec();
+      const refreshed = await LeaveBalanceModel.findOne({ _id: balance._id, tenantId: tenant._id }).session(session).exec();
       const result = serializeBalance({ balance: refreshed ?? balance, agent });
       return decorateAnnualBalance(tenant, result, session);
     });
