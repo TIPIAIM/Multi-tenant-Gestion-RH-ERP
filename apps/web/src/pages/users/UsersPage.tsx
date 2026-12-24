@@ -1,4 +1,5 @@
 import { useChangedInputs } from "../../lib/use-changed-inputs";
+import { AgentAvatar } from "../../features/agents/AgentPhoto";
 import { getApiErrorMessage } from "../../features/auth/auth.api";
 import { lazy, Suspense, useEffect, useState } from "react";
 import {
@@ -337,7 +338,7 @@ export default function UsersPage() {
       <section className="users-filters-panel">
         <label className="users-search-field">
           <span className="users-search-label">Rechercher</span>
-          <Search size={18} aria-hidden="true" />
+          <Search size={14} aria-hidden="true" />
           <input
             type="search"
             autoComplete="off"
@@ -460,8 +461,15 @@ export default function UsersPage() {
                   {users.map((managedUser) => (
                     <tr key={managedUser.id}>
                       <td data-label="Utilisateur">
-                        <strong>{managedUser.fullName}</strong>
-                        <span>{managedUser.email}</span>
+                        <div className="users-identity">
+                          <div className="users-identity-avatar" aria-hidden="true">
+                            <AgentAvatar agent={managedUser.linkedAgent ?? managedUser} />
+                          </div>
+                          <div className="users-identity-text">
+                            <strong>{managedUser.fullName}</strong>
+                            <span>{managedUser.email}</span>
+                          </div>
+                        </div>
                       </td>
 
                       <td data-label="Rôle">

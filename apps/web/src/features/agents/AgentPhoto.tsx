@@ -10,7 +10,7 @@ import "./agent-photo.css";
 export const AgentAvatar = memo(function AgentAvatar({
   agent,
 }: {
-  agent: Agent;
+  agent: Pick<Agent, "id" | "fullName" | "hasPhoto" | "photoRevision">;
 }) {
   const { user } = useAuth();
   const [failedUrl, setFailedUrl] = useState("");
@@ -22,10 +22,11 @@ export const AgentAvatar = memo(function AgentAvatar({
       agent.id,
       agent.photoRevision,
     ],
-    queryFn: async () =>
+    queryFn: async ({ signal }) =>
       (
         await api.get<Blob>(`/agents/${agent.id}/photo`, {
           responseType: "blob",
+          signal,
         })
       ).data,
     enabled: Boolean(agent.hasPhoto),
@@ -83,7 +84,7 @@ export function AgentPhotoEditor({
       setConfirm(false);
       await client.invalidateQueries({
         predicate: (q) =>
-          ["agents", "agent", "agent-photo"].includes(String(q.queryKey[0])),
+          ["agents", "agent", "agent-photo", "admin-users"].includes(String(q.queryKey[0])),
       });
     },
   });

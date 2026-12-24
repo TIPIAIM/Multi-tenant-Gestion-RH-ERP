@@ -12,6 +12,8 @@ export type UserManagementRole =
 export type UserLinkedAgent = {
   id: string;
   fullName: string;
+  hasPhoto?: boolean;
+  photoRevision?: number;
   matricule?: string;
   directionId?: string | null;
   serviceId?: string | null;

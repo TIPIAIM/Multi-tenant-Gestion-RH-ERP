@@ -51,6 +51,8 @@ type LeanUser = {
 
 type LeanAgent = {
   _id: Types.ObjectId;
+  photoAssetId?: Types.ObjectId | null;
+  photoRevision?: number;
   userId?: Types.ObjectId | string | null;
   firstName?: string;
   lastName?: string;
@@ -99,6 +101,8 @@ function serializeLinkedAgent(agent?: LeanAgent | null): PublicLinkedAgent | nul
   return {
     id: agent._id.toString(),
     fullName: linkedAgentName(agent),
+    hasPhoto: Boolean(agent.photoAssetId),
+    photoRevision: agent.photoRevision,
     matricule: agent.matricule,
     directionId: toId(agent.directionId),
     serviceId: toId(agent.serviceId),
@@ -154,6 +158,8 @@ function normalizeAgentDocument(raw: Record<string, unknown>): LeanAgent {
 
   return {
     _id: raw._id as Types.ObjectId,
+    photoAssetId: raw.photoAssetId as LeanAgent["photoAssetId"],
+    photoRevision: raw.photoRevision as LeanAgent["photoRevision"],
     userId: raw.userId as Types.ObjectId | string | null | undefined,
     firstName: raw.firstName as string | undefined,
     lastName: raw.lastName as string | undefined,
@@ -213,7 +219,7 @@ async function getLinkedAgentsMap(
     ],
   })
     .select(
-      "_id userId firstName lastName fullName matricule directionId serviceId employmentStatus",
+      "_id userId firstName lastName fullName matricule directionId serviceId employmentStatus photoAssetId photoRevision",
     )
     .populate({ path: "directionId", select: "name", match: { tenantId } })
     .populate({ path: "serviceId", select: "name", match: { tenantId } })
@@ -251,7 +257,7 @@ async function resolveLinkedAgent(
     employmentStatus: "ACTIVE",
   })
     .select(
-      "_id firstName lastName fullName matricule directionId serviceId employmentStatus",
+      "_id firstName lastName fullName matricule directionId serviceId employmentStatus photoAssetId photoRevision",
     )
     .lean()
     .exec()) as LeanAgent | null;
@@ -373,7 +379,7 @@ export async function listAgentOptionsForUserLink(
     employmentStatus: "ACTIVE",
   })
     .select(
-      "_id firstName lastName fullName matricule directionId serviceId employmentStatus",
+      "_id firstName lastName fullName matricule directionId serviceId employmentStatus photoAssetId photoRevision",
     )
     .populate({ path: "directionId", select: "name", match: { tenantId: tenant._id } })
     .populate({ path: "serviceId", select: "name", match: { tenantId: tenant._id } })

@@ -36,6 +36,8 @@ export interface User {
 export type PublicLinkedAgent = {
   id: string;
   fullName: string;
+  hasPhoto: boolean;
+  photoRevision?: number;
   matricule?: string;
   directionId?: string | null;
   serviceId?: string | null;
