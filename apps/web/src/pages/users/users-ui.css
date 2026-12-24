@@ -510,8 +510,7 @@
 }
 
 @media screen {
-  .users-page .users-hero .users-hero-actions .users-header-icon-button svg,
-  .users-page .users-table .users-actions button svg {
+  .users-page .users-hero .users-hero-actions .users-header-icon-button svg {
     width: 12px;
     height: 12px;
     flex: 0 0 12px;

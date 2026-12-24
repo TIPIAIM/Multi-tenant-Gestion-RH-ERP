@@ -86,7 +86,7 @@
   :root:root :is(.dashboard-content,.auth-page,.workspace-registration-page,[role="dialog"],dialog) :is(button,input,select,textarea) { font-family: inherit; }
   :root:root :is(.dashboard-content,.auth-page,.workspace-registration-page,[role="dialog"],dialog) button:not([class*="metric"]):not([class*="stat-card"]):not([class*="calendar-day"]):not([class*="emoji"]):not([class*="chip"]) { font-size: var(--ui-font-label); line-height: 1.35; }
   :root:root :is(.dashboard-content,.auth-page,.workspace-registration-page,[role="dialog"],dialog) :is(button,a) > svg.lucide { width: var(--ui-icon); height: var(--ui-icon); }
-  :root:root :is(.dashboard-content,.auth-page,.workspace-registration-page,[role="dialog"],dialog) button:is([class*="button"],[class$="-action"],[class$="-icon"],.tr-primary,.rc-primary,.bk-primary,.payroll-primary,.payroll-secondary):not([class*="metric"]):not([class*="tab"]):not([class*="avatar"]):not([class*="emoji"]):not([class*="message"]):not([class*="audio"]) {
+  :root:root :is(.dashboard-content,.auth-page,.workspace-registration-page,[role="dialog"],dialog) button:is([class*="button"],[class$="-action"],[class$="-icon"],.tr-primary,.rc-primary,.bk-primary,.payroll-primary,.payroll-secondary):not([class*="metric"]):not([class*="tab"]):not([class*="avatar"]):not([class*="emoji"]):not([class*="message"]):not([class*="audio"]):not(:where(.users-actions > button, .agent-row-actions > button)) {
     min-height: var(--ui-control-height); border-radius: var(--ui-radius); line-height: 1.35; gap: 6px;
   }
   :root:root :is(.dashboard-content,[role="dialog"],dialog) :is(button,a)[data-ui-action="compact"] {
@@ -95,6 +95,14 @@
     height: var(--ui-icon-target); min-height: var(--ui-icon-target); padding: 0; gap: 0; border-radius: var(--ui-radius); font-size: 0;
   }
   :root:root :is(.dashboard-content,[role="dialog"],dialog) [data-ui-action="compact"] > svg.lucide { width: var(--ui-icon-nav); height: var(--ui-icon-nav); margin: 0; }
+  :is(.agents-list-panel, .users-table-card) {
+    --ui-action-glyph: 12px;
+  }
+  :root:root .dashboard-content :is(.agents-list-panel, .users-table-card) button > svg.lucide {
+    width: var(--ui-action-glyph);
+    height: var(--ui-action-glyph);
+    flex: 0 0 var(--ui-action-glyph);
+  }
   :root:root [data-ui-action="compact"] > :is(span,.ui-action-label) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; padding: 0; margin: 0; }
   :root:root :is(.dashboard-content,[role="dialog"],dialog) button:is([class$="-icon-button"],[class$="-icon"],[class$="-close"],.dashboard-menu-button):has(> svg.lucide):not(:has(> :is(span:not(.ui-sr-only),strong))) { min-height: var(--ui-icon-target); min-width: var(--ui-icon-target); border-radius: var(--ui-radius); }
   :root:root :is(.dashboard-content,[role="dialog"],dialog) :is(button,a,input,select,textarea,summary):focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }

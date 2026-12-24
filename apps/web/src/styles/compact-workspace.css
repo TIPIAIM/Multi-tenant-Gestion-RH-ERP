@@ -40,6 +40,49 @@
     margin: 0;
   }
 
+  :root:root .dashboard-content :is(.agents-page, .users-page)
+    :is(.agents-hero-actions, .users-hero-actions, .agents-filter-panel,
+      .users-filters-panel, .agents-list-panel, .users-table-card) {
+    --ui-action-radius: 6px 0 6px 0;
+  }
+
+  :root:root .dashboard-content :is(.agents-page, .users-page)
+    :is(.agents-hero-actions, .users-hero-actions, .agents-filter-panel,
+      .users-filters-panel, .agents-list-panel, .users-table-card) button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    border-radius: var(--ui-action-radius);
+  }
+
+  :root:root .dashboard-content :is(.agents-page, .users-page)
+    :is(.agent-row-actions, .users-actions) {
+    --ui-icon-target: 28px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  :root:root .dashboard-content :is(.agents-page, .users-page)
+    :is(.agent-row-actions, .users-actions) > button {
+    flex: 0 0 var(--ui-icon-target);
+    width: var(--ui-icon-target);
+    min-width: var(--ui-icon-target);
+    max-width: var(--ui-icon-target);
+    height: var(--ui-icon-target);
+    min-height: var(--ui-icon-target);
+    max-height: var(--ui-icon-target);
+    padding: 0;
+  }
+
+  @media (pointer: coarse) {
+    :root:root .dashboard-content :is(.agents-page, .users-page)
+      :is(.agent-row-actions, .users-actions) {
+      --ui-icon-target: 44px;
+    }
+  }
+
   :root:root :is(.dashboard-content, [role="dialog"], dialog) [data-ui-action="compact"][aria-label] {
     border: 1px solid var(--ui-border);
     background: var(--ui-surface);
