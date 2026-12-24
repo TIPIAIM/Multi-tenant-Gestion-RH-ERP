@@ -18,6 +18,7 @@ import { startSettingsLogoCleanupWorker } from "./modules/settings/settings-logo
 import { ensureRecruitmentIndexes } from "./modules/recruitment/recruitment.bootstrap.js";
 import { ensureBackupIndexes } from "./modules/backups/backup.model.js";
 import { drainBackupOperations } from "./modules/backups/backup.service.js";
+import { startAutomaticBackupScheduler } from "./modules/backups/backup.scheduler.js";
 
 
 let stopFiles: (() => Promise<void>) | undefined;
@@ -25,6 +26,7 @@ let exportCleanupTimer: ReturnType<typeof setInterval> | undefined;
 let exportCleanup: Promise<void> | undefined;
 let stopPhotoCleanup: (() => void) | undefined;
 let stopLogoCleanup: (() => Promise<void>) | undefined;
+let stopAutomaticBackups: (() => Promise<void>) | undefined;
 let httpServer: Server | undefined;
 
 async function bootstrap(): Promise<void> {
@@ -49,6 +51,7 @@ async function bootstrap(): Promise<void> {
   stopLogoCleanup = startSettingsLogoCleanupWorker();
 //await drainBackupOperations(); disconnectDatabase
   httpServer = app.listen(env.port, () => {
+    stopAutomaticBackups = startAutomaticBackupScheduler();
     console.log(`✅ API disponible sur http://localhost:${env.port}`);
   });
 }
@@ -59,6 +62,7 @@ async function shutdown(signal: string): Promise<void> {
   shuttingDown = true;
   console.log(`\n${signal} reçu. Arrêt sécurisé du serveur...`);
   try {
+    const automaticBackups = stopAutomaticBackups?.();
     closeTaskNotificationStreams();
     if (httpServer)
       await new Promise<void>((resolve, reject) =>
@@ -66,6 +70,7 @@ async function shutdown(signal: string): Promise<void> {
       );
     stopPhotoCleanup?.();
     await stopLogoCleanup?.();
+    await automaticBackups;
     await drainBackupOperations();
     await stopFiles?.();
     if (exportCleanupTimer) clearInterval(exportCleanupTimer);

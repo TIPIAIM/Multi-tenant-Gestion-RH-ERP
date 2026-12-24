@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { env } from "./env.js";
+import { createReadinessCheck } from "../core/readiness.js";
 
 const databaseStates: Record<number, string> = {
   0: "disconnected",
@@ -50,6 +51,12 @@ export function getDatabaseStatus() {
     status: databaseStates[state] ?? "unknown",
   };
 }
+
+export const checkDatabaseReadiness = createReadinessCheck(getDatabaseStatus, async () => {
+  const db = mongoose.connection.db;
+  if (!db) throw new Error("Database unavailable");
+  await db.command({ ping: 1 }, { timeoutMS: 2_000 });
+});
 
 export async function disconnectDatabase(): Promise<void> {
   await mongoose.disconnect();

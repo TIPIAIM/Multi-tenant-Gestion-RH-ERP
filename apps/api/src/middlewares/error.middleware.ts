@@ -114,7 +114,18 @@ import type {
       });
     }
   
-    console.error("Erreur serveur non gérée :", error);
+    if (env.nodeEnv === "production") {
+      const safeToken = (value: unknown) => typeof value === "number" ||
+        (typeof value === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(value)) ? value : undefined;
+      console.error(JSON.stringify({
+        event: "unhandled_error",
+        requestId: response.getHeader("X-Request-ID"),
+        name: safeToken(error?.name),
+        code: safeToken(error?.code),
+      }));
+    } else {
+      console.error("Erreur serveur non gérée :", error);
+    }
   
     return response.status(500).json({
       success: false,

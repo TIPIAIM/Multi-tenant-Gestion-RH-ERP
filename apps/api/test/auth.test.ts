@@ -84,6 +84,11 @@ test("authentication, tenant isolation, refresh and logout (HTTP)", async (t) =>
   const health = await fetch(`${apiBase}/health`);
   assert.equal(health.status, 200);
   assert.equal((await health.json()).database.status, "disconnected");
+  const readiness = await fetch(`${apiBase}/ready`);
+  assert.equal(readiness.status, 503);
+  assert.equal(readiness.headers.get("cache-control"), "no-store");
+  assert.ok(readiness.headers.get("x-request-id"));
+  assert.equal((await readiness.json()).database.reachable, false);
   const preflight = await fetch(`${base}/login`, { method: "OPTIONS", headers: {
     Origin: "http://127.0.0.1:5173", "Access-Control-Request-Method": "POST",
     "Access-Control-Request-Headers": "content-type,x-tenant-slug,authorization",

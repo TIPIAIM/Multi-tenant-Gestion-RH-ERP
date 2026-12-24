@@ -7,7 +7,8 @@ import helmet from "helmet";
 import { env } from "./config/env.js";
 import { isTrustedWebOrigin } from "./config/web-origin.js";
 
-import { getDatabaseStatus } from "./config/database.js";
+import { getDatabaseStatus, checkDatabaseReadiness } from "./config/database.js";
+import { requestMonitoring } from "./middlewares/request-monitoring.middleware.js";
 import {
   errorMiddleware,
   notFoundMiddleware,
@@ -52,6 +53,8 @@ app.use(
 
 app.use(cookieParser());
 
+app.use("/api/v1", requestMonitoring);
+
 app.use(express.json({ limit: "1mb" }));
 app.use(
   express.urlencoded({
@@ -61,11 +64,25 @@ app.use(
 );
 
 app.get("/api/v1/health", (_request, response) => {
+  response.setHeader("Cache-Control", "no-store");
   response.status(200).json({
     success: true,
     service: "fades-rh-api",
     message: "API opérationnelle",
     database: getDatabaseStatus(),
+    timestamp: new Date().toISOString(),
+  });
+});
+
+// Readiness for Render/uptime monitoring. Unlike liveness, return HTTP 503
+// if the database cannot respond within a bounded time.
+app.get("/api/v1/ready", async (_request, response) => {
+  response.setHeader("Cache-Control", "no-store");
+  const result = await checkDatabaseReadiness();
+  response.status(result.ready ? 200 : 503).json({
+    success: result.ready,
+    service: "fades-rh-api",
+    database: result.database,
     timestamp: new Date().toISOString(),
   });
 });

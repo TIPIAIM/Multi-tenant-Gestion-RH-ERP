@@ -1,4 +1,5 @@
 import axios, { type InternalAxiosRequestConfig } from "axios";
+import { isSafeApiRequestPath } from "./api-request-path";
 
 const configuredApiUrl = String(import.meta.env.VITE_API_URL ?? "")
   .trim().replace(/\/+$/, "") || "/api/v1";
@@ -43,13 +44,18 @@ export function clearSelectedTenantSlug(): void {
   try { window.localStorage.removeItem(TENANT_STORAGE_KEY); } catch { /* Stockage indisponible. */ }
 }
 export const api = axios.create({
-  baseURL: apiBaseUrl, withCredentials: true, timeout: 15_000,
+  baseURL: apiBaseUrl, withCredentials: true, timeout: 15_000, allowAbsoluteUrls: false,
   headers: { Accept: "application/json" },
 });
 function setTenantHeader(config: InternalAxiosRequestConfig, slug: string): void {
   config.headers.set("x-tenant-slug", slug);
 }
 api.interceptors.request.use((config) => {
+  if (!isSafeApiRequestPath(config.url)) {
+    throw new Error("Adresse de requête API non autorisée.");
+  }
+  config.baseURL = apiBaseUrl;
+  config.allowAbsoluteUrls = false;
   const isLoginRequest = /\/auth\/login\/?(?:\?|$)/.test(config.url ?? "");
   // Les anciennes sélections ne doivent pas limiter une connexion ordinaire.
   const tenantSlug = isLoginRequest ? getExplicitTenantSlug() : getSelectedTenantSlug();

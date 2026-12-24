@@ -5,7 +5,10 @@ import {BackupArchive,BackupOperation,BackupLease,BackupPreview,BackupAudit,type
 import {catalog,modelsFor,schemaFingerprint} from "./backup.catalog.js";
 import {digest,encryptionKey,seal,unseal} from "./backup.crypto.js";
 import {groups,expandGroups,MAX_BYTES,MAX_DOCUMENTS,MAX_FILE_BYTES,referenceModels,sameTenant} from "./backup.rules.js";
+import {automaticBackupDecision,dueBackupDay,getBackupSchedulePolicy,type BackupSchedulePolicy} from "./backup.schedule.js";
+import {TenantModel} from "../tenants/tenant.model.js";
 export type BackupActor={tenantId:Types.ObjectId;userId:Types.ObjectId;fullName:string;role:string};
+const automaticActorId=new Types.ObjectId("000000000000000000000000");
 type Snapshot={format:1;tenantId:string;createdAt:string;modules:string[];collections:Array<{model:string;schema:string;documents:Record<string,any>[]}>};
 const running=new Set<Promise<unknown>>();
 const committing=new Set<string>();
@@ -16,15 +19,16 @@ const json=(v:unknown)=>mongoose.mongo.BSON.EJSON.stringify(v,{relaxed:false});
 function canonical(value:any):any{if(Array.isArray(value))return value.map(canonical);if(value&&typeof value==="object")return Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])]));return value;}
 export const documentHash=(doc:unknown)=>digest(JSON.stringify(canonical(mongoose.mongo.BSON.EJSON.serialize(doc,{relaxed:false}))));
 function publicArchive(row:Archive&{_id:unknown}){return {id:String(row._id),label:row.label,modules:row.modules,bytes:row.bytes,documents:row.documents,collections:row.collections,origin:row.origin,createdBy:row.createdBy,createdAt:row.createdAt,snapshotAt:row.snapshotAt};}
-export async function list(a:BackupActor,page:number){guard(a);await expireOperations(a);const filter={tenantId:a.tenantId};const [rows,total,operations,audit,archiveTotals,restoreTotals]=await Promise.all([BackupArchive.find(filter).sort({createdAt:-1,_id:-1}).skip((page-1)*10).limit(10).lean().exec(),BackupArchive.countDocuments(filter),BackupOperation.find(filter).sort({createdAt:-1,_id:-1}).limit(10).lean().exec(),BackupAudit.find(filter).sort({createdAt:-1,_id:-1}).limit(10).lean().exec(),BackupArchive.aggregate([{$match:filter},{$group:{_id:null,bytes:{$sum:"$bytes"},documents:{$sum:"$documents"}}}]),BackupOperation.aggregate([{$match:{...filter,kind:"RESTORE",status:"COMPLETED"}},{$group:{_id:null,count:{$sum:1},inserted:{$sum:"$inserted"}}}])]);return {serviceVersion:"2.4",statistics:{copies:total,bytes:archiveTotals[0]?.bytes??0,documents:archiveTotals[0]?.documents??0,restorations:restoreTotals[0]?.count??0,restored:restoreTotals[0]?.inserted??0},audit:audit.map(e=>({id:String(e._id),actorName:e.actorName,action:e.action,createdAt:e.createdAt})),items:rows.map(publicArchive),operations:operations.map(v=>({id:String(v._id),kind:v.kind,status:v.status,phase:v.phase,message:v.message,inserted:v.inserted,skipped:v.skipped,details:v.details??[],safetyId:v.safetyId?String(v.safetyId):undefined,createdAt:v.createdAt,updatedAt:v.updatedAt})),pagination:{page,total,totalPages:Math.max(1,Math.ceil(total/10))},modules:catalog(),configured:configured(),limits:{maximumMegabytes:20,maximumDocuments:MAX_DOCUMENTS}};}
-function configured(){try{encryptionKey();return true;}catch{return false;}}
+export async function list(a:BackupActor,page:number){guard(a);await expireOperations(a);const filter={tenantId:a.tenantId};const [rows,total,operations,audit,archiveTotals,restoreTotals,automatic]=await Promise.all([BackupArchive.find(filter).sort({createdAt:-1,_id:-1}).skip((page-1)*10).limit(10).lean().exec(),BackupArchive.countDocuments(filter),BackupOperation.find(filter).sort({createdAt:-1,_id:-1}).limit(10).lean().exec(),BackupAudit.find(filter).sort({createdAt:-1,_id:-1}).limit(10).lean().exec(),BackupArchive.aggregate([{$match:filter},{$group:{_id:null,bytes:{$sum:"$bytes"},documents:{$sum:"$documents"}}}]),BackupOperation.aggregate([{$match:{...filter,kind:"RESTORE",status:"COMPLETED"}},{$group:{_id:null,count:{$sum:1},inserted:{$sum:"$inserted"}}}]),getAutomaticBackupStatus(a.tenantId)]);return {serviceVersion:"2.4",automatic,statistics:{copies:total,bytes:archiveTotals[0]?.bytes??0,documents:archiveTotals[0]?.documents??0,restorations:restoreTotals[0]?.count??0,restored:restoreTotals[0]?.inserted??0},audit:audit.map(e=>({id:String(e._id),actorName:e.actorName,action:e.action,createdAt:e.createdAt})),items:rows.map(publicArchive),operations:operations.map(v=>({id:String(v._id),kind:v.kind,status:v.status,phase:v.phase,message:v.message,inserted:v.inserted,skipped:v.skipped,details:v.details??[],safetyId:v.safetyId?String(v.safetyId):undefined,createdAt:v.createdAt,updatedAt:v.updatedAt})),pagination:{page,total,totalPages:Math.max(1,Math.ceil(total/10))},modules:catalog(),configured:configured(),limits:{maximumMegabytes:20,maximumDocuments:MAX_DOCUMENTS}};}
+export function isBackupConfigured(){try{encryptionKey();return true;}catch{return false;}}
+const configured=isBackupConfigured;
 async function expireOperations(a:BackupActor){const stale=new Date(Date.now()-10*60000);const rows=await BackupOperation.find({tenantId:a.tenantId,status:"RUNNING",heartbeatAt:{$lt:stale}}).select("_id").lean().exec();for(const row of rows){const live=await BackupLease.exists({_id:String(a.tenantId),owner:String(row._id),expiresAt:{$gt:new Date()}});if(!live)await BackupOperation.updateOne({_id:row._id,status:"RUNNING",heartbeatAt:{$lt:stale}},{$set:{status:"FAILED",message:"L’opération a été interrompue. Vous pouvez la relancer ; aucune restauration partielle n’est conservée."}});}}
 async function acquire(a:BackupActor,id:Types.ObjectId){const now=new Date();try{const lease=await BackupLease.findOneAndUpdate({_id:String(a.tenantId),expiresAt:{$lte:now}},{$set:{owner:String(id),expiresAt:new Date(Date.now()+10*60000)},$inc:{revision:1}},{upsert:true,returnDocument: "after"}).exec();if(!lease)fail("Une opération est déjà en cours. Attendez sa fin.",409);}catch(e){if((e as {code?:number}).code===11000)fail("Une opération est déjà en cours. Attendez sa fin.",409);throw e;}}
 async function release(a:BackupActor,id:Types.ObjectId){await BackupLease.updateOne({_id:String(a.tenantId),owner:String(id)},{$set:{expiresAt:new Date(0)}});}
 async function fenced(a:BackupActor,id:Types.ObjectId,session:ClientSession){const lock=await BackupLease.updateOne({_id:String(a.tenantId),owner:String(id),expiresAt:{$gt:new Date()}},{$inc:{revision:1}},{session});if(lock.matchedCount!==1)fail("L’autorisation temporaire de restauration a expiré. Relancez le contrôle.",409);}
-async function run(a:BackupActor,kind:"BACKUP"|"RESTORE",modules:string[],work:(id:Types.ObjectId)=>Promise<void>){guard(a);if(!configured())fail("Le service de sauvegarde est temporairement indisponible. Contactez le support de la plateforme.",503);const id=new Types.ObjectId();await acquire(a,id);try{await BackupOperation.create({_id:id,tenantId:a.tenantId,actorId:a.userId,actorName:a.fullName,kind,status:"RUNNING",phase:"PREPARING",modules,heartbeatAt:new Date(),message:""});}catch(e){await release(a,id);throw e;}
+async function run(a:BackupActor,kind:"BACKUP"|"RESTORE",modules:string[],work:(id:Types.ObjectId)=>Promise<void>,options?:{scheduledDay:string;beforeStart:()=>Promise<boolean>}){if(options){if(a.role!=="SYSTEM"||kind!=="BACKUP")fail("Opération automatique non autorisée.",403);}else guard(a);if(!configured())fail("Le service de sauvegarde est temporairement indisponible. Contactez le support de la plateforme.",503);const id=new Types.ObjectId();await acquire(a,id);try{if(options&&!await options.beforeStart())fail("Sauvegarde automatique non nécessaire.",409,"BACKUP_AUTO_SKIPPED");await BackupOperation.create({_id:id,tenantId:a.tenantId,actorId:a.userId,actorName:a.fullName,kind,status:"RUNNING",phase:"PREPARING",modules,...(options?{scheduledDay:options.scheduledDay}:{}),heartbeatAt:new Date(),message:""});}catch(e){await release(a,id);throw e;}
  let heartbeat=Promise.resolve();const timer=setInterval(()=>{heartbeat=heartbeat.then(async()=>{if(committing.has(String(id)))return;await BackupLease.updateOne({_id:String(a.tenantId),owner:String(id)},{$set:{expiresAt:new Date(Date.now()+10*60000)}});await BackupOperation.updateOne({_id:id,status:"RUNNING"},{$set:{heartbeatAt:new Date()}});}).catch(()=>{});},30000);timer.unref();
- const task=(async()=>{try{await work(id);await BackupOperation.updateOne({_id:id,status:"RUNNING"},{$set:{status:"COMPLETED",phase:"COMPLETED",message:"Opération terminée."}});}catch(e){console.error("[RH backup]",{operationId:String(id),kind,name:(e as Error)?.name,code:(e as {code?:unknown})?.code});await BackupOperation.updateOne({_id:id},{$set:{status:"FAILED",message:publicFailure(e)}}).catch(()=>{});}finally{clearInterval(timer);await heartbeat;await release(a,id).catch(()=>{});}})();running.add(task);void task.finally(()=>running.delete(task)).catch(()=>{});return {operationId:String(id)};
+ const task=(async()=>{try{await work(id);await BackupOperation.updateOne({_id:id,status:"RUNNING"},{$set:{status:"COMPLETED",phase:"COMPLETED",message:"Opération terminée."}});}catch(e){console.error("[RH backup]",{operationId:String(id),kind,name:(e as Error)?.name,code:(e as {code?:unknown})?.code});await BackupOperation.updateOne({_id:id},{$set:{status:"FAILED",message:publicFailure(e)}}).catch(()=>{});}finally{clearInterval(timer);await heartbeat;await release(a,id).catch(()=>{});}})();running.add(task);void task.finally(()=>running.delete(task)).catch(()=>{});if(options)await task;return {operationId:String(id)};
 }
 function publicFailure(error:unknown){if(error instanceof AppError)return error.message;if(/replica set|Transaction numbers|mongos/i.test(String((error as Error)?.message)))return "La sauvegarde nécessite une base compatible avec les transactions. Contactez votre responsable technique.";return "L’opération n’a pas abouti. Aucune restauration partielle n’a été conservée. Vérifiez le fichier et réessayez, ou contactez votre responsable technique.";}
 async function snapshot(a:BackupActor,selected:string[]):Promise<Snapshot>{
@@ -32,10 +36,63 @@ async function snapshot(a:BackupActor,selected:string[]):Promise<Snapshot>{
  const descriptors=modelsFor(selected);if(!descriptors.length)fail("Aucune donnée disponible pour cette sélection.");
  const data:Snapshot={format:1,tenantId:String(a.tenantId),createdAt:new Date().toISOString(),modules:[...new Set(descriptors.map(d=>d.group))],collections:[]};
  let count=0,bytes=0;const db=await mongoose.startSession();try{await db.withTransaction(async()=>{data.collections=[];count=0;bytes=0;for(const {model} of descriptors){const documents:Record<string,any>[]=[];const cursor=model.collection.find({tenantId:a.tenantId},{session:db,sort:{_id:1}});for await(const document of cursor){count++;bytes+=Buffer.byteLength(json(document));if(count>MAX_DOCUMENTS||bytes>MAX_BYTES)fail("Cette sélection est trop volumineuse. Sauvegardez moins de modules à la fois.",413);documents.push(document);}data.collections.push({model:model.modelName,schema:schemaFingerprint(model),documents});}},{readConcern:{level:"snapshot"},writeConcern:{w:"majority"}});return data;}finally{await db.endSession();}}
-async function store(a:BackupActor,data:Snapshot,label:string,origin:Archive["origin"]){const encrypted=await seal(json(data),String(a.tenantId));const fileId=new Types.ObjectId();const stream=bucket().openUploadStreamWithId(fileId,"sauvegarde.rhbackup",{metadata:{tenantId:String(a.tenantId)}});try{await new Promise<void>((resolve,reject)=>{stream.once("finish",resolve);stream.once("error",reject);stream.end(encrypted);});const row=await BackupArchive.create({tenantId:a.tenantId,label,modules:data.modules,fileId,hash:digest(encrypted),bytes:encrypted.length,documents:data.collections.reduce((n,c)=>n+c.documents.length,0),collections:data.collections.length,origin,createdBy:a.fullName,snapshotAt:new Date(data.createdAt)});return row;}catch(e){await bucket().delete(fileId).catch(()=>{});throw e;}}
+async function store(a:BackupActor,data:Snapshot,label:string,origin:Archive["origin"],scheduledDay?:string){const encrypted=await seal(json(data),String(a.tenantId));const fileId=new Types.ObjectId();const stream=bucket().openUploadStreamWithId(fileId,"sauvegarde.rhbackup",{metadata:{tenantId:String(a.tenantId)}});try{await new Promise<void>((resolve,reject)=>{stream.once("finish",resolve);stream.once("error",reject);stream.end(encrypted);});if(origin==="AUTOMATIC"){const readBack=await readBackupBytes(fileId);if(digest(readBack)!==digest(encrypted))fail("Intégrité de la copie automatique non confirmée.",422);await unseal(readBack,String(a.tenantId));}const row=await BackupArchive.create({tenantId:a.tenantId,label,modules:data.modules,fileId,hash:digest(encrypted),bytes:encrypted.length,documents:data.collections.reduce((n,c)=>n+c.documents.length,0),collections:data.collections.length,origin,...(scheduledDay?{scheduledDay}:{}),createdBy:a.fullName,snapshotAt:new Date(data.createdAt)});return row;}catch(e){await bucket().delete(fileId).catch(()=>{});throw e;}}
 export async function create(a:BackupActor,selected:string[],label:string){guard(a);const modules=expandGroups(selected);return run(a,"BACKUP",modules,async id=>{const data=await snapshot(a,selected);const row=await store(a,data,label||"Sauvegarde de l’organisation","MANUAL");await BackupOperation.updateOne({_id:id},{$set:{resultId:row._id}});});}
 async function archive(a:BackupActor,id:string){guard(a);const row=await BackupArchive.findOne({_id:id,tenantId:a.tenantId}).exec();if(!row)fail("Sauvegarde introuvable.",404);return row!;}
-async function bytesFor(row:Archive){const buffers:Buffer[]=[];let size=0;for await(const piece of bucket().openDownloadStream(row.fileId)){const part=Buffer.from(piece);size+=part.length;if(size>MAX_FILE_BYTES)fail("Le fichier dépasse la taille acceptée.",413);buffers.push(part);}const bytes=Buffer.concat(buffers);if(digest(bytes)!==row.hash)fail("L’intégrité de cette sauvegarde n’a pas pu être confirmée.",422);return bytes;}
+async function readBackupBytes(fileId:Types.ObjectId){const buffers:Buffer[]=[];let size=0;for await(const piece of bucket().openDownloadStream(fileId)){const part=Buffer.from(piece);size+=part.length;if(size>MAX_FILE_BYTES)fail("Le fichier dépasse la taille acceptée.",413);buffers.push(part);}return Buffer.concat(buffers);}
+async function bytesFor(row:Archive){const bytes=await readBackupBytes(row.fileId);if(digest(bytes)!==row.hash)fail("L’intégrité de cette sauvegarde n’a pas pu être confirmée.",422);return bytes;}
+async function automaticDecision(tenantId:Types.ObjectId,day:string,policy:BackupSchedulePolicy,now=new Date()) {
+  if(!policy.enabled||dueBackupDay(now,policy.utcHour)!==day)return "NOT_DUE" as const;
+  const archiveFilter={tenantId,origin:"AUTOMATIC" as const};
+  if(await BackupArchive.exists({...archiveFilter,scheduledDay:day}))return "UP_TO_DATE" as const;
+  const copies=await BackupArchive.countDocuments(archiveFilter);
+  if(copies>=policy.maxCopies)return "LIMIT_REACHED" as const;
+  const operationFilter={tenantId,scheduledDay:day,kind:"BACKUP" as const};
+  const [attempts,lastAttempt]=await Promise.all([
+    BackupOperation.countDocuments(operationFilter),
+    BackupOperation.findOne(operationFilter).sort({createdAt:-1}).select("status createdAt").lean().exec(),
+  ]);
+  return automaticBackupDecision({policy,day,now,alreadyArchived:false,copies,attempts,lastAttempt});
+}
+
+/** Internal scheduler only. No API route can create an actor with the SYSTEM role. */
+export async function createAutomaticBackup(tenantId:Types.ObjectId,day:string,policy=getBackupSchedulePolicy()) {
+  if(!policy.enabled)return "DISABLED" as const;
+  if(!configured())return "UNCONFIGURED" as const;
+  const decision=await automaticDecision(tenantId,day,policy);
+  if(decision!=="DUE")return decision;
+  const actor:BackupActor={tenantId,userId:automaticActorId,fullName:"Système — sauvegarde automatique",role:"SYSTEM"};
+  const modules=catalog().filter(item=>item.available).map(item=>item.key);
+  if(!modules.length)fail("Aucun module disponible pour la sauvegarde automatique.",503);
+  try {
+    await run(actor,"BACKUP",expandGroups(modules),async operationId=>{
+      const data=await snapshot(actor,modules);
+      const row=await store(actor,data,`Sauvegarde automatique · ${day}`,"AUTOMATIC",day);
+      await BackupOperation.updateOne({_id:operationId,tenantId},{$set:{resultId:row._id}});
+    },{scheduledDay:day,beforeStart:async()=>Boolean(await TenantModel.exists({_id:tenantId,status:"ACTIVE"}))&&await automaticDecision(tenantId,day,policy)==="DUE"});
+  }catch(error){
+    if(error instanceof AppError&&error.statusCode===409)return "BUSY" as const;
+    throw error;
+  }
+  return await BackupArchive.exists({tenantId,origin:"AUTOMATIC",scheduledDay:day}) ? "CREATED" as const : "FAILED" as const;
+}
+
+export async function getAutomaticBackupStatus(tenantId:Types.ObjectId){
+  const policy=getBackupSchedulePolicy(),now=new Date(),day=dueBackupDay(now,policy.utcHour);
+  const archiveFilter={tenantId,origin:"AUTOMATIC" as const};
+  const [copies,lastBackup,lastAttempt]=await Promise.all([
+    BackupArchive.countDocuments(archiveFilter),
+    BackupArchive.findOne(archiveFilter).sort({snapshotAt:-1}).select("snapshotAt scheduledDay").lean().exec(),
+    BackupOperation.findOne({tenantId,scheduledDay:{$exists:true},kind:"BACKUP"}).sort({createdAt:-1}).select("status createdAt message scheduledDay").lean().exec(),
+  ]);
+  const upToDate=Boolean(day&&lastBackup?.scheduledDay===day);
+  const state=!policy.enabled?"DISABLED":!configured()?"UNCONFIGURED":
+    upToDate?"UP_TO_DATE":copies>=policy.maxCopies?"LIMIT_REACHED":
+    lastAttempt?.scheduledDay===day&&lastAttempt.status==="RUNNING"?"RUNNING":
+    lastAttempt?.scheduledDay===day&&lastAttempt.status==="FAILED"?"FAILED":day?"DUE":"NOT_DUE";
+  return {...policy,state,copies,lastBackupAt:lastBackup?.snapshotAt??null,lastAttemptAt:lastAttempt?.createdAt??null,lastAttemptStatus:lastAttempt?.status??null,lastAttemptMessage:lastAttempt?.message??null};
+}
+
 // EJSON strict preserves BSON numeric types: normalize only the envelope version.
 function snapshotVersion(value:unknown):unknown{
  if(value&&typeof value==="object"&&(value as {_bsontype?:string})._bsontype==="Int32")return (value as {valueOf:()=>number}).valueOf();

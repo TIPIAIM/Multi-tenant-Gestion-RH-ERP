@@ -228,10 +228,12 @@ export async function processDocumentMarksCleanup() {
     cleaning = false;
   }
 }
-const timer = setInterval(() => {
-  void processDocumentMarksCleanup();
-}, 60_000);
-timer.unref();
+if (process.env.RH_BACKUP_CRON_PROCESS !== "true") {
+  const timer = setInterval(() => {
+    void processDocumentMarksCleanup();
+  }, 60_000);
+  timer.unref();
+}
 
 async function replace(
   tenantId: Types.ObjectId,

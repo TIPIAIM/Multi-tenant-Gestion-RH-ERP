@@ -11,6 +11,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:auth": "tsx --test test/auth.test.ts",
     "test:tenant-isolation": "tsx --test test/tenant-isolation.test.ts",
+    "test:backup-monitoring": "tsx --test test/backup-schedule.test.ts test/readiness.test.ts",
+    "backup:automatic": "node dist/scripts/run-automatic-backups.js",
     "seed:fades": "tsx src/scripts/seed-fades.ts",
     "seed:fades-admin": "tsx src/scripts/seed-fades-admin.ts"
   },
