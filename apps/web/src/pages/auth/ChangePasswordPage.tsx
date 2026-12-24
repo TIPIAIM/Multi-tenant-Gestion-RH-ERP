@@ -1,13 +1,17 @@
 import { useState, type FormEvent } from "react";
-import { Eye, EyeOff, LockKeyhole, ShieldCheck, LogOut, LoaderCircle } from "lucide-react";
+import { Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck, LogOut } from "lucide-react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../../features/auth/auth.context";
 import { getApiErrorMessage } from "../../features/auth/auth.api";
 import { passwordPolicyError } from "../../features/auth/password-policy";
+import { useTenantSettings } from "../../features/settings/settings.context";
+import AuthSubmitButton from "../../components/AuthSubmitButton";
+import WorkspaceLoading from "../../components/WorkspaceLoading";
 import "./change-password-page.css";
 
 export default function ChangePasswordPage() {
   const { user, changePassword, logout } = useAuth();
+  const { isLoading } = useTenantSettings();
   const navigate = useNavigate();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -16,6 +20,7 @@ export default function ChangePasswordPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!user) return <Navigate to="/login" replace />;
+  if (isLoading) return <WorkspaceLoading />;
   const required = user.mustChangePassword;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -48,7 +53,12 @@ export default function ChangePasswordPage() {
         <label htmlFor="rh-password-confirmation">Confirmer le nouveau mot de passe</label>
         <div className="rh-password-input"><LockKeyhole size={16} aria-hidden="true"/><input id="rh-password-confirmation" type={visible ? "text" : "password"} value={confirmation} onChange={e => setConfirmation(e.target.value)} autoComplete="new-password" required disabled={busy}/></div>
         {error && <div className="rh-password-error" role="alert">{error}</div>}
-        <button type="submit" className="rh-password-submit" disabled={busy}>{busy && <LoaderCircle size={16} className="rh-password-spinner"/>} Enregistrer le mot de passe</button>
+        <AuthSubmitButton
+          label="Enregistrer le mot de passe"
+          pendingLabel="Enregistrement…"
+          icon={KeyRound}
+          busy={busy}
+        />
       </form>
       {required ? <button type="button" className="rh-password-secondary" disabled={busy} onClick={() => { void logout().catch(() => {}).finally(() => navigate("/login", { replace: true })); }}><LogOut size={15}/> Se déconnecter</button> : <button type="button" className="rh-password-secondary" disabled={busy} onClick={() => navigate("/dashboard")}>Retour à mon espace</button>}
     </section>

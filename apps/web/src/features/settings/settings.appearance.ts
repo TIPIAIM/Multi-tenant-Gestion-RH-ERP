@@ -24,6 +24,7 @@ export function appearanceVariables(branding?: Partial<BrandingSettings> | null)
     "--tenant-primary": c.primaryColor, "--tenant-secondary": c.secondaryColor,
     "--tenant-accent": c.accentColor, "--tenant-danger": c.dangerColor,
     "--tenant-sidebar-bg": c.sidebarBackgroundColor, "--tenant-sidebar-text": c.sidebarTextColor,
+    "--tenant-on-sidebar": readableForeground(c.sidebarBackgroundColor),
     "--tenant-sidebar-active": c.sidebarActiveColor, "--tenant-on-sidebar-active": readableForeground(c.sidebarActiveColor),
     "--tenant-page-bg": c.pageBackgroundColor, "--tenant-surface": c.surfaceColor,
     "--tenant-text": c.textColor, "--tenant-muted": c.mutedTextColor, "--tenant-border": c.borderColor,

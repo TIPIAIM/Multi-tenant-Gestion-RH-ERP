@@ -1,0 +1,88 @@
+:is(.auth-page, .rh-password-page) {
+  --auth-brand-bg: var(--tenant-sidebar-bg, #0b2536);
+}
+
+.auth-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 0;
+  font-size: .9rem;
+  font-weight: 750;
+  cursor: pointer;
+  transition: transform 180ms ease, box-shadow 180ms ease;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin-top: 4px;
+  min-height: var(--ui-control-height, 44px);
+  border-radius: var(--ui-radius, 6px);
+  padding: 8px 14px;
+  background: var(--auth-brand-bg);
+  color: var(--tenant-on-sidebar, #fff);
+  box-shadow: 0 7px 18px color-mix(in srgb, var(--auth-brand-bg) 24%, transparent);
+}
+
+.auth-submit::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(105deg, transparent 37%, currentColor 50%, transparent 63%);
+  opacity: .10;
+  transform: translateX(-110%);
+  pointer-events: none;
+}
+
+.auth-submit-icon {
+  display: inline-grid;
+  width: 27px;
+  height: 27px;
+  place-items: center;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 15%, transparent);
+  transition: transform 220ms cubic-bezier(.22, .72, .3, 1);
+}
+
+.auth-submit:is(:hover, :focus-visible):not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px color-mix(in srgb, var(--auth-brand-bg) 36%, transparent);
+}
+
+.auth-submit:is(:hover, :focus-visible):not(:disabled)::before {
+  animation: auth-submit-sweep 670ms ease-out;
+}
+
+.auth-submit:is(:hover, :focus-visible):not(:disabled) .auth-submit-icon {
+  transform: translateX(4px);
+}
+
+.auth-submit:active:not(:disabled) {
+  transform: translateY(0) scale(.985);
+}
+
+.auth-submit-spinner { animation: auth-submit-spin 850ms linear infinite; }
+
+@keyframes auth-submit-sweep { to { transform: translateX(110%); } }
+@keyframes auth-submit-spin { to { transform: rotate(1turn); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-submit,
+  .auth-submit:is(:hover, :focus-visible, :active):not(:disabled),
+  .auth-submit-icon,
+  .auth-submit:is(:hover, :focus-visible):not(:disabled) .auth-submit-icon {
+    transition: none;
+    transform: none;
+  }
+
+  .auth-submit::before { display: none; }
+  .auth-submit-spinner { animation: none; }
+}
+
+.auth-submit:disabled {
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.auth-submit:disabled .auth-submit-icon { background: transparent; }

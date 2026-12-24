@@ -47,13 +47,12 @@
 }
 @media screen {
   :root .auth-tenant-logo { max-width: 180px; max-height: 80px; object-fit: contain; margin-bottom: 20px; }
-  :root .auth-brand-panel { background: linear-gradient(135deg,var(--tenant-primary,#046242),var(--tenant-secondary,#0b2536)); }
   :root .auth-form-panel { background: var(--tenant-surface,#fff); color: var(--tenant-text,#172f3b); }
   :root .auth-page :is(input,.input-wrapper) { background: var(--tenant-surface,#fff); color: var(--tenant-text,#172f3b); border-color: var(--tenant-border,#dce5e9); }
   :root .branding-advanced summary { min-height: 44px; color: var(--tenant-text,#172f3b); font-size: .8125rem; cursor: pointer; }
 }
 @media screen {
-  :root .auth-brand-panel { background: var(--tenant-sidebar-bg,#0b2536); color: var(--tenant-sidebar-text,#d7e3e8); }
+  :root .auth-brand-panel { color: var(--tenant-sidebar-text,#d7e3e8); }
   :root .auth-brand-panel :is(h1,h1 span,p) { color: var(--tenant-sidebar-text,#d7e3e8); }
   :root .dashboard-logo-wrap:has(img) { background: transparent; }
 }

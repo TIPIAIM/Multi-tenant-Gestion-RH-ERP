@@ -15,13 +15,7 @@
     min-height: 310px;
     padding: 28px 22px;
     isolation: isolate;
-    background:
-      radial-gradient(
-        circle at 82% 18%,
-        rgba(233, 181, 33, 0.27),
-        transparent 31%
-      ),
-      linear-gradient(145deg, #0b2536 0%, #046242 100%);
+    background: var(--auth-brand-bg);
   }
   
   .brand-panel-content {
@@ -159,27 +153,6 @@
     font-weight: 750;
   }
   
-  .password-label-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  
-  .text-button {
-    border: 0;
-    padding: 0;
-    background: transparent;
-    color: #046242;
-    font-size: 0.78rem;
-    font-weight: 750;
-    cursor: pointer;
-  }
-  
-  .text-button:hover {
-    text-decoration: underline;
-  }
-  
   .input-wrapper {
     display: flex;
     align-items: center;
@@ -214,6 +187,40 @@
   .input-wrapper input::placeholder {
     color: #9aa9ae;
   }
+
+  .login-field-icon { flex-shrink: 0; }
+
+  .login-form[data-fields-ready="true"] .input-wrapper {
+    --login-ready-accent: var(--tenant-link, #046242);
+    --login-ready-delay: 0ms;
+    color: var(--login-ready-accent);
+    border-color: color-mix(in srgb, var(--login-ready-accent) 48%, var(--ui-border));
+    animation: login-field-ready 480ms ease-out var(--login-ready-delay);
+  }
+
+  .login-form[data-fields-ready="true"] .input-wrapper.password-wrapper {
+    --login-ready-delay: 85ms;
+  }
+
+  .login-form[data-fields-ready="true"] .login-field-icon {
+    animation: login-field-icon-ready 480ms cubic-bezier(.22, .7, .3, 1) var(--login-ready-delay);
+  }
+
+  @keyframes login-field-ready {
+    45% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--login-ready-accent) 20%, transparent); }
+  }
+
+  @keyframes login-field-icon-ready {
+    40% { transform: translateY(-3px) scale(1.14); }
+    70% { transform: translateY(1px); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .login-form[data-fields-ready="true"] :is(.input-wrapper, .login-field-icon) {
+      animation: none;
+      transition: none;
+    }
+  }
   
   .password-wrapper {
     padding-right: 8px;
@@ -237,7 +244,6 @@
     color: #046242;
   }
   
-  .primary-button,
   .secondary-button {
     display: inline-flex;
     min-height: 54px;
@@ -255,19 +261,6 @@
       opacity 180ms ease;
   }
   
-  .primary-button {
-    margin-top: 4px;
-    background: linear-gradient(135deg, #046242, #1a7543);
-    color: #ffffff;
-    box-shadow: 0 13px 24px rgba(4, 98, 66, 0.2);
-  }
-  
-  .primary-button:hover:not(:disabled) {
-    transform: translateY(-2px);
-    box-shadow: 0 17px 27px rgba(4, 98, 66, 0.27);
-  }
-  
-  .primary-button:disabled,
   .secondary-button:disabled {
     cursor: not-allowed;
     opacity: 0.62;
@@ -501,6 +494,13 @@
 
 .auth-page .brand-copy { margin-top: 0; }
 .auth-page .brand-copy h1 { margin-top: 4px; }
+.auth-mascot-caption {
+  display: block;
+  margin-top: 12px;
+  font-size: .75rem;
+  color: inherit;
+  opacity: .85;
+}
 
 @media (max-width: 979px) {
   :root:root .auth-brand-panel {

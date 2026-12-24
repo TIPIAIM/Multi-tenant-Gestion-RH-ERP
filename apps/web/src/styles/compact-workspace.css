@@ -297,12 +297,6 @@
     font-size: var(--ui-font-title);
   }
 
-  :root:root .rh-password-submit {
-    min-height: var(--ui-control-height);
-    background: var(--ui-primary);
-    color: var(--ui-primary-ink);
-    border-radius: var(--ui-action-radius);
-  }
 }
 
 @media screen and (max-width: 767px), screen and (pointer: coarse) {

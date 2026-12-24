@@ -1,5 +1,6 @@
 import { useTenantSettings } from "../../features/settings/settings.context";
 import mascot from "../../assets/plateforme-rh-mascotte.webp";
+import AuthSubmitButton from "../../components/AuthSubmitButton";
 import { useNavigate } from "react-router-dom";
 
 import {
@@ -10,7 +11,7 @@ import {
   import { useMutation } from "@tanstack/react-query";
   import {
     AlertCircle,
-    ArrowRight,
+    LogIn,
     Eye,
     EyeOff,
     LockKeyhole,
@@ -33,6 +34,7 @@ import TenantSelectionBootstrap from "../../features/tenant-registration/TenantS
     });
   
     const [showPassword, setShowPassword] = useState(false);
+    const fieldsReady = Boolean(formData.email.trim() && formData.password);
   
     const loginMutation = useMutation({
         mutationFn: login,
@@ -84,7 +86,8 @@ import TenantSelectionBootstrap from "../../features/tenant-registration/TenantS
               </div>
               <div className="brand-copy">
                 <h1>{settings?.institution.shortName || "Votre espace RH"}</h1>
-                <p>Vos équipes, un même espace.</p>
+                <p>Moins d’administratif. Plus d’humain.</p>
+                <small className="auth-mascot-caption">Axolotl · votre compagnon RH</small>
               </div>
             </div>
   
@@ -111,6 +114,7 @@ import TenantSelectionBootstrap from "../../features/tenant-registration/TenantS
   
               <form
                 className="login-form"
+                data-fields-ready={fieldsReady}
                 onSubmit={handleSubmit}
                 noValidate
               >
@@ -120,7 +124,7 @@ import TenantSelectionBootstrap from "../../features/tenant-registration/TenantS
                   </label>
   
                   <div className="input-wrapper">
-                    <Mail size={19} />
+                    <Mail className="login-field-icon" size={19} aria-hidden="true" />
   
                     <input
                       id="email"
@@ -138,24 +142,10 @@ import TenantSelectionBootstrap from "../../features/tenant-registration/TenantS
                 </div>
   
                 <div className="form-field">
-                  <div className="password-label-row">
-                    <label htmlFor="password">Mot de passe</label>
-  
-                    <button
-                      className="text-button"
-                      type="button"
-                      onClick={() => {
-                        window.alert(
-                          "Contactez un administrateur de votre organisation pour réinitialiser votre mot de passe en toute sécurité.",
-                        );
-                      }}
-                    >
-                      Mot de passe oublié ?
-                    </button>
-                  </div>
+                  <label htmlFor="password">Mot de passe</label>
   
                   <div className="input-wrapper password-wrapper">
-                    <LockKeyhole size={19} />
+                    <LockKeyhole className="login-field-icon" size={19} aria-hidden="true" />
   
                     <input
                       id="password"
@@ -190,25 +180,13 @@ import TenantSelectionBootstrap from "../../features/tenant-registration/TenantS
                   </div>
                 </div>
   
-                <button
-                  className="primary-button"
-                  type="submit"
-                  disabled={
-                    loginMutation.isPending ||
-                    !formData.email.trim() ||
-                    !formData.password
-                  }
-                >
-                  <span>
-                    {loginMutation.isPending
-                      ? "Connexion sécurisée..."
-                      : "Se connecter"}
-                  </span>
-  
-                  {!loginMutation.isPending && (
-                    <ArrowRight size={19} />
-                  )}
-                </button>
+                <AuthSubmitButton
+                  label="Se connecter"
+                  pendingLabel="Connexion sécurisée…"
+                  icon={LogIn}
+                  busy={loginMutation.isPending}
+                  disabled={!fieldsReady}
+                />
                 <TenantSelectionBootstrap />
               </form>
   
