@@ -1,3 +1,4 @@
+import { useChangedInputs } from "../../lib/use-changed-inputs";
 import CommunicationAudioAttachment from "./CommunicationAudioAttachment";
 import { useEffect, useRef, useState } from "react";
 import { Download, FileImage, FileSpreadsheet, FileText, LoaderCircle } from "lucide-react";
@@ -24,7 +25,7 @@ export default function CommunicationAttachmentCard({ attachment, transferId, me
   const image = safeImages.has(attachment.mimeType ?? "");
   const deleted = attachment.status === "DELETED";
   const cardRef = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(() => typeof IntersectionObserver === "undefined");
   const [preview, setPreview] = useState<{ key: string; url: string } | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
   const key = `${user?.id}:${transferId}:${messageId ?? "root"}:${index}`;
@@ -35,7 +36,7 @@ export default function CommunicationAttachmentCard({ attachment, transferId, me
   useEffect(() => {
     const node = cardRef.current;
     if (!node) return;
-    if (typeof IntersectionObserver === "undefined") { setVisible(true); return; }
+    if (typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) { setVisible(true); observer.disconnect(); }
     }, { rootMargin: "150px" });
@@ -43,8 +44,10 @@ export default function CommunicationAttachmentCard({ attachment, transferId, me
     return () => observer.disconnect();
   }, [key]);
 
-  useEffect(() => {
+  if (useChangedInputs([key, visible, image, deleted, attachment.canView, user?.id])) {
     setPreviewFailed(false);
+  }
+  useEffect(() => {
     if (!visible || !image || deleted || !attachment.canView || !user?.id) return;
     const controller = new AbortController();
     let objectUrl: string | undefined;

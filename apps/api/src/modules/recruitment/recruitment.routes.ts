@@ -1,6 +1,6 @@
 import {assertPublishedModuleEnabled} from "../settings/settings.module-runtime.js";
 import {Router,type Request,type Response,type NextFunction} from "express";
-import {requireAuth} from "../../middlewares/auth.middleware.js";
+import {requireAuth, requirePermissions } from "../../middlewares/auth.middleware.js";
 import {tenantContextMiddleware} from "../../middlewares/tenant-context.middleware.js";
 import {AppError} from "../../core/errors/app-error.js";
 import {resolveRecruitmentActor,type RecruitmentActor} from "./recruitment.access.js";
@@ -9,6 +9,7 @@ import * as service from "./recruitment.service.js";
 import {safeCsv} from "./recruitment.rules.js";
 export const recruitmentRouter=Router();
 recruitmentRouter.use(requireAuth,tenantContextMiddleware);
+recruitmentRouter.use(requirePermissions("RECRUITMENT_VIEW"));
 function handle(work:(a:RecruitmentActor,r:Request,s:Response)=>Promise<unknown>){return (r:Request,s:Response,next:NextFunction):void=>{void(async()=>{
  if(!r.tenant||!r.auth)throw new AppError("Authentification requise.",401,"RECRUITMENT_AUTH_REQUIRED");const a=await resolveRecruitmentActor(r.tenant._id,r.auth.userId);await assertPublishedModuleEnabled(a.tenantId,"recruitment");const data=await work(a,r,s);if(!s.headersSent)s.status(200).json({success:true,data});
  })().catch(e=>next((e as {code?:number}).code===11000?new AppError("Une offre avec cette référence ou une candidature avec cet e-mail existe déjà.",409,"RECRUITMENT_DUPLICATE"):e));};}

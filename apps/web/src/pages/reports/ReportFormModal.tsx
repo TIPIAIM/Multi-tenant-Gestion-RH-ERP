@@ -188,7 +188,6 @@ export default function ReportFormModal({
       >
         <header className="report-modal-header">
           <div>
-            <p>{isEdit ? "CONTRIBUTION DU RÉDACTEUR" : "NOUVEAU RAPPORT RH"}</p>
             <h3 id="report-form-title">
               {isEdit
                 ? "Compléter ou mettre à jour le rapport"
@@ -196,6 +195,7 @@ export default function ReportFormModal({
             </h3>
           </div>
           <button
+            data-ui-action="compact"
             type="button"
             className="report-icon-button"
             aria-label="Fermer le formulaire"

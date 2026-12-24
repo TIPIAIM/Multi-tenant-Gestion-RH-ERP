@@ -1,6 +1,7 @@
 import { useUserDialog } from "./use-user-dialog";
 import { useState } from "react";
 import { KeyRound, LoaderCircle, X } from "lucide-react";
+import { passwordPolicyError } from "../../features/auth/password-policy";
 
 type Props = {
   userName: string;
@@ -24,10 +25,8 @@ export default function UserPasswordResetModal({
   async function submit(): Promise<void> {
     setClientError(null);
 
-    if (password && password.length < 8) {
-      setClientError("Le mot de passe doit contenir au moins 8 caractères.");
-      return;
-    }
+    const invalid = password ? passwordPolicyError(password) : null;
+    if (invalid) { setClientError(invalid); return; }
 
     await onConfirm(password || undefined);
   }
@@ -50,16 +49,15 @@ export default function UserPasswordResetModal({
       >
         <header className="users-modal-header">
           <div>
-            <p>SÉCURITÉ</p>
             <h3>Réinitialiser le mot de passe</h3>
           </div>
 
           <button
+            data-ui-action="compact"
             type="button"
             disabled={isSubmitting}
             onClick={onClose}
             aria-label="Fermer"
-            title="Fermer cette fenêtre"
           >
             <X size={20} />
           </button>
@@ -80,6 +78,8 @@ export default function UserPasswordResetModal({
           <label>
             <span>Nouveau mot de passe facultatif</span>
             <input
+              type="password"
+              autoComplete="new-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               placeholder="Laisser vide pour générer"

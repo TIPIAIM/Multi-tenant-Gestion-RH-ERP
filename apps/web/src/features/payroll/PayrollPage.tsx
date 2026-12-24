@@ -1,3 +1,4 @@
+import { useChangedInputs } from "../../lib/use-changed-inputs";
 const payrollDateFormatter1 = new Intl.DateTimeFormat("fr-FR", {
                           month: "short",
                           year: "numeric",
@@ -147,10 +148,10 @@ export default function PayrollPage() {
     queryKey: [...key, "list", view],
     queryFn: ({ signal }) => listPayroll(view.period, view.page, view, signal),
   });
-  useEffect(() => {
+  if (useChangedInputs([query.data, view.page])) {
     if (query.data && query.data.page !== view.page)
       setView((current) => ({ ...current, page: query.data.page }));
-  }, [query.data, view.page]);
+  }
   const statCards: {
     status: PayrollListFilters["status"];
     label: string;
@@ -272,7 +273,6 @@ export default function PayrollPage() {
     <div className="payroll-page" aria-label="Gestion de la paie">
       <header className="payroll-hero payroll-table-hero">
         <div>
-          <p className="payroll-eyebrow">GESTION DES RESSOURCES HUMAINES</p>
           <h2>
             Gestion de la <span>paie</span>
           </h2>
@@ -301,12 +301,15 @@ export default function PayrollPage() {
           </button>
           {manager && (
             <button
+              data-ui-action="compact"
+              aria-label="Nouveau bulletin"
+              data-ui-tone="primary"
               type="button"
               className="payroll-primary"
               onClick={() => setEditor("new")}
             >
               <Plus size={18} />
-              Nouveau bulletin
+           
             </button>
           )}
         </div>

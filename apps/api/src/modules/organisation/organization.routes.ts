@@ -45,5 +45,6 @@ organizationRouter.patch(
 
 organizationRouter.delete(
   "/:id",
+  requirePermissions("ORG_DELETE"),
   deleteOrganizationUnitController,
 );

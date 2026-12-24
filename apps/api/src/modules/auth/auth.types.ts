@@ -9,6 +9,7 @@ export interface AuthTokenPayload extends JwtPayload {
   sid: string;
   role: UserRole;
   tokenType: AuthTokenType;
+  authVersion?: number;
 }
 
 export type AuthContext = {
@@ -16,6 +17,7 @@ export type AuthContext = {
   tenantId: string;
   sessionId: string;
   role: UserRole;
+  fullName?: string;
 };
 
 export type AuthTokens = {

@@ -1,3 +1,5 @@
+import { auditRouter } from "./modules/audit/audit.routes.js";
+import { securityAudit } from "./modules/audit/audit.middleware.js";
 import { trainingRouter } from "./modules/trainings/training.routes.js";
 import { payrollRouter } from "./modules/payroll/payroll.routes.js";
 import cookieParser from "cookie-parser";
@@ -9,6 +11,7 @@ import { isTrustedWebOrigin } from "./config/web-origin.js";
 
 import { getDatabaseStatus, checkDatabaseReadiness } from "./config/database.js";
 import { requestMonitoring } from "./middlewares/request-monitoring.middleware.js";
+import { requireTrustedMutationOrigin } from "./middlewares/mutation-origin.middleware.js";
 import {
   errorMiddleware,
   notFoundMiddleware,
@@ -54,6 +57,8 @@ app.use(
 app.use(cookieParser());
 
 app.use("/api/v1", requestMonitoring);
+app.use("/api/v1", securityAudit);
+app.use("/api/v1", requireTrustedMutationOrigin);
 
 app.use(express.json({ limit: "1mb" }));
 app.use(
@@ -109,6 +114,7 @@ app.use("/api/v1/recruitment", recruitmentRouter);
 app.use("/api/v1/backups", backupRouter);
 
 app.use("/api/v1/files", filesRouter);
+app.use("/api/v1/audit", auditRouter);
 
 serveFrontend(app);
 

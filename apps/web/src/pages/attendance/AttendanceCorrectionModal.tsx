@@ -90,12 +90,11 @@ export default function AttendanceCorrectionModal({
       >
         <header className="attendance-modal-header">
           <div>
-            <p>CORRECTION ADMINISTRATIVE</p>
-
             <h3 id="attendance-correction-title">Corriger le pointage</h3>
           </div>
 
           <button
+            data-ui-action="compact"
             className="attendance-icon-button"
             type="button"
             aria-label="Fermer"

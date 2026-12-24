@@ -1,8 +1,9 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { useObjectUrl } from "../../lib/use-object-url";
+import { memo, useRef, useState } from "react";
 import { Camera, Trash2, UserRound } from "lucide-react";
 import "./agent-creation-photo.css";
 
-export function validateAgentCreationPhoto(
+function validateAgentCreationPhoto(
   file: Pick<File, "size" | "type">,
 ): string | null {
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type))
@@ -22,28 +23,17 @@ function AgentCreationPhoto({
   disabled: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const [preview, setPreview] = useState<{ file: File; url: string } | null>(
-    null,
-  );
+  const preview = useObjectUrl(file);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    if (!file) {
-      setPreview(null);
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    setPreview({ file, url });
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
   return (
     <section
       className="agent-creation-photo"
       aria-label="Photo de profil facultative"
     >
       <div className="agent-creation-photo-preview">
-        {preview?.file === file && preview ? (
+        {preview ? (
           <img
-            src={preview.url}
+            src={preview}
             alt="Aperçu de la photo de l’agent"
             onError={() => {
               if (disabled) return;

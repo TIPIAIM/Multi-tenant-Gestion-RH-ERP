@@ -12,5 +12,6 @@ export const routeFeatures: Record<string, keyof FeatureFlagSettings> = {
   recruitment: "recruitment",
 };
 export function featureForPath(path: string) {
-  return routeFeatures[path.split(/[?#]/)[0]!.split("/").filter(Boolean)[0] ?? ""];
+  const segment = (path.split(/[?#]/)[0]!.split("/").filter(Boolean)[0] ?? "").toLowerCase();
+  return Object.hasOwn(routeFeatures, segment) ? routeFeatures[segment] : undefined;
 }

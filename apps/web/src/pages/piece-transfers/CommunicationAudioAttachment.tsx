@@ -1,3 +1,4 @@
+import { useChangedInputs } from "../../lib/use-changed-inputs";
 import { useEffect, useRef, useState } from "react";
 import { Download, LoaderCircle, Play, Pause } from "lucide-react";
 import { useAuth } from "../../features/auth/auth.context";
@@ -25,8 +26,18 @@ export default function CommunicationAudioAttachment({ transferId, messageId, in
   const url = preview?.key === key ? preview.url : null;
   const allowed = attachment.canView && attachment.status !== "DELETED";
   const time = (value: number) => `${Math.floor(value / 60)}:${String(Math.floor(value % 60)).padStart(2, "0")}`;
+  if (useChangedInputs([transferId, messageId, index, user?.id, allowed])) {
+    setPreview(null);
+    setError(false);
+    setLoading(false);
+    setSpeed(1);
+    setPlaying(false);
+    setPosition(0);
+    setDuration(0);
+    setWave([]);
+  }
   useEffect(() => {
-    wantedRef.current = false; setPreview(null); setError(false); setLoading(false); setSpeed(1); setPlaying(false); setPosition(0); setDuration(0); setWave([]);
+    wantedRef.current = false;
     return () => { controllerRef.current?.abort(); audioRef.current?.pause(); if (urlRef.current) URL.revokeObjectURL(urlRef.current); urlRef.current = null; };
   }, [transferId, messageId, index, user?.id, allowed]);
   useEffect(() => {

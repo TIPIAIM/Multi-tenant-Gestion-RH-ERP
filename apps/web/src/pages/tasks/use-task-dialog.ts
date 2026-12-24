@@ -1,8 +1,11 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useLayoutEffect, useEffect, useRef, type RefObject } from "react";
 
 /** Keep focus inside the uppermost task drawer and restore it on close. */
 export function useTaskDialog(ref: RefObject<HTMLElement | null>, onClose: () => void) {
-  const closeRef = useRef(onClose); closeRef.current = onClose;
+  const closeRef = useRef(onClose);
+  useLayoutEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
   useEffect(() => {
     const node = ref.current;
     if (!node) return;

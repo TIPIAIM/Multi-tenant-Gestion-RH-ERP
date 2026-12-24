@@ -1,7 +1,7 @@
 import { roadmapNotificationRouter } from "./roadmap-notifications.js";
 import { requireTenantFeature } from "../../middlewares/feature.middleware.js";
 import { Router } from "express";
-import { requireAuth } from "../../middlewares/auth.middleware.js";
+import { requireAuth, requirePermissions } from "../../middlewares/auth.middleware.js";
 import { tenantContextMiddleware } from "../../middlewares/tenant-context.middleware.js";
 import {
   approveRoadmapController,
@@ -27,6 +27,7 @@ export const roadmapRouter = Router();
 roadmapRouter.use(requireAuth);
 roadmapRouter.use(tenantContextMiddleware);
 roadmapRouter.use(requireTenantFeature("roadmaps"));
+roadmapRouter.use(requirePermissions("ROADMAP_VIEW"));
 
 /**
  * Routes fixes AVANT les routes dynamiques /:id.

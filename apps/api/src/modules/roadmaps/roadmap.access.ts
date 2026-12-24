@@ -78,9 +78,7 @@ async function resolveAgentForUser(
       .lean()
       .exec()) as LeanAgentForRoadmap | null;
 
-    if (linkedAgent) {
-      return linkedAgent;
-    }
+    return linkedAgent;
   }
 
   return (await (AgentModel as any)

@@ -1,7 +1,7 @@
 import { taskNotificationRouter } from "./task-notifications.js";
 import { requireTenantFeature } from "../../middlewares/feature.middleware.js";
 import { Router } from "express";
-import { requireAuth } from "../../middlewares/auth.middleware.js";
+import { requireAuth, requirePermissions } from "../../middlewares/auth.middleware.js";
 import {
   tenantContextMiddleware,
 } from "../../middlewares/tenant-context.middleware.js";
@@ -30,6 +30,7 @@ export const taskRouter = Router();
 taskRouter.use(requireAuth);
 taskRouter.use(tenantContextMiddleware);
 taskRouter.use(requireTenantFeature("tasks"));
+taskRouter.use(requirePermissions("TASK_VIEW"));
 
 /**
  * TENANT_ADMIN : lecture/écriture globale.

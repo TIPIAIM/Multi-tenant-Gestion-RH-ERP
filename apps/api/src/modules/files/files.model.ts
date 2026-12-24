@@ -13,6 +13,8 @@ export interface Deletion {
   deletedAt: Date;
   actorId: Types.ObjectId;
   actorName: string;
+  actorRole?: string;
+  accessPolicyVersion?: number;
   references: number;
   lastError: string;
   createdAt: Date;
@@ -22,6 +24,8 @@ export interface Audit {
   tenantId: Types.ObjectId;
   actorId: Types.ObjectId;
   actorName: string;
+  actorRole?: string;
+  accessPolicyVersion?: number;
   action: string;
   fileKey: string;
   name: string;
@@ -38,12 +42,15 @@ export interface Export {
   tenantId: Types.ObjectId;
   actorId: Types.ObjectId;
   actorName: string;
+  actorRole?: string;
+  accessPolicyVersion?: number;
   status: "RUNNING" | "COMPLETED" | "FAILED";
   total: number;
   processed: number;
   downloaded: number;
   failed: number;
   parts: ExportPart[];
+  selectedKeys?: string[];
   message: string;
   heartbeatAt: Date;
   expiresAt: Date;
@@ -68,6 +75,8 @@ const schema = new Schema<Deletion>(
     deletedAt: Date,
     actorId: Schema.Types.ObjectId,
     actorName: String,
+    actorRole: String,
+    accessPolicyVersion: Number,
     references: Number,
     lastError: String,
   },
@@ -84,6 +93,8 @@ const audit = new Schema<Audit>(
     tenantId: { type: Schema.Types.ObjectId, required: true },
     actorId: Schema.Types.ObjectId,
     actorName: String,
+    actorRole: String,
+    accessPolicyVersion: Number,
     action: String,
     fileKey: String,
     name: String,
@@ -100,6 +111,8 @@ const exportsSchema = new Schema<Export>(
     tenantId: { type: Schema.Types.ObjectId, required: true },
     actorId: Schema.Types.ObjectId,
     actorName: String,
+    actorRole: String,
+    accessPolicyVersion: Number,
     status: {
       type: String,
       enum: ["RUNNING", "COMPLETED", "FAILED"],
@@ -109,6 +122,7 @@ const exportsSchema = new Schema<Export>(
     processed: { type: Number, default: 0 },
     downloaded: { type: Number, default: 0 },
     failed: { type: Number, default: 0 },
+    selectedKeys: { type: [String], default: undefined },
     parts: {
       type: [
         new Schema<ExportPart>(

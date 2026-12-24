@@ -51,6 +51,7 @@ async function context(request: Request) {
     tenant,
     actor: {
       userId: request.auth.userId,
+      role: request.auth.role,
       fullName: (request.auth as { fullName?: string }).fullName,
     },
   };
@@ -237,6 +238,7 @@ export async function resetUserPasswordController(
   response: Response,
   next: NextFunction,
 ): Promise<void> {
+  response.setHeader("Cache-Control", "no-store");
   try {
     const { tenant, actor } = await context(request);
     const { id } = userIdParamsSchema.parse(request.params);

@@ -47,6 +47,17 @@ export const permissions = [
   "DASHBOARD_VIEW",
   "REPORT_VIEW",
   "AUDIT_VIEW",
+  "COMMUNICATION_VIEW",
+  "COMMUNICATION_SUPERVISE",
+  "PAYROLL_VIEW",
+  "PAYROLL_MANAGE",
+  "TRAINING_VIEW",
+  "TRAINING_MANAGE",
+  "RECRUITMENT_VIEW",
+  "RECRUITMENT_MANAGE",
+  "FILES_VIEW",
+  "BACKUP_MANAGE",
+  "ORG_DELETE",
    
 ] as const;
 
@@ -58,6 +69,8 @@ export const rolePermissions: Record<UserRole, readonly Permission[]> = {
   TENANT_ADMIN: allPermissions,
 
   DIRECTION: [
+    "COMMUNICATION_VIEW",
+    "TRAINING_VIEW",
   "DASHBOARD_VIEW",
    
     "ORG_VIEW",
@@ -94,6 +107,15 @@ export const rolePermissions: Record<UserRole, readonly Permission[]> = {
   ],
 
   RH_MANAGER: [
+    "COMMUNICATION_VIEW",
+    "PAYROLL_VIEW",
+    "PAYROLL_MANAGE",
+    "TRAINING_VIEW",
+    "TRAINING_MANAGE",
+    "RECRUITMENT_VIEW",
+    "RECRUITMENT_MANAGE",
+    "FILES_VIEW",
+    "ORG_DELETE",
     "USER_VIEW",
     "USER_CREATE",
     "USER_UPDATE",
@@ -139,6 +161,8 @@ export const rolePermissions: Record<UserRole, readonly Permission[]> = {
   ],
 
   SERVICE_MANAGER: [
+    "COMMUNICATION_VIEW",
+    "TRAINING_VIEW",
     "DASHBOARD_VIEW",
     "ORG_VIEW",
     "AGENT_VIEW",
@@ -175,6 +199,9 @@ export const rolePermissions: Record<UserRole, readonly Permission[]> = {
   ],
 
   AGENT: [
+    "COMMUNICATION_VIEW",
+    "PAYROLL_VIEW",
+    "TRAINING_VIEW",
     "TASK_VIEW",
     "TASK_PROGRESS_UPDATE",
     "TASK_COMMENT",
@@ -189,10 +216,11 @@ export const rolePermissions: Record<UserRole, readonly Permission[]> = {
     "ROADMAP_VIEW",
     "ROADMAP_MANAGE",
 
-    "REPORT_VIEW"
+    "DASHBOARD_VIEW",
+    "EVALUATION_VIEW"
   ],
 };
 
 export function hasPermission(role: UserRole, permission: Permission): boolean {
-  return rolePermissions[role].includes(permission);
+  return Object.hasOwn(rolePermissions, role) && rolePermissions[role].includes(permission);
 }

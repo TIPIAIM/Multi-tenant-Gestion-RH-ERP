@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { normalizeTenantSlug } from "./tenant-registration.utils.js";
+import { newPasswordSchema } from "../auth/password-policy.js";
 
 const colorSchema = z
   .string()
@@ -17,10 +18,7 @@ const slugSchema = z
     "Le slug doit contenir uniquement des lettres minuscules, chiffres et tirets.",
   );
 
-const passwordSchema = z
-  .string()
-  .min(12, "Le mot de passe doit contenir au moins 12 caractères.")
-  .max(72, "Le mot de passe est trop long.")
+const passwordSchema = newPasswordSchema
   .refine((value) => /[a-z]/.test(value), "Ajoutez au moins une lettre minuscule.")
   .refine((value) => /[A-Z]/.test(value), "Ajoutez au moins une lettre majuscule.")
   .refine((value) => /\d/.test(value), "Ajoutez au moins un chiffre.")

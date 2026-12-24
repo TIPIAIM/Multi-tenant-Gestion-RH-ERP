@@ -1,3 +1,4 @@
+import { useChangedInputs } from "../../lib/use-changed-inputs";
 const taskDateFormatter1 = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" });
 import { getNotificationPopupPortal } from "../notifications/notification-popup-portal";
 import { useEffect, useRef, useState } from "react";
@@ -65,11 +66,13 @@ function TaskPopupSession({ tenantId, userId }: { tenantId: string; userId: stri
   const denied = status === 401 || status === 403;
   useTaskNotificationEvents(!denied);
 
-  useEffect(() => {
-    if (denied) { setItems([]); writeArray(pendingKey, [], true); return; }
-    const incoming = query.data;
-    if (incoming) setItems(current => mergeTaskPopups(current, incoming, dismissed));
-  }, [query.data, dismissed, denied, pendingKey]);
+  if (useChangedInputs([query.data, dismissed, denied, pendingKey])) {
+    if (denied) setItems([]);
+    else if (query.data) {
+      const incoming = query.data;
+      setItems(current => mergeTaskPopups(current, incoming, dismissed));
+    }
+  }
   useEffect(() => { writeArray(pendingKey, items, true); }, [items, pendingKey]);
   useEffect(() => {
     const sync = (event: StorageEvent) => {

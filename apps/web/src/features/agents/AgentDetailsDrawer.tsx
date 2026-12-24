@@ -1,3 +1,4 @@
+import { useChangedInputs } from "../../lib/use-changed-inputs";
 const agentDateFormatter0=new Intl.DateTimeFormat("fr-FR", {
     day: "2-digit",
     month: "long",
@@ -12,7 +13,6 @@ const AgentDocumentsPanel=lazy(()=>import("./AgentDocumentsPanel"));
 import {
   lazy,
   Suspense,
-  useEffect,
   useMemo,
   useState,
   type ChangeEvent,
@@ -118,7 +118,7 @@ export default function AgentDetailsDrawer({
     note: "",
   });
 
-  useEffect(() => {
+  if (useChangedInputs([agent?.id])) {
     setIsHistoryFormOpen(false);
 
     setHistoryForm({
@@ -127,7 +127,7 @@ export default function AgentDetailsDrawer({
       description: "",
       note: "",
     });
-  }, [agent?.id]);
+  }
 
   const history = useMemo(
     () =>
@@ -200,6 +200,7 @@ export default function AgentDetailsDrawer({
           </div>
 
           <button
+            data-ui-action="compact"
             className="agent-icon-button"
             type="button"
             aria-label="Fermer"

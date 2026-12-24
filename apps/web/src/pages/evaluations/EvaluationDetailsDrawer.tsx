@@ -1,3 +1,6 @@
+import type { jsPDF } from 'jspdf';
+import type { UserOptions, Table as AutoTableResult, autoTable as drawAutoTable } from 'jspdf-autotable';
+import type { Paragraph, Table, TableCell, TableRow } from 'docx';
 const evaluationDateFormatter = new Intl.DateTimeFormat("fr-FR", {
     day: "2-digit",
     month: "long",
@@ -1691,7 +1694,7 @@ function pdfHexToRgb(
 }
 
 function pdfSetTextColor(
-  pdf: any,
+  pdf: jsPDF,
   hex: string,
 ): void {
   pdf.setTextColor(
@@ -1700,7 +1703,7 @@ function pdfSetTextColor(
 }
 
 function pdfSetFillColor(
-  pdf: any,
+  pdf: jsPDF,
   hex: string,
 ): void {
   pdf.setFillColor(
@@ -1709,7 +1712,7 @@ function pdfSetFillColor(
 }
 
 function pdfSetDrawColor(
-  pdf: any,
+  pdf: jsPDF,
   hex: string,
 ): void {
   pdf.setDrawColor(
@@ -1718,7 +1721,7 @@ function pdfSetDrawColor(
 }
 
 function pdfAddPage(
-  pdf: any,
+  pdf: jsPDF,
   cursor: EvaluationPdfCursor,
 ): void {
   pdf.addPage(
@@ -1730,7 +1733,7 @@ function pdfAddPage(
 }
 
 function pdfEnsureSpace(
-  pdf: any,
+  pdf: jsPDF,
   cursor: EvaluationPdfCursor,
   requiredHeight: number,
 ): void {
@@ -1747,7 +1750,7 @@ function pdfEnsureSpace(
 }
 
 function pdfWrappedText(
-  pdf: any,
+  pdf: jsPDF,
   cursor: EvaluationPdfCursor,
   text: string,
   options: {
@@ -1783,7 +1786,7 @@ function pdfWrappedText(
 }
 
 function pdfSectionTitle(
-  pdf: any,
+  pdf: jsPDF,
   cursor: EvaluationPdfCursor,
   evaluation: Evaluation,
   title: string,
@@ -1895,7 +1898,7 @@ function pdfSectionTitle(
 }
 
 function pdfInfoBox(
-  pdf: any,
+  pdf: jsPDF,
   cursor: EvaluationPdfCursor,
   text: string,
   options: { fill?: string; border?: string; accent?: string; color?: string; fontSize?: number } = {},
@@ -1939,7 +1942,7 @@ function pdfInfoBox(
 }
 
 function pdfBulletList(
-  pdf: any,
+  pdf: jsPDF,
   cursor: EvaluationPdfCursor,
   items: string[],
   options: {label?: string; accent?: string} = {},
@@ -1960,7 +1963,7 @@ function pdfBulletList(
 }
 
 function pdfThreeColumnCards(
-  pdf: any,
+  pdf: jsPDF,
   cursor: EvaluationPdfCursor,
   items: Array<
     [
@@ -2107,7 +2110,7 @@ function pdfThreeColumnCards(
 }
 
 function pdfDrawCover(
-  pdf: any,
+  pdf: jsPDF,
   evaluation: Evaluation,
 ): void {
   const primary =
@@ -2761,7 +2764,7 @@ function pdfDrawCover(
 }
 
 function pdfDrawToc(
-  pdf: any,
+  pdf: jsPDF,
   cursor: EvaluationPdfCursor,
   evaluation: Evaluation,
 ): void {
@@ -3145,10 +3148,10 @@ function pdfDrawToc(
 }
 
 async function pdfAutoTable(
-  autoTable: any,
-  pdf: any,
+  autoTable: typeof drawAutoTable,
+  pdf: jsPDF,
   cursor: EvaluationPdfCursor,
-  options: any,
+  options: UserOptions,
 ): Promise<void> {
   const { styles: customStyles, headStyles: customHeadStyles, ...rest } = options;
   pdfEnsureSpace(pdf,cursor,22);
@@ -3196,7 +3199,7 @@ async function pdfAutoTable(
             EVALUATION_PDF_THEME.soft,
           ),
       },
-      didDrawCell: (data: any) => {
+      didDrawCell: (data) => {
         if (
           data.section === "head"
         ) {
@@ -3226,7 +3229,7 @@ async function pdfAutoTable(
 
   const finalY =
     (
-      pdf as any
+      pdf as jsPDF & { lastAutoTable?: AutoTableResult }
     ).lastAutoTable
       ?.finalY;
 
@@ -4257,23 +4260,23 @@ function getExportScoreDescription(
 }
 
 function docxParagraph(
-  docx: any,
+  docx: typeof import("docx"),
   text: string,
   options: {
     bold?: boolean;
     color?: string;
     size?: number;
     italic?: boolean;
-    alignment?: any;
+    alignment?: (typeof import("docx").AlignmentType)[keyof typeof import("docx").AlignmentType];
     shading?: string;
     before?: number;
     after?: number;
     keepNext?: boolean;
     font?: string;
-    heading?: string;
+    heading?: import("docx").IParagraphOptions["heading"];
     line?: number;
   } = {},
-): any {
+) {
   return new docx.Paragraph({
     alignment:
       options.alignment,
@@ -4314,9 +4317,9 @@ function docxParagraph(
 }
 
 function docxSectionTitle(
-  docx: any,
+  docx: typeof import("docx"),
   text: string,
-): any {
+) {
   const normalized =
     normalizeExportText(
       text,
@@ -4379,10 +4382,10 @@ function docxSectionTitle(
 }
 
 function docxNumberedSectionTitle(
-  docx: any,
+  docx: typeof import("docx"),
   evaluation: Evaluation,
   title: string,
-): any {
+) {
   return docxSectionTitle(
     docx,
     getEvaluationSectionLabel(
@@ -4393,17 +4396,17 @@ function docxNumberedSectionTitle(
 }
 
 function docxCell(
-  docx: any,
+  docx: typeof import("docx"),
   text: string,
   options: {
     fill?: string;
     bold?: boolean;
     color?: string;
     size?: number;
-    alignment?: any;
+    alignment?: (typeof import("docx").AlignmentType)[keyof typeof import("docx").AlignmentType];
     widthPercent?: number;
   } = {},
-): any {
+) {
   return new docx.TableCell({
     width:
       options.widthPercent
@@ -4451,9 +4454,9 @@ function docxCell(
 }
 
 function docxSpacer(
-  docx: any,
+  docx: typeof import("docx"),
   after = 70,
-): any {
+) {
   return new docx.Paragraph({
     spacing: {
       after,
@@ -4467,9 +4470,9 @@ function docxSpacer(
 }
 
 function docxCoverHeaderTable(
-  docx: any,
+  docx: typeof import("docx"),
   evaluation: Evaluation,
-): any {
+) {
   return new docx.Table({
     width: {
       size: 100,
@@ -4598,15 +4601,15 @@ function docxCoverHeaderTable(
 }
 
 function docxMetaGrid(
-  docx: any,
+  docx: typeof import("docx"),
   items: Array<
     [
       string,
       string,
     ]
   >,
-): any {
-  const rows: any[] = [];
+) {
+  const rows: TableRow[] = [];
 
   for (
     let index = 0;
@@ -4741,14 +4744,14 @@ function docxMetaGrid(
 }
 
 function docxMetricStrip(
-  docx: any,
+  docx: typeof import("docx"),
   items: Array<
     [
       string,
       string,
     ]
   >,
-): any {
+) {
   return new docx.Table({
     width: {
       size: 100,
@@ -4863,13 +4866,13 @@ function docxMetricStrip(
 }
 
 function docxCallout(
-  docx: any,
+  docx: typeof import("docx"),
   text: string,
   options: {
     label?: string;
     accent?: "green" | "gold" | "navy";
   } = {},
-): any {
+) {
   const accent =
     options.accent === "gold"
       ? EVALUATION_DOCUMENT_THEME.gold
@@ -4877,7 +4880,7 @@ function docxCallout(
         ? EVALUATION_DOCUMENT_THEME.navy
         : EVALUATION_DOCUMENT_THEME.primary;
 
-  const children: any[] = [];
+  const children: (Paragraph | Table)[] = [];
 
   if (
     options.label
@@ -5012,9 +5015,9 @@ function docxCallout(
 }
 
 function docxSubsectionHeading(
-  docx: any,
+  docx: typeof import("docx"),
   text: string,
-): any {
+) {
   return new docx.Paragraph({
     keepNext: true,
     spacing: {
@@ -5038,7 +5041,7 @@ function docxSubsectionHeading(
 }
 
 function docxTwoColumnListPanel(
-  docx: any,
+  docx: typeof import("docx"),
   left: {
     title: string;
     items: string[];
@@ -5047,13 +5050,13 @@ function docxTwoColumnListPanel(
     title: string;
     items: string[];
   },
-): any {
+) {
   const makePanelCell = (
     panel: {
       title: string;
       items: string[];
     },
-  ): any =>
+  ) =>
     new docx.TableCell({
       width: {
         size: 50,
@@ -5145,9 +5148,9 @@ function docxTwoColumnListPanel(
 }
 
 function docxEvidenceTable(
-  docx: any,
+  docx: typeof import("docx"),
   links: Evaluation["evidenceLinks"],
-): any {
+) {
   return new docx.Table({
     width: {
       size: 100,
@@ -5272,14 +5275,14 @@ function docxEvidenceTable(
 }
 
 function docxPairTable(
-  docx: any,
+  docx: typeof import("docx"),
   rows: Array<
     [
       string,
       string,
     ]
   >,
-): any {
+) {
   return new docx.Table({
     width: {
       size: 100,
@@ -5370,9 +5373,9 @@ function docxPairTable(
 }
 
 function docxList(
-  docx: any,
+  docx: typeof import("docx"),
   items: string[],
-): any[] {
+) {
   return items
     .filter(Boolean)
     .map(
@@ -5401,8 +5404,8 @@ function docxList(
 }
 
 function docxPageBreak(
-  docx: any,
-): any {
+  docx: typeof import("docx"),
+) {
   return new docx.Paragraph({
     children: [
       new docx.PageBreak(),
@@ -5411,9 +5414,9 @@ function docxPageBreak(
 }
 
 function docxCoverSummaryTable(
-  docx: any,
+  docx: typeof import("docx"),
   evaluation: Evaluation,
-): any {
+) {
   const items: Array<[string, string]> = [
     [
       "Direction",
@@ -5449,7 +5452,7 @@ function docxCoverSummaryTable(
     ],
   ];
 
-  const rows: any[] = [];
+  const rows: TableRow[] = [];
 
   for (
     let index = 0;
@@ -5571,22 +5574,22 @@ function docxCoverSummaryTable(
 }
 
 function docxTocTable(
-  docx: any,
+  docx: typeof import("docx"),
   evaluation: Evaluation,
-): any {
+) {
   const items =
     buildEvaluationTocItems(
       evaluation,
     );
 
-  const rows: any[] = [];
+  const rows: TableRow[] = [];
 
   for (
     let index = 0;
     index < items.length;
     index += 2
   ) {
-    const cells: any[] = [];
+    const cells: TableCell[] = [];
 
     for (
       let column = 0;
@@ -5727,9 +5730,9 @@ function docxTocTable(
 }
 
 function docxTocMarkersTable(
-  docx: any,
+  docx: typeof import("docx"),
   evaluation: Evaluation,
-): any {
+) {
   const items = [
     [
       "Objectifs",
@@ -5858,9 +5861,9 @@ function docxTocMarkersTable(
 }
 
 function docxCriteriaTable(
-  docx: any,
+  docx: typeof import("docx"),
   evaluation: Evaluation,
-): any {
+) {
   const header =
     new docx.TableRow({
       tableHeader: true,
@@ -6029,9 +6032,9 @@ function docxCriteriaTable(
 }
 
 function docxLeaveBreakdownTable(
-  docx: any,
+  docx: typeof import("docx"),
   evaluation: Evaluation,
-): any | null {
+) {
   const items =
     (
       evaluation.performanceSnapshot
@@ -6238,7 +6241,7 @@ async function downloadEvaluationWord(
   const snapshot =
     evaluation.performanceSnapshot;
 
-  const children: any[] = [
+  const children: (Paragraph | Table)[] = [
     // ---------------------------------------------------------------
     // PAGE 1 — Couverture
     // ---------------------------------------------------------------
@@ -7500,18 +7503,18 @@ export default function EvaluationDetailsDrawer({
             <p>DOSSIER D’ÉVALUATION</p>
             <h3 id="evaluation-drawer-title">{evaluation.reference}</h3>
           </div>
-          <button className="evaluation-icon-button" type="button" aria-label="Fermer le dossier d’évaluation" autoFocus onClick={onClose}>
+          <button data-ui-action="compact" className="evaluation-icon-button" type="button" aria-label="Fermer le dossier d’évaluation" autoFocus onClick={onClose}>
             <X size={20} />
           </button>
         </header>
 
         <section className="evaluation-drawer-actions no-print">
           <button
+            data-ui-action="compact"
             className="evaluation-secondary-button"
             type="button"
             disabled={Boolean(exporting)}
             onClick={() => void runExport("PDF")}
-            title="Télécharger l’évaluation complète en PDF"
            aria-label="Télécharger l’évaluation complète en PDF">
             {exporting === "PDF" ? (
               <LoaderCircle size={17} className="is-spinning" />
@@ -7522,11 +7525,11 @@ export default function EvaluationDetailsDrawer({
           </button>
 
           <button
+            data-ui-action="compact"
             className="evaluation-secondary-button"
             type="button"
             disabled={Boolean(exporting)}
             onClick={() => void runExport("WORD")}
-            title="Télécharger un véritable document Microsoft Word (.docx)"
            aria-label="Télécharger un véritable document Microsoft Word (.docx)">
             {exporting === "WORD" ? (
               <LoaderCircle size={17} className="is-spinning" />
@@ -7537,11 +7540,11 @@ export default function EvaluationDetailsDrawer({
           </button>
 
           <button
+            data-ui-action="compact"
             className="evaluation-secondary-button"
             type="button"
             disabled={Boolean(exporting)}
             onClick={() => void runExport("PRINT")}
-            title="Ouvrir la version imprimable"
            aria-label="Ouvrir la version imprimable">
             {exporting === "PRINT" ? (
               <LoaderCircle size={17} className="is-spinning" />
@@ -7551,7 +7554,7 @@ export default function EvaluationDetailsDrawer({
             Imprimer
           </button>
           {canHrValidate && onRecomputeIntelligence && (
-            <button className="evaluation-secondary-button" type="button" disabled={isRecomputing} onClick={() => void onRecomputeIntelligence()}>
+            <button data-ui-action="compact" aria-label="Réanalyser HRS" className="evaluation-secondary-button" type="button" disabled={isRecomputing} onClick={() => void onRecomputeIntelligence()}>
               {isRecomputing ? <LoaderCircle size={17} className="is-spinning" /> : <Sparkles size={17} />}
               Réanalyser HRS
             </button>

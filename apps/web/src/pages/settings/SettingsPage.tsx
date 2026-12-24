@@ -205,7 +205,7 @@ export default function SettingsPage() {
       const merged = cloneSettings(latest);
       for (const key of allSections)
         if (!isSameSettingsValue(current[key], previous[key]))
-          (merged as any)[key] = current[key];
+          Object.assign(merged, { [key]: current[key] });
       return merged;
     });
     baselineRef.current = latest;
@@ -399,7 +399,6 @@ export default function SettingsPage() {
     <section className="settings-page">
       <header className="settings-hero">
         <div>
-          <p>PARAMÈTRES DE L’ORGANISATION</p>
           <h2>
             Paramètres <span>& préférences.</span>
           </h2>

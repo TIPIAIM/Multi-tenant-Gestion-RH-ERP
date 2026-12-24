@@ -1,3 +1,4 @@
+import { useChangedInputs } from "../../lib/use-changed-inputs";
 import {
   useEffect,
   useMemo,
@@ -133,10 +134,10 @@ export default function FilesPage() {
     const timer = setTimeout(() => setDebounced(search), 300);
     return () => clearTimeout(timer);
   }, [search]);
-  useEffect(() => {
+  if (useChangedInputs([debounced, module, kind, recent])) {
     setPage(1);
     setSelected([]);
-  }, [debounced, module, kind, recent]);
+  }
   useEffect(() => {
     if (!preview) return;
     return () => URL.revokeObjectURL(preview.url);
@@ -198,7 +199,6 @@ export default function FilesPage() {
     <section className="fl-page">
       <header className="fl-hero">
         <div>
-          <p>ESPACE DOCUMENTAIRE</p>
           <h2>Tous les fichiers</h2>
           <span>
             Retrouvez et conservez les fichiers de votre organisation.
@@ -219,6 +219,9 @@ export default function FilesPage() {
             <span>Actualiser</span>
           </button>
           <button
+            data-ui-action="compact"
+            aria-label="Tout télécharger"
+            data-ui-tone="primary"
             className="fl-button fl-primary"
             disabled={busy || jobRunning || !query.data?.statistics.total}
             onClick={() => {
@@ -227,7 +230,7 @@ export default function FilesPage() {
             }}
           >
             <Archive size={16} />
-            Tout télécharger
+           
           </button>
         </div>
       </header>
@@ -344,6 +347,9 @@ export default function FilesPage() {
             {selected.length > 0 && (
               <>
                 <button
+                  data-ui-action="compact"
+                  aria-label="Télécharger la sélection"
+                  data-ui-tone="primary"
                   className="fl-button"
                   disabled={busy || jobRunning}
                   onClick={() => {
@@ -472,19 +478,19 @@ export default function FilesPage() {
                     <td>
                       <div className="fl-actions">
                         <button
+                          data-ui-action="compact"
                           className="fl-icon"
-                          title="Voir les détails"
                           aria-label={`Voir ${item.name}`}
                           onClick={() => setDetail(item)}
                         >
                           <Eye size={16} />
                         </button>
                         <a
+                          data-ui-action="compact"
                           className="fl-icon"
                           href={api.downloadUrl(`${item.id}/download`)}
                           target="_blank"
                           rel="noopener noreferrer"
-                          title="Télécharger"
                           aria-describedby="fl-large-download-help"
                           onClick={() => {
                             if (item.bytes > 1024 ** 3)
@@ -497,10 +503,10 @@ export default function FilesPage() {
                           <ArrowDownToLine size={16} />
                         </a>
                         <button
+                          data-ui-action="compact"
                           className="fl-icon fl-danger"
-                          title="Supprimer partout"
                           aria-label={`Supprimer ${item.name}`}
-                          disabled={busy}
+                          disabled={busy || !item.canDelete}
                           onClick={() =>
                             void run(async () => {
                               const data = await api.previewDelete(item.id);
@@ -525,6 +531,7 @@ export default function FilesPage() {
           </span>
           <div className="fl-actions">
             <button
+              data-ui-action="compact"
               className="fl-icon"
               aria-label="Page précédente"
               disabled={page === 1 || query.isFetching}
@@ -533,6 +540,7 @@ export default function FilesPage() {
               <ChevronLeft size={16} />
             </button>
             <button
+              data-ui-action="compact"
               className="fl-icon"
               aria-label="Page suivante"
               disabled={
@@ -736,7 +744,8 @@ export default function FilesPage() {
               )}
             <button
               className="fl-button fl-danger"
-              disabled={busy}
+              title={detail.canDelete ? "Supprimer partout" : "Suppression globale non autorisée"}
+              disabled={busy || !detail.canDelete}
               onClick={() =>
                 void run(async () => {
                   const data = await api.previewDelete(detail.id);

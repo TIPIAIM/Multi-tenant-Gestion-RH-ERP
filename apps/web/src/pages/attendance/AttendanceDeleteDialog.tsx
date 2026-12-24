@@ -36,10 +36,10 @@ export default function AttendanceDeleteDialog({
       >
         <header className="attendance-modal-header">
           <div>
-            <p>SUPPRESSION D’UN POINTAGE</p>
             <h3 id="attendance-delete-title">Supprimer ce pointage ?</h3>
           </div>
           <button
+            data-ui-action="compact"
             type="button"
             className="attendance-icon-button"
             aria-label="Fermer"

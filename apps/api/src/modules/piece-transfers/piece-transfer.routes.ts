@@ -4,6 +4,7 @@ import {
 } from "express";
 import {
   requireAuth,
+  requirePermissions,
 } from "../../middlewares/auth.middleware.js";
 import {
   tenantContextMiddleware,
@@ -52,6 +53,7 @@ pieceTransferRouter.use(
 pieceTransferRouter.use(
   tenantContextMiddleware,
 );
+pieceTransferRouter.use(requirePermissions("COMMUNICATION_VIEW"));
 
 /* Routes fixes avant /:id */
 pieceTransferRouter.get("/notifications", getPieceTransferNotificationsController);

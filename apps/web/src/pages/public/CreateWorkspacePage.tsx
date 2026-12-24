@@ -1,3 +1,4 @@
+import { useChangedInputs } from "../../lib/use-changed-inputs";
 import {
   useEffect,
   useMemo,
@@ -88,6 +89,7 @@ function getErrorMessage(error: unknown): string {
 function passwordChecks(password: string) {
   return [
     { label: "12 caractères minimum", valid: password.length >= 12 },
+    { label: "72 octets UTF-8 maximum", valid: new TextEncoder().encode(password).byteLength <= 72 },
     { label: "Une majuscule et une minuscule", valid: /[A-Z]/.test(password) && /[a-z]/.test(password) },
     { label: "Au moins un chiffre", valid: /\d/.test(password) },
     { label: "Au moins un caractère spécial", valid: /[^A-Za-z0-9]/.test(password) },
@@ -117,20 +119,17 @@ export default function CreateWorkspacePage() {
     form.administrator.confirmPassword.length > 0 &&
     form.administrator.password === form.administrator.confirmPassword;
 
-  useEffect(() => {
-    if (slugEdited) return;
-    setForm((current) => ({
-      ...current,
-      organization: {
-        ...current.organization,
-        slug: normalizeSlug(current.organization.name),
-      },
-    }));
-  }, [form.organization.name, slugEdited]);
+  const suggestedSlug = normalizeSlug(form.organization.name);
+  if (!slugEdited && form.organization.slug !== suggestedSlug) {
+    setForm({ ...form, organization: { ...form.organization, slug: suggestedSlug } });
+  }
+
+  if (useChangedInputs([form.organization.slug])) {
+    setSlugStatus(null);
+  }
 
   useEffect(() => {
     const slug = normalizeSlug(form.organization.slug);
-    setSlugStatus(null);
 
     if (slug.length < 2) return;
 
@@ -417,7 +416,7 @@ export default function CreateWorkspacePage() {
 
             <footer className="workspace-form-actions">
               {step > 1 ? (
-                <button type="button" className="workspace-secondary-button" onClick={() => { setError(null); setStep((current) => current - 1); }} disabled={submitting}><ArrowLeft size={17} /> Retour</button>
+                <button type="button" className="workspace-secondary-button" data-ui-action="compact" aria-label="Revenir à l’étape précédente" onClick={() => { setError(null); setStep((current) => current - 1); }} disabled={submitting}><ArrowLeft size={17} aria-hidden="true" /></button>
               ) : <span />}
 
               {step < 3 ? (

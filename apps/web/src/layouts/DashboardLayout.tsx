@@ -1,3 +1,5 @@
+import WorkspaceLoading from "../components/WorkspaceLoading";
+import { useChangedInputs } from "../lib/use-changed-inputs";
 import LeaveNotificationToasts from "../features/leaves/LeaveNotificationToasts";
 import RoadmapNotificationToasts from "../features/roadmaps/RoadmapNotificationToasts";
 import TaskNotificationToasts from "../features/tasks/TaskNotificationToasts";
@@ -20,6 +22,7 @@ import {
     BellRing,
     ChevronDown,
     LogOut,
+    KeyRound,
     Menu,
     PanelLeftClose,
     PanelLeftOpen,
@@ -62,7 +65,8 @@ import {
     const [isPreviewSuppressed, setIsPreviewSuppressed] = useState(false);
     const [moduleQuery, setModuleQuery] = useState("");
     const [isSearchFocused, setIsSearchFocused] = useState(false);
-    const [searchFocusRequested, setSearchFocusRequested] = useState(false);
+    const [searchFocusRequest, setSearchFocusRequest] = useState(0);
+    const handledFocusRequest = useRef(0);
     const isSidebarPreview = isSidebarCollapsed && !isSidebarOpen && !isPreviewSuppressed && (isSidebarHovered || isSidebarFocused || isSearchFocused || Boolean(moduleQuery.trim()));
     const isVisuallyCollapsed = isSidebarCollapsed && !isSidebarPreview && !isSidebarOpen;
     const sidebarRef = useRef<HTMLElement>(null);
@@ -121,10 +125,10 @@ import {
       };
     }, [isSidebarOpen]);
     useEffect(() => {
-      if (!searchFocusRequested || isVisuallyCollapsed) return;
+      if (handledFocusRequest.current === searchFocusRequest || isVisuallyCollapsed) return;
       searchInputRef.current?.focus();
-      setSearchFocusRequested(false);
-    }, [searchFocusRequested, isVisuallyCollapsed, isSidebarOpen]);
+      handledFocusRequest.current = searchFocusRequest;
+    }, [searchFocusRequest, isVisuallyCollapsed, isSidebarOpen]);
     useEffect(() => {
       const keyboardSearch = (event: KeyboardEvent) => {
         if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.key.toLowerCase() !== "m" || event.repeat || event.defaultPrevented) return;
@@ -132,7 +136,7 @@ import {
         if (document.querySelector('dialog[open], [aria-modal="true"]:not(#dashboard-sidebar)')) return;
         event.preventDefault(); setIsPreviewSuppressed(false); setIsSidebarFocused(true);
         if (!window.matchMedia("(min-width: 1024px)").matches) setIsSidebarOpen(true);
-        setSearchFocusRequested(true);
+        setSearchFocusRequest((current) => current + 1);
       };
       document.addEventListener("keydown", keyboardSearch);
       return () => document.removeEventListener("keydown", keyboardSearch);
@@ -162,12 +166,12 @@ import {
         document.removeEventListener("keydown", onKeyDown);
       };
     }, [isProfileMenuOpen]);
-    useEffect(() => {
+    if (useChangedInputs([location.pathname, location.search])) {
       setIsSidebarOpen(false);
       setIsProfileMenuOpen(false);
       setModuleQuery("");
       setIsSearchFocused(false);
-    }, [location.pathname, location.search]);
+    }
     useEffect(() => {
       if (!isSidebarOpen) {
         return;
@@ -210,7 +214,7 @@ import {
     function activateSidebarSearch(): void {
       setIsPreviewSuppressed(false); setIsSidebarFocused(true);
       if (!window.matchMedia("(min-width: 1024px)").matches) setIsSidebarOpen(true);
-      setSearchFocusRequested(true);
+      setSearchFocusRequest((current) => current + 1);
     }
     function closeMobileSidebar(): void { setIsSidebarOpen(false); setModuleQuery(""); setIsSearchFocused(false); }
     function toggleSidebar(): void {
@@ -262,7 +266,7 @@ import {
             if (window.matchMedia("(min-width: 1024px)").matches && event.target.matches(":focus-visible")) {
               if (!event.target.closest(".dashboard-sidebar-toggle")) setIsPreviewSuppressed(false);
               setIsSidebarFocused(true);
-              if (event.target.closest(".dashboard-sidebar-search-launch")) setSearchFocusRequested(true);
+              if (event.target.closest(".dashboard-sidebar-search-launch")) setSearchFocusRequest((current) => current + 1);
             }
           }}
           onBlurCapture={(event) => {
@@ -416,6 +420,10 @@ import {
                       <strong>{user.fullName}</strong>
                       <span>{user.email}</span>
                     </div>
+                    <button type="button" role="menuitem" onClick={() => { setIsProfileMenuOpen(false); navigate("/change-password"); }}>
+                      <KeyRound size={16} />
+                      <span>Modifier le mot de passe</span>
+                    </button>
                     <button
                       type="button"
                       role="menuitem"
@@ -440,7 +448,7 @@ import {
             <TaskNotificationToasts />
             <RoadmapNotificationToasts />
             <LeaveNotificationToasts />
-            <Suspense fallback={<p role="status">Chargement du module...</p>}>
+            <Suspense fallback={<WorkspaceLoading embedded />}>
               <Outlet />
             </Suspense>
           </main>

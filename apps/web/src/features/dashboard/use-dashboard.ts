@@ -1,3 +1,4 @@
+import { useCurrentTime } from "../../lib/use-current-time";
 import { useQuery } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { useAuth } from "../auth/auth.context";
@@ -9,6 +10,7 @@ export function useDashboard(
   today: string,
   taskFilter: string,
 ) {
+  const now = useCurrentTime();
   const { user } = useAuth(),
     settingsState = useTenantSettings(),
     settings = settingsState.settings;
@@ -120,7 +122,7 @@ export function useDashboard(
       ...active
         .filter((x) => x.query.dataUpdatedAt > 0)
         .map((x) => x.query.dataUpdatedAt),
-      Date.now(),
+      now,
     ),
     refresh: () => Promise.allSettled(active.map((x) => x.query.refetch())),
   };

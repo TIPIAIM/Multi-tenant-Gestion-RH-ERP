@@ -35,6 +35,8 @@ import mongoose, {
         type: Date,
         required: true,
       },
+
+      revokedAt: { type: Date, default: null },
   
       ipAddress: {
         type: String,

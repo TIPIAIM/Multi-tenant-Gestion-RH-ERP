@@ -1,5 +1,6 @@
+import { useChangedInputs } from "../../lib/use-changed-inputs";
 import { useLocation } from "react-router-dom";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -174,7 +175,6 @@ function LeaveRequestModal({
       >
         <header className="leave-modal-header">
           <div>
-            <p>{isEditing ? "MISE À JOUR DU BROUILLON" : "NOUVELLE DEMANDE"}</p>
             <h3 id="leave-request-title">
               {isEditing
                 ? "Modifier la demande"
@@ -183,6 +183,7 @@ function LeaveRequestModal({
           </div>
 
           <button
+            data-ui-action="compact"
             className="leave-icon-button"
             type="button"
             aria-label="Fermer"
@@ -393,11 +394,11 @@ function LeaveDecisionModal({
       >
         <header className="leave-modal-header">
           <div>
-            <p>ACTION DE VALIDATION</p>
             <h3 id="leave-decision-title">{title}</h3>
           </div>
 
           <button
+            data-ui-action="compact"
             className="leave-icon-button"
             type="button"
             aria-label="Fermer"
@@ -565,8 +566,7 @@ function LeaveBalanceModal({
   const annualBalance =
     previewQuery.data?.find((item) => item.leaveType === "ANNUAL_LEAVE") ??
     balance;
-  useEffect(() => {
-    if (balance || !automaticAnnual) return;
+  if (useChangedInputs([balance, automaticAnnual, previewQuery.data]) && !balance && automaticAnnual) {
     const existing = previewQuery.data?.find(
       (item) => item.leaveType === "ANNUAL_LEAVE",
     );
@@ -574,7 +574,7 @@ function LeaveBalanceModal({
       setOpeningDays(existing.openingDays);
       setAdjustmentDays(existing.adjustmentDays);
     }
-  }, [balance, automaticAnnual, previewQuery.data]);
+  }
   const displayedEntitled = automaticAnnual
     ? (annualBalance?.entitledDays ?? 0)
     : entitledDays;
@@ -638,11 +638,11 @@ function LeaveBalanceModal({
       >
         <header className="leave-modal-header">
           <div>
-            <p>ADMINISTRATION RH</p>
             <h3 id="leave-balance-title">Configurer un solde de congé</h3>
           </div>
 
           <button
+            data-ui-action="compact"
             className="leave-icon-button"
             type="button"
             aria-label="Fermer"
@@ -873,6 +873,7 @@ function LeaveDetailsDrawer({
           </div>
 
           <button
+            data-ui-action="compact"
             className="leave-icon-button"
             type="button"
             aria-label="Fermer"
@@ -1002,6 +1003,9 @@ function LeaveDetailsDrawer({
 
               {canReviewManager && (
                 <button
+                  data-ui-action="compact"
+                  aria-label="Valider hiérarchiquement"
+                  data-ui-tone="primary"
                   type="button"
                   onClick={() => onReview({ mode: "manager", request })}
                 >
@@ -1012,6 +1016,9 @@ function LeaveDetailsDrawer({
 
               {canReviewRH && (
                 <button
+                  data-ui-action="compact"
+                  aria-label="Rendre l’avis RH"
+                  data-ui-tone="primary"
                   type="button"
                   onClick={() => onReview({ mode: "rh", request })}
                 >
@@ -1021,6 +1028,9 @@ function LeaveDetailsDrawer({
               )}
               {canReviewFinal && (
                 <button
+                  data-ui-action="compact"
+                  aria-label="Décision administrateur"
+                  data-ui-tone="primary"
                   type="button"
                   onClick={() => onReview({ mode: "final", request })}
                 >
@@ -1031,6 +1041,9 @@ function LeaveDetailsDrawer({
 
               {canCancel && (
                 <button
+                  data-ui-action="compact"
+                  aria-label="Annuler la demande"
+                  data-ui-tone="danger"
                   className="is-danger"
                   type="button"
                   onClick={() => onReview({ mode: "cancel", request })}
@@ -1107,10 +1120,10 @@ export default function LeavesPage() {
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(
     null,
   );
-  useEffect(() => {
+  if (useChangedInputs([location.search])) {
     const id = new URLSearchParams(location.search).get("request");
     if (id && /^[a-f\d]{24}$/i.test(id)) setSelectedRequestId(id);
-  }, [location.search]);
+  }
 
   const [decisionAction, setDecisionAction] = useState<ReviewAction | null>(
     null,
@@ -1370,7 +1383,6 @@ export default function LeavesPage() {
     <section className="leaves-page">
       <header className="leaves-hero">
         <div>
-          <p className="leaves-eyebrow">CONGÉS, ABSENCES ET VALIDATIONS</p>
           <h2>
             Congés <span>et absences</span>
           </h2>
@@ -1391,6 +1403,8 @@ export default function LeavesPage() {
 
           {canManageBalances && (
             <button
+              data-ui-action="compact"
+              aria-label="Configurer un solde de congés"
               className="leave-secondary-action"
               type="button"
               onClick={() => {
@@ -1399,7 +1413,7 @@ export default function LeavesPage() {
               }}
             >
               <WalletCards size={18} />
-              Configurer un solde
+               
             </button>
           )}
 

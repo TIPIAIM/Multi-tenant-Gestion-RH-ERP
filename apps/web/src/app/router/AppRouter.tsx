@@ -1,14 +1,15 @@
-import { filesRouteElement } from "../../pages/files/files-route";
+import { FilesRoute } from "../../pages/files/files-route";
 import { lazy, Suspense } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "../../features/auth/auth.context";
 import LoginPage from "../../pages/auth/LoginPage";
-import { trainingRouteElement } from "../../pages/trainings/training-route";
-import { recruitmentRouteElement } from "../../pages/recruitment/recruitment-route";
-import { backupsRouteElement } from "../../pages/backups/backups-route";
+import { TrainingRoute } from "../../pages/trainings/training-route";
+import { RecruitmentRoute } from "../../pages/recruitment/recruitment-route";
+import { BackupsRoute } from "../../pages/backups/backups-route";
 import ModuleRoute from "./ModuleRoute";
 import ProtectedRoute from "./ProtectedRoute";
-import "./app-router.css";
+import WorkspaceLoading from "../../components/WorkspaceLoading";
+import { useTenantSettings } from "../../features/settings/settings.context";
 
 // Keep login light: private module code and styles load only when needed.
 const DashboardLayout = lazy(() => import("../../layouts/DashboardLayout"));
@@ -26,51 +27,32 @@ const PayrollPage = lazy(() => import("../../features/payroll/PayrollPage"));
 const SettingsPage = lazy(() => import("../../pages/settings/SettingsPage"));
 const PieceTransfersPage = lazy(() => import("../../pages/piece-transfers/PieceTransfersPage"));
 const CreateWorkspacePage = lazy(() => import("../../pages/public/CreateWorkspacePage"));
-
-function WorkspaceLoader() {
-  return (
-    <main className="app-router-loader">
-      <div role="status">
-        <span className="app-router-loader-mark">F</span>
-        <p>Chargement de votre espace...</p>
-      </div>
-    </main>
-  );
-}
-
-function SessionLoader() {
-  return (
-    <main className="app-router-loader">
-      <div>
-        <span className="app-router-loader-mark">F</span>
-        <p>Vérification sécurisée de votre session…</p>
-      </div>
-    </main>
-  );
-}
+const ChangePasswordPage = lazy(() => import("../../pages/auth/ChangePasswordPage"));
 
 export default function AppRouter() {
   const { user, isBootstrapping } = useAuth();
+  const { isLoading } = useTenantSettings();
+  const { pathname } = useLocation();
 
-  if (isBootstrapping) {
-    return <SessionLoader />;
+  if (isBootstrapping || (!user && pathname === "/login" && isLoading)) {
+    return <WorkspaceLoading />;
   }
 
   return (
-    <Suspense fallback={<WorkspaceLoader />}>
+    <Suspense fallback={<WorkspaceLoading />}>
     <Routes>
       <Route
         path="/login"
         element={user ? <Navigate to="/dashboard" replace /> : <LoginPage />}
       />
       <Route path="/register" element={<CreateWorkspacePage />} />
+      <Route path="/change-password" element={user ? <ChangePasswordPage /> : <Navigate to="/login" replace />} />
 
       <Route element={<ProtectedRoute />}>
         <Route element={<DashboardLayout />}>
-          {backupsRouteElement}
-          {filesRouteElement}
-
           <Route element={<ModuleRoute />}>
+            <Route path="backups" element={<BackupsRoute />} />
+            <Route path="/files" element={<FilesRoute />} />
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
             <Route path="/dashboard" element={<DashboardHomePage />} />
             <Route path="/organisation" element={<OrganizationPage />} />
@@ -85,8 +67,8 @@ export default function AppRouter() {
             <Route path="/payroll" element={<PayrollPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="piece-transfers" element={<PieceTransfersPage />} />
-            {trainingRouteElement}
-            {recruitmentRouteElement}
+            <Route path="trainings" element={<TrainingRoute />} />
+            <Route path="recruitment" element={<RecruitmentRoute />} />
           </Route>
         </Route>
       </Route>

@@ -49,8 +49,11 @@ const b = tenant("2", "company-b");
 const admin = { _id: id("3"), role: "TENANT_ADMIN" as const, tenantId: a._id, isActive: true, fullName: "Admin A" };
 const otherAdmin = { _id: id("4"), role: "TENANT_ADMIN" as const, tenantId: b._id, isActive: true, fullName: "Admin B" };
 const employee = { _id: id("5"), role: "AGENT" as const, tenantId: a._id, isActive: true, fullName: "Agent A" };
-const accounts = [admin, otherAdmin, employee];
-const sessions = accounts.map((user, i) => ({ _id: id(String(6 + i)), userId: user._id, tenantId: user.tenantId }));
+const direction = { _id: id("9"), role: "DIRECTION" as const, tenantId: a._id, isActive: true, fullName: "Direction A" };
+const service = { _id: id("e"), role: "SERVICE_MANAGER" as const, tenantId: a._id, isActive: true, fullName: "Service A" };
+const hr = { _id: id("f"), role: "RH_MANAGER" as const, tenantId: a._id, isActive: true, fullName: "RH A" };
+const accounts = [admin, otherAdmin, employee, direction, service, hr];
+const sessions = accounts.map((user, i) => ({ _id: id((6 + i).toString(16)), userId: user._id, tenantId: user.tenantId }));
 const foreignId = String(id("a"));
 const ownId = String(id("b"));
 
@@ -79,6 +82,7 @@ test("two-tenant HTTP isolation: middleware, directory, cross-tenant IDs and fil
     String(filter._id) === String(item._id) && String(filter.tenantId) === String(item.tenantId)) ?? null));
   const active = buildDefaultTenantSettings();
   active.featureFlags.payroll = true;
+  active.featureFlags.documents = true;
   active.institution.hrManagerName = "Private HR Manager A";
   active.documents.footerText = "Private internal footer A";
   active.branding.appName = "Company A HR";
@@ -95,7 +99,11 @@ test("two-tenant HTTP isolation: middleware, directory, cross-tenant IDs and fil
     { _id: id("a"), id: foreignId, tenantId: b._id, name: "Direction B", code: "B", type: "DIRECTION", status: "ACTIVE" },
   ];
   const orgList = t.mock.method(OrganizationUnitModel, "find", (filter: Record<string, unknown>) => query(units.filter((u) => String(u.tenantId) === String(filter.tenantId))));
-  const orgDetail = t.mock.method(OrganizationUnitModel, "findOne", (filter: Record<string, unknown>) => query(units.find((u) => u.id === String(filter._id) && String(u.tenantId) === String(filter.tenantId)) ?? null));
+  const orgDetail = t.mock.method(OrganizationUnitModel, "findOne", (filter: Record<string, unknown>) => {
+    if (String(filter.managerUserId) === String(direction._id)) return query({ _id: id("1"), type: "DIRECTION" });
+    if (String(filter.managerUserId) === String(service._id)) return query({ _id: id("2"), type: "SERVICE", parentId: id("1") });
+    return query(units.find((u) => u.id === String(filter._id) && String(u.tenantId) === String(filter.tenantId)) ?? null);
+  });
   const agents = [
     { _id: id("c"), tenantId: a._id, fullName: "Personnel A", matricule: "A-01", employmentStatus: "ACTIVE" },
     { _id: id("d"), tenantId: b._id, fullName: "Personnel B", matricule: "B-01", employmentStatus: "ACTIVE" },
@@ -131,6 +139,9 @@ test("two-tenant HTTP isolation: middleware, directory, cross-tenant IDs and fil
   });
   const agentDetail = t.mock.method(AgentModel, "findOne", (filter: Record<string, unknown>) => {
     assert.equal(String(filter.tenantId), a.id);
+    if (String(filter._id) === ownId) return query({ _id: id("b"), directionId: id("1"), serviceId: id("2"), tenantId: a._id });
+    if (String(filter._id) === String(id("c"))) return query({ _id: id("c"), directionId: id("3"), serviceId: id("4"), tenantId: a._id });
+    if (String(filter._id) === String(id("d"))) return query({ _id: id("d"), directionId: id("1"), serviceId: id("4"), tenantId: a._id });
     return query(null);
   });
 
@@ -241,6 +252,35 @@ test("two-tenant HTTP isolation: middleware, directory, cross-tenant IDs and fil
   }
   for (const mock of [transfer, document, payroll, archive, file, task, attendance, leave, evaluation, report, roadmap, training, recruitment, revision]) assert.equal(mock.mock.callCount(), 1);
   assert.ok(agentDetail.mock.calls.some((call) => String(call.arguments[0]?._id) === foreignId));
+
+  // Within a single company, management access must still follow the assigned unit.
+  const priorDocs = document.mock.callCount();
+  for (const [account, agentId] of [[direction, id("c")], [service, id("d")]] as const) {
+    for (const suffix of ["", `/${foreignId}/view`, `/${foreignId}/download`]) {
+      const denied = await fetch(`${base}/agents/${agentId}/documents${suffix}`, { headers: headersFor(account) });
+      assert.equal(denied.status, 403);
+      assert.equal((await denied.json()).error.code, "AGENT_SCOPE_FORBIDDEN");
+    }
+  }
+  assert.equal(document.mock.callCount(), priorDocs);
+  for (const account of [direction, service, hr]) {
+    const allowed = await fetch(`${base}/agents/${ownId}/documents/${foreignId}/download`, { headers: headersFor(account) });
+    assert.equal(allowed.status, 404); // scoped agent accepted; mock file does not exist
+    await allowed.text();
+  }
+  assert.equal(document.mock.callCount(), priorDocs + 3);
+  const hrDownload = await fetch(`${base}/files/exports/${foreignId}/${ownId}`, { headers: headersFor(hr) });
+  assert.equal(hrDownload.status, 404);
+  await hrDownload.text();
+  const archiveFilter = file.mock.calls.at(-1)?.arguments[0] as Record<string, unknown>;
+  assert.equal(String(archiveFilter.actorId), String(hr._id));
+  assert.equal(archiveFilter.actorRole, "RH_MANAGER");
+  assert.equal(archiveFilter.accessPolicyVersion, 2);
+  for (const route of ["/files", "/backups", "/recruitment/dashboard", "/admin-users/options/agents", "/reports"]) {
+    const denied = await fetch(`${base}${route}`, { headers: headersFor(employee) });
+    assert.equal(denied.status, 403, route);
+    await denied.text();
+  }
 });
 
 test("encrypted backup and Cloudinary storage identifiers are company-bound", async () => {

@@ -20,7 +20,7 @@ import {
 import { requireTrustedMutationOrigin } from "../../middlewares/mutation-origin.middleware.js";
 import type { QueryFilter, UpdateQuery } from "mongoose";
 import { Router, type Request, type RequestHandler } from "express";
-import { requireAuth } from "../../middlewares/auth.middleware.js";
+import { requireAuth, requirePermissions } from "../../middlewares/auth.middleware.js";
 import { tenantContextMiddleware } from "../../middlewares/tenant-context.middleware.js";
 import { requireTenantFeature } from "../../middlewares/feature.middleware.js";
 import { AppError } from "../../core/errors/app-error.js";
@@ -41,6 +41,7 @@ payrollRouter.use(
   requireTenantFeature("payroll"),
 );
 payrollRouter.use(requireTrustedMutationOrigin);
+payrollRouter.use(requirePermissions("PAYROLL_VIEW"));
 async function actor(request: Request) {
   if (!request.tenant || !request.auth)
     throw new AppError("Authentification requise.", 401, "AUTH_REQUIRED");

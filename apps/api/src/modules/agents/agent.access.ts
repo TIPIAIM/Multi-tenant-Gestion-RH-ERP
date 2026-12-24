@@ -1,3 +1,4 @@
+import { activeAgentAccountFilter } from "../agents/agent-account-scope.js";
 import { Types } from "mongoose";
 import { AppError } from "../../core/errors/app-error.js";
 import { OrganizationUnitModel } from "../organisation/organization.model.js";
@@ -139,53 +140,9 @@ async function resolveAgentByUser(input: {
   tenantId: Types.ObjectId;
   user: LeanUserForAgentScope;
 }): Promise<LeanAgentForAgentScope | null> {
-  const byUserId = (await (AgentModel as any)
-    .findOne({
-      tenantId: input.tenantId,
-      userId: input.user._id,
-      employmentStatus: "ACTIVE",
-    })
-    .select(
-      "_id firstName lastName fullName email directionId serviceId userId",
-    )
-    .lean()
-    .exec()) as LeanAgentForAgentScope | null;
-
-  if (byUserId) {
-    return byUserId;
-  }
-
-  if (input.user.email) {
-    const byEmail = (await (AgentModel as any)
-      .findOne({
-        tenantId: input.tenantId,
-        email: input.user.email.toLowerCase(),
-        employmentStatus: "ACTIVE",
-      })
-      .select(
-        "_id firstName lastName fullName email directionId serviceId userId",
-      )
-      .lean()
-      .exec()) as LeanAgentForAgentScope | null;
-
-    if (byEmail) {
-      return byEmail;
-    }
-  }
-
-  if (!input.user.agentId) {
-    return null;
-  }
-
   return (await (AgentModel as any)
-    .findOne({
-      _id: input.user.agentId,
-      tenantId: input.tenantId,
-      employmentStatus: "ACTIVE",
-    })
-    .select(
-      "_id firstName lastName fullName email directionId serviceId userId",
-    )
+    .findOne(activeAgentAccountFilter(input.tenantId, input.user))
+    .select("_id firstName lastName fullName email directionId serviceId userId")
     .lean()
     .exec()) as LeanAgentForAgentScope | null;
 }

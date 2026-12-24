@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import { AppError } from "../../core/errors/app-error.js";
 import { TenantModel } from "../tenants/tenant.model.js";
 import { changePasswordSchema, loginSchema } from "./auth.schema.js";
+import { acquireLoginSlot } from "./auth-attempts.js";
 import {
   changeOwnPassword, getAuthenticatedUser, loginUserFromCredentials,
   logoutUserSession, refreshUserSession, requireActiveSession,
@@ -40,7 +41,7 @@ export async function restoreSessionController(request: Request, response: Respo
         const tenant = await getActiveTenant(payload.tid);
         if (tenant) {
           await requireActiveSession(payload);
-          const user = await getAuthenticatedUser({ tenant, userId: payload.sub });
+          const user = await getAuthenticatedUser({ tenant, userId: payload.sub, expectedVersion: payload.authVersion ?? 0 });
           response.status(200).json({ success: true, data: {
             authenticated: true, user, tenant: { id: tenant.id, slug: tenant.slug },
           } });
@@ -70,15 +71,23 @@ export async function restoreSessionController(request: Request, response: Respo
 
 export async function loginController(request: Request, response: Response, next: NextFunction): Promise<void> {
   response.setHeader("Cache-Control", "no-store");
+  let release: (() => void) | null = null;
   try {
     const credentials = loginSchema.parse(request.body);
+    release = acquireLoginSlot();
+    if (!release) {
+      response.setHeader("Retry-After", "3");
+      throw new AppError("Le service de connexion est momentanément occupé. Réessayez dans quelques secondes.", 429, "AUTH_LOGIN_BUSY");
+    }
     const result = await loginUserFromCredentials({
       credentials, tenantSlug: request.get("x-tenant-slug"),
       ipAddress: request.ip, userAgent: request.get("user-agent"),
     });
+    response.locals.auditActor = { tenantId: result.user.tenantId, userId: result.user.id, role: result.user.role };
     writeAuthCookies(response, result.tokens);
     response.status(200).json({ success: true, data: { user: result.user, tenant: result.tenant } });
   } catch (error) { next(error); }
+  finally { release?.(); }
 }
 
 export async function refreshController(request: Request, response: Response, next: NextFunction): Promise<void> {
@@ -104,6 +113,7 @@ export async function getMeController(request: Request, response: Response, next
 }
 
 export async function changePasswordController(request: Request, response: Response, next: NextFunction): Promise<void> {
+  response.setHeader("Cache-Control", "no-store");
   try {
     const tenant = getTenantOrThrow(request);
     if (!request.auth) throw new AppError("Authentification requise.", 401, "AUTH_REQUIRED");

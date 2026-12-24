@@ -327,8 +327,6 @@ export default function OrganizationPage() {
     <section className="organization-page">
       <header className="organization-hero">
         <div>
-          <p className="organization-eyebrow">STRUCTURE ORGANISATIONNELLE</p>
-
           <h2>
             Directions <span>et services</span>
           </h2>
@@ -607,9 +605,9 @@ export default function OrganizationPage() {
 
                         {canDeleteOrganization && (
                           <button
+                            data-ui-action="compact"
                             className="organization-danger-icon-button"
                             type="button"
-                            title="Supprimer cette Direction et son arborescence"
                             disabled={deleteMutation.isPending}
                             aria-busy={deleteMutation.isPending}
                             onClick={() => void deleteUnit(direction)}
@@ -727,9 +725,9 @@ export default function OrganizationPage() {
 
                                 {canDeleteOrganization && (
                                   <button
+                                    data-ui-action="compact"
                                     className="organization-danger-icon-button"
                                     type="button"
-                                    title="Supprimer ce Service"
                                     disabled={deleteMutation.isPending}
                                     aria-busy={deleteMutation.isPending}
                                     onClick={() => void deleteUnit(service)}
@@ -837,14 +835,6 @@ export default function OrganizationPage() {
           >
             <header className="organization-modal-header">
               <div>
-                <p>
-                  {modalMode === "CREATE_DIRECTION"
-                    ? "NOUVELLE DIRECTION"
-                    : modalMode === "CREATE_SERVICE"
-                      ? "NOUVEAU SERVICE"
-                      : "MODIFICATION"}
-                </p>
-
                 <h3 id="organization-modal-title">
                   {modalMode === "CREATE_DIRECTION"
                     ? "Créer une Direction"
@@ -855,6 +845,7 @@ export default function OrganizationPage() {
               </div>
 
               <button
+                data-ui-action="compact"
                 className="organization-modal-close"
                 type="button"
                 aria-label="Fermer"
@@ -1032,7 +1023,6 @@ export default function OrganizationPage() {
           >
             <header className="organization-modal-header">
               <div>
-                <p>SUPPRESSION</p>
                 <h3 id="organization-delete-title">
                   Supprimer{" "}
                   {unitToDelete.type === "DIRECTION"
@@ -1042,6 +1032,7 @@ export default function OrganizationPage() {
                 </h3>
               </div>
               <button
+                data-ui-action="compact"
                 type="button"
                 className="organization-modal-close"
                 aria-label="Fermer"

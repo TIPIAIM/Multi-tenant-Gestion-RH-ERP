@@ -1,3 +1,4 @@
+import { useChangedInputs } from "../../lib/use-changed-inputs";
 import {
   useEffect,
   useMemo,
@@ -33,7 +34,7 @@ import type {
 } from "../../features/organisation/organisation.types";
 import "./task-kpi.css";
 
-type AgentWithOrg = Agent & {
+type AgentWithOrg = Pick<Agent, "id" | "fullName"> & {
   directionId?: string | null;
   serviceId?: string | null;
   userId?: string | null;
@@ -242,9 +243,12 @@ export default function TaskFormModal({
       }),
     );
 
-  useEffect(() => {
-    if (!shouldLockDirection) return;
-
+  if (useChangedInputs([
+    shouldLockDirection,
+    shouldLockService,
+    currentAgentDirectionId,
+    currentAgentServiceId,
+  ]) && shouldLockDirection) {
     setFormState((currentValue) => {
       const nextDirectionId =
         currentAgentDirectionId ?? "";
@@ -268,12 +272,7 @@ export default function TaskFormModal({
         assignedToAgentId: "",
       };
     });
-  }, [
-    shouldLockDirection,
-    shouldLockService,
-    currentAgentDirectionId,
-    currentAgentServiceId,
-  ]);
+  }
 
   const activeDirections = useMemo(
     () =>
@@ -312,9 +311,10 @@ export default function TaskFormModal({
     );
   }, [agents, formState.serviceId]);
 
-  useEffect(() => {
-    if (!formState.assignedToAgentId) return;
-
+  if (useChangedInputs([
+    filteredAgents,
+    formState.assignedToAgentId,
+  ]) && formState.assignedToAgentId) {
     const stillAvailable =
       filteredAgents.some(
         (agent) =>
@@ -328,10 +328,7 @@ export default function TaskFormModal({
         assignedToAgentId: "",
       }));
     }
-  }, [
-    filteredAgents,
-    formState.assignedToAgentId,
-  ]);
+  }
 
   function handleChange(
     event: ChangeEvent<
@@ -515,12 +512,6 @@ export default function TaskFormModal({
       >
         <header className="task-modal-header">
           <div>
-            <p>
-              {task
-                ? "MISE À JOUR"
-                : "NOUVELLE TÂCHE"}
-            </p>
-
             <h3 id="task-modal-title">
               {task
                 ? `Modifier ${task.reference}`
@@ -529,6 +520,7 @@ export default function TaskFormModal({
           </div>
 
           <button
+            data-ui-action="compact"
             className="task-icon-button"
             type="button"
             aria-label="Fermer"

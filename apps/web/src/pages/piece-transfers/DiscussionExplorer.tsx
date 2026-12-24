@@ -8,7 +8,8 @@ import type { PieceTransferDetail, PieceTransferMessage, PieceTransferRecipientO
 import CommunicationAvatar from "./CommunicationAvatar";
 import CommunicationAttachmentCard from "./CommunicationAttachmentCard";
 import type { CommunicationFileSource } from "./communication-document-utils";
-import { extractDiscussionLinks, LinkifiedText } from "./discussion-links";
+import { extractDiscussionLinks } from "./discussion-link-utils";
+import { LinkifiedText } from "./discussion-links";
 import { galleryFileMatches, groupGalleryByDate, matchesDiscussionText, type GalleryKind } from "./discussion-gallery-utils";
 import "./discussion-explorer.css";
 

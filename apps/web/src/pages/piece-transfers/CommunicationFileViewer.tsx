@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useChangedInputs } from "../../lib/use-changed-inputs";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, ChevronLeft, ChevronRight, Download, FileText, LoaderCircle, Minus, Plus, RotateCcw, Search, X } from "lucide-react";
 import { getApiErrorMessage } from "../../features/auth/auth.api";
@@ -54,15 +55,22 @@ export default function CommunicationFileViewer({ source, onClose, onAccess, onN
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState("");
   const [mediaFailed, setMediaFailed] = useState(false);
-  const onAccessRef = useRef(onAccess); onAccessRef.current = onAccess;
+  const onAccessRef = useRef(onAccess);
+  useLayoutEffect(() => {
+    onAccessRef.current = onAccess;
+  }, [onAccess]);
   useEffect(() => {
     const element = dialog.current;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     element?.showModal();
     return () => { element?.close(); if (previous?.isConnected) previous.focus(); };
   }, []);
+  if (useChangedInputs([source, attempt])) {
+    setState({ status: "loading" });
+    setZoom(1);
+    setMediaFailed(false);
+  }
   useEffect(() => {
-    setState({ status: "loading" }); setZoom(1); setMediaFailed(false);
     const controller = new AbortController(); let url: string | undefined;
     const load = async () => {
       try {

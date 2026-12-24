@@ -331,8 +331,6 @@ export default function AttendancePage() {
     <section className="attendance-page">
       <header className="attendance-hero">
         <div>
-          <p className="attendance-eyebrow">PRÉSENCE ET TEMPS DE TRAVAIL</p>
-
           <h2>
             Pointage <span>et présences</span>
           </h2>
@@ -353,6 +351,9 @@ export default function AttendancePage() {
 
           {canCreateManualAttendance && (
             <button
+              data-ui-action="compact"
+              aria-label="Ajouter un pointage manuel"
+              data-ui-tone="primary"
               className="attendance-primary-button"
               type="button"
               disabled={agents.length === 0}

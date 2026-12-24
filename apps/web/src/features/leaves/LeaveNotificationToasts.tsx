@@ -1,3 +1,4 @@
+import { useChangedInputs } from "../../lib/use-changed-inputs";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
@@ -61,13 +62,17 @@ function Session({ tenantId, userId }: { tenantId: string; userId: string }) {
   });
   const status = (query.error as { response?: { status?: number } } | null)?.response?.status;
   const denied = status === 401 || status === 403;
+  const incoming = query.data;
+  if (useChangedInputs([incoming, hidden, denied])) {
+    if (denied) setState({ cursor: emptyCursor, items: [] });
+    else if (incoming) {
+      setState(current => ({ cursor: incoming.cursor, items: mergeLeavePopups(current.items, incoming.items, hidden) }));
+    }
+  }
   useEffect(() => {
-    if (denied) { setState({ cursor: emptyCursor, items: [] }); return; }
-    const incoming = query.data;
-    if (!incoming) return;
+    if (denied || !incoming) return;
     cursorRef.current = incoming.cursor;
-    setState(current => ({ cursor: incoming.cursor, items: mergeLeavePopups(current.items, incoming.items, hidden) }));
-  }, [query.data, hidden, denied]);
+  }, [incoming, hidden, denied]);
   useEffect(() => {
     const fresh = query.data?.items.filter(item => !processed.current.has(item.id)) ?? [];
     if (!fresh.length) return;

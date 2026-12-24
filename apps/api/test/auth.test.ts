@@ -20,16 +20,19 @@ const { UserModel } = await import("../src/modules/users/user.model.js");
 const { AuthSessionModel } = await import("../src/modules/auth/auth-session.model.js");
 const { authCookieNames } = await import("../src/modules/auth/auth.tokens.js");
 const { isTrustedWebOrigin } = await import("../src/config/web-origin.js");
+const { createManagedUser, resetUserPassword, revokeUserSessions } = await import("../src/modules/users/user-management.service.js");
+const { issueAuthTokens } = await import("../src/modules/auth/auth.tokens.js");
+const { UserAdminActivityModel } = await import("../src/modules/users/user-admin-activity.model.js");
 
 test("authentication, tenant isolation, refresh and logout (HTTP)", async (t) => {
   const tenant = { id: "111111111111111111111111", _id: "111111111111111111111111", slug: "test-company", status: "ACTIVE" };
   const user = {
     id: "222222222222222222222222", _id: "222222222222222222222222", tenantId: tenant.id,
     email: "test@example.invalid", fullName: "Test account", role: "TENANT_ADMIN",
-    isActive: true, mustChangePassword: false, passwordHash: await bcrypt.hash("isolated-test-password", 4),
+    isActive: true, mustChangePassword: false, authVersion: 0, passwordHash: await bcrypt.hash("isolated-test-password", 4),
     async save() {},
   };
-  const sessionId = "333333333333333333333333";
+  let sessionNumber = 0;
   let currentSession: any = null;
   let databaseUnavailable = false;
   const query = (value: any) => ({ select: () => query(value), lean: () => query(value), exec: async () => value });
@@ -40,16 +43,25 @@ test("authentication, tenant isolation, refresh and logout (HTTP)", async (t) =>
   t.mock.method(UserModel, "findOne", (filter: any) => query(
     filter.tenantId === tenant.id && (filter._id === user.id || filter.email === user.email) ? user : null,
   ));
+  t.mock.method(UserModel, "findOneAndUpdate", (filter: any, update: any) => {
+    const matches = filter._id === user.id && filter.tenantId === tenant.id && filter.passwordHash === user.passwordHash;
+    if (matches) { Object.assign(user, update.$set); user.authVersion += update.$inc.authVersion; }
+    return query(matches ? user : null);
+  });
   t.mock.method(AuthSessionModel, "create", async (data: any) => {
-    currentSession = { ...data, id: sessionId, _id: sessionId, async save() {} };
+    const sessionId = (++sessionNumber).toString(16).padStart(24, "0");
+    currentSession = { ...data, id: sessionId, _id: sessionId, createdAt: new Date(), revokedAt: null, async save() {} };
     return currentSession;
   });
   const sessionMatches = (filter: any) => currentSession && currentSession._id === filter._id
     && (!filter.tenantId || filter.tenantId === currentSession.tenantId)
-    && (!filter.userId || filter.userId === currentSession.userId);
+    && (!filter.userId || filter.userId === currentSession.userId)
+    && (!("revokedAt" in filter) || currentSession.revokedAt === null)
+    && (!filter.expiresAt || currentSession.expiresAt > filter.expiresAt.$gt)
+    && (!filter.createdAt || currentSession.createdAt > filter.createdAt.$gt);
   t.mock.method(AuthSessionModel, "exists", async (filter: any) => {
     if (databaseUnavailable) throw new Error("Simulated database failure");
-    return sessionMatches(filter) ? { _id: sessionId } : null;
+    return sessionMatches(filter) ? { _id: currentSession._id } : null;
   });
   t.mock.method(AuthSessionModel, "findOne", (filter: any) => query(sessionMatches(filter) ? { ...currentSession } : null));
   t.mock.method(AuthSessionModel, "updateOne", (filter: any, update: any) => {
@@ -61,6 +73,12 @@ test("authentication, tenant isolation, refresh and logout (HTTP)", async (t) =>
     if (sessionMatches(filter)) currentSession = null;
     return query({ deletedCount: 1 });
   });
+  t.mock.method(AuthSessionModel, "updateMany", (filter: any, update: any) => {
+    const matched = currentSession && filter.tenantId === currentSession.tenantId && filter.userId === currentSession.userId && currentSession.revokedAt === null;
+    if (matched) Object.assign(currentSession, update.$set);
+    return query({ modifiedCount: matched ? 1 : 0 });
+  });
+  t.mock.method(UserAdminActivityModel, "create", async (data: any) => data);
 
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -97,6 +115,7 @@ test("authentication, tenant isolation, refresh and logout (HTTP)", async (t) =>
   assert.equal(preflight.headers.get("access-control-allow-origin"), "http://127.0.0.1:5173");
   assert.equal(preflight.headers.get("access-control-allow-credentials"), "true");
   assert.equal((await post("/login", credentials, { Origin: "https://untrusted.example" })).status, 403);
+  assert.equal((await post("/login", credentials, { "Sec-Fetch-Site": "cross-site" })).status, 403);
   assert.equal((await post("/login", {})).status, 400);
   assert.equal((await post("/login", { ...credentials, password: "wrong" })).status, 401);
   assert.equal((await post("/login", credentials, { "x-tenant-slug": "wrong" })).status, 401);
@@ -142,8 +161,48 @@ test("authentication, tenant isolation, refresh and logout (HTTP)", async (t) =>
   assert.equal(unavailable.headers.getSetCookie().length, 0, "temporary DB failure must not clear session cookies");
   databaseUnavailable = false;
 
-  assert.equal((await post("/logout", {}, { Cookie: restoredCookies, "x-tenant-slug": "wrong" })).status, 204);
+  // A temporary password gives access only to one's own account and password change.
+  user.mustChangePassword = true;
+  assert.equal((await fetch(`${base}/me`, { headers: { Cookie: restoredCookies } })).status, 200);
+  const restricted = await fetch(`${base}/me/avatar`, { headers: { Cookie: restoredCookies } });
+  assert.equal(restricted.status, 403);
+  assert.equal((await restricted.json()).error.code, "AUTH_PASSWORD_CHANGE_REQUIRED");
+  const change = await post("/change-password", { currentPassword: credentials.password, newPassword: "a-new-long-password-2026" }, { Cookie: restoredCookies });
+  assert.equal(change.status, 200);
+  assert.equal((await change.json()).data.user.mustChangePassword, false);
+  assert.equal(user.authVersion, 1);
+  const changedCookies = cookies(change);
+  assert.equal((await fetch(`${base}/me`, { headers: { Cookie: restoredCookies } })).status, 401);
+  assert.equal((await fetch(`${base}/me`, { headers: { Cookie: changedCookies } })).status, 200);
+
+  // Even a correctly signed old-version access token for a still existing session fails.
+  const oldVersion = issueAuthTokens({ userId: user.id, tenantId: tenant.id, sessionId: currentSession.id, role: "TENANT_ADMIN", authVersion: 0 });
+  assert.equal((await fetch(`${base}/me`, { headers: { Authorization: `Bearer ${oldVersion.accessToken}` } })).status, 401);
+
+  // RH managers retain user administration but cannot take over tenant administrators.
+  const rhActor = { userId: "444444444444444444444444", role: "RH_MANAGER" as const };
+  const denied = (err: any) => err.code === "USER_ADMIN_CONTROL_FORBIDDEN" && err.statusCode === 403;
+  await assert.rejects(createManagedUser(tenant as any, rhActor, { fullName: "Test", email: "new@example.invalid", role: "TENANT_ADMIN", agentId: null }), denied);
+  await assert.rejects(resetUserPassword(tenant as any, rhActor, user.id, { mustChangePassword: true }), denied);
+  await assert.rejects(revokeUserSessions(tenant as any, rhActor, user.id), denied);
+
+  assert.ok(AuthSessionModel.schema.path("revokedAt"), "revocation must be persisted by the model");
+  const revocation = await revokeUserSessions(tenant as any, { userId: user.id, role: "TENANT_ADMIN" }, user.id);
+  assert.equal(revocation.revokedCount, 1);
+  assert.ok(currentSession.revokedAt instanceof Date);
+  assert.equal((await fetch(`${base}/me`, { headers: { Cookie: changedCookies } })).status, 401);
+  assert.equal((await post("/refresh", {}, { Cookie: changedCookies })).status, 401);
+
+  assert.equal((await post("/logout", {}, { Cookie: changedCookies, "x-tenant-slug": "wrong" })).status, 204);
   assert.equal(currentSession, null);
   assert.equal((await fetch(`${base}/me`, { headers: { Cookie: restoredCookies } })).status, 401);
   assert.equal((await post("/logout", {}, { "x-tenant-slug": "wrong" })).status, 204);
+
+  // All identifiers share the same generic response; the ninth attempt is blocked.
+  for (let i = 0; i < 8; i++) {
+    assert.equal((await post("/login", { email: "unknown@example.invalid", password: "incorrect" })).status, 401);
+  }
+  const throttled = await post("/login", { email: "UNKNOWN@example.invalid", password: "incorrect" });
+  assert.equal(throttled.status, 429);
+  assert.ok(Number(throttled.headers.get("retry-after")) > 0);
 });

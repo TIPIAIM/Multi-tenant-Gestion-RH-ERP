@@ -34,12 +34,14 @@ export function issueAuthTokens(input: {
   tenantId: string;
   sessionId: string;
   role: AuthTokenPayload["role"];
+  authVersion?: number;
 }): AuthTokens {
   const commonPayload = {
     sub: input.userId,
     tid: input.tenantId,
     sid: input.sessionId,
     role: input.role,
+    authVersion: input.authVersion ?? 0,
   };
 
   return {
@@ -77,9 +79,10 @@ function verifyToken(
 
     if (
       typeof decoded === "string" ||
-      !decoded.sub ||
-      !decoded.tid ||
-      !decoded.sid ||
+      ![decoded.sub, decoded.tid, decoded.sid].every(value => typeof value === "string" && /^[a-f0-9]{24}$/i.test(value)) ||
+      typeof decoded.exp !== "number" || !Number.isFinite(decoded.exp) ||
+      typeof decoded.iat !== "number" || !Number.isFinite(decoded.iat) ||
+      (decoded.authVersion !== undefined && (!Number.isSafeInteger(decoded.authVersion) || decoded.authVersion < 0)) ||
       !decoded.role ||
       !decoded.tokenType ||
       decoded.tokenType !== expectedTokenType ||

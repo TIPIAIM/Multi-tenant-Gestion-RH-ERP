@@ -144,7 +144,7 @@ async function resolvePersonalAgentByUser(input: {
 }): Promise<LeanAgentForAttendance | null> {
   /**
    * Pour le pointage personnel, on privilégie l'identité réellement rattachée
-   * au compte connecté : Agent.userId puis email.
+   * au compte connecté : Agent.userId. Un e-mail seul ne constitue pas un rattachement.
    * User.agentId reste un dernier fallback, car dans Plateforme-RH il peut être
    * réutilisé comme liaison fonctionnelle et n'est pas unique.
    */
@@ -162,24 +162,6 @@ async function resolvePersonalAgentByUser(input: {
 
   if (byUserId) {
     return byUserId;
-  }
-
-  if (input.user.email) {
-    const byEmail = (await (AgentModel as any)
-      .findOne({
-        tenantId: input.tenantId,
-        email: input.user.email.toLowerCase(),
-        employmentStatus: "ACTIVE",
-      })
-      .select(
-        "_id userId firstName lastName fullName email directionId serviceId",
-      )
-      .lean()
-      .exec()) as LeanAgentForAttendance | null;
-
-    if (byEmail) {
-      return byEmail;
-    }
   }
 
   if (!input.user.agentId) {

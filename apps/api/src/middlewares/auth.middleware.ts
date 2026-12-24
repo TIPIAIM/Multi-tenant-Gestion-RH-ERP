@@ -3,7 +3,7 @@ import { AppError } from "../core/errors/app-error.js";
 import { UserModel } from "../modules/users/user.model.js";
 import type { UserRole } from "../modules/users/user.types.js";
 import { authCookieNames, verifyAccessToken } from "../modules/auth/auth.tokens.js";
-import { requireActiveSession } from "../modules/auth/auth.service.js";
+import { assertCredentialVersion, requireActiveSession } from "../modules/auth/auth.service.js";
 import { hasPermission, type Permission } from "../modules/auth/permissions.js";
 
 type AuthPayload = {
@@ -11,6 +11,7 @@ type AuthPayload = {
   tid: string;
   sid: string;
   role: UserRole;
+  authVersion?: number;
 };
 
 function getAccessTokenFromRequest(request: Request): string | null {
@@ -29,10 +30,11 @@ function getAccessTokenFromRequest(request: Request): string | null {
   return null;
 }
 
-export async function requireAuth(
+async function authenticate(
   request: Request,
   response: Response,
   next: NextFunction,
+  allowPasswordChange = false,
 ): Promise<void> {
   try {
     // Tenant-specific RH responses must not be reused by shared HTTP caches.
@@ -58,9 +60,9 @@ export async function requireAuth(
         tenantId: payload.tid,
         isActive: true,
       })
-      .select("_id role isActive")
+      .select("_id role isActive mustChangePassword authVersion fullName")
       .lean()
-      .exec()) as { _id: unknown; role?: UserRole; isActive?: boolean } | null;
+      .exec()) as { _id: unknown; role?: UserRole; isActive?: boolean; mustChangePassword?: boolean; authVersion?: number; fullName?: string } | null;
 
     if (!user?.role) {
       throw new AppError(
@@ -68,6 +70,11 @@ export async function requireAuth(
         401,
         "AUTH_USER_INACTIVE",
       );
+    }
+
+    assertCredentialVersion(payload.authVersion, user.authVersion);
+    if (user.mustChangePassword && !allowPasswordChange) {
+      throw new AppError("Modifiez votre mot de passe avant d'accéder à votre espace.", 403, "AUTH_PASSWORD_CHANGE_REQUIRED");
     }
 
     /**
@@ -79,6 +86,7 @@ export async function requireAuth(
       tenantId: payload.tid,
       sessionId: payload.sid,
       role: user.role,
+      fullName: user.fullName,
     } as any;
 
     next();
@@ -87,10 +95,14 @@ export async function requireAuth(
   }
 }
 
+export const requireAuth: RequestHandler = (request, response, next) => authenticate(request, response, next);
+// Only the caller's own profile and password change need access while restricted.
+export const requireAccountAuth: RequestHandler = (request, response, next) => authenticate(request, response, next, true);
+
 // Public endpoints may still resolve their context from a valid session. Do
 // not silently fall back to another tenant when the database is unavailable.
 export const optionalAuth: RequestHandler = (request, response, next) => {
-  void requireAuth(request, response, (error?: unknown) => {
+  void requireAccountAuth(request, response, (error?: unknown) => {
     if (error && !(error instanceof AppError && error.statusCode === 401)) return next(error);
     next();
   });

@@ -1,6 +1,6 @@
 import { requireTenantFeature } from "../../middlewares/feature.middleware.js";
 import { Router } from "express";
-import { requireAuth } from "../../middlewares/auth.middleware.js";
+import { requireAuth, requirePermissions } from "../../middlewares/auth.middleware.js";
 import { tenantContextMiddleware } from "../../middlewares/tenant-context.middleware.js";
 import {
   createEvaluationController,
@@ -21,6 +21,7 @@ export const evaluationRouter = Router();
 evaluationRouter.use(requireAuth);
 evaluationRouter.use(tenantContextMiddleware);
 evaluationRouter.use(requireTenantFeature("evaluations"));
+evaluationRouter.use(requirePermissions("EVALUATION_VIEW"));
 
 /**
  * Les permissions fines sont volontairement traitées dans evaluation.access.ts

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { AppError } from "../../core/errors/app-error.js";
 import { FileAudit, FileDeletion } from "./files.model.js";
 import { catalog } from "./files.catalog.js";
+import { canReadRegistryEntry, canDeleteRegistryEntry, canReadRegistryModule, fileHistoryScope, FILE_ACCESS_POLICY_VERSION } from "./files-access.js";
 import {
   assertRole,
   publicEntry,
@@ -62,7 +63,7 @@ export async function all(a: Actor) {
     .exec();
   const keys = new Set(deleted.map((d) => String(d.fileKey)));
   return result.entries.filter(
-    (e) => e.storage.kind === "link" || !keys.has(e.id),
+    (e) => canReadRegistryEntry(a.role, e) && (e.storage.kind === "link" || !keys.has(e.id)),
   );
 }
 export async function get(a: Actor, id: string) {
@@ -79,12 +80,12 @@ export async function list(a: Actor, f: Filters, page: number) {
   const entries = await all(a),
     filtered = filterEntries(entries, f);
   const [pending, audit] = await Promise.all([
-    FileDeletion.find({ tenantId: a.tenantId, state: { $ne: "DONE" } })
+    FileDeletion.find({ ...fileHistoryScope(a), state: { $ne: "DONE" } })
       .sort({ createdAt: -1 })
       .limit(20)
       .lean()
       .exec(),
-    FileAudit.find({ tenantId: a.tenantId })
+    FileAudit.find(fileHistoryScope(a))
       .sort({ createdAt: -1 })
       .limit(12)
       .lean()
@@ -108,14 +109,14 @@ export async function list(a: Actor, f: Filters, page: number) {
       counts.set(module, (counts.get(module) ?? 0) + 1);
   }
   return {
-    items: filtered.slice((page - 1) * 25, page * 25).map(publicEntry),
+    items: filtered.slice((page - 1) * 25, page * 25).map(e => ({ ...publicEntry(e), canDelete: canDeleteRegistryEntry(a.role, e) })),
     pagination: {
       page,
       total: filtered.length,
       totalPages: Math.max(1, Math.ceil(filtered.length / 25)),
     },
     statistics,
-    modules: Object.entries(moduleLabels).map(([key, label]) => ({
+    modules: Object.entries(moduleLabels).filter(([key]) => canReadRegistryModule(a.role, key)).map(([key, label]) => ({
       key,
       label,
       count: counts.get(key) ?? 0,
@@ -137,7 +138,11 @@ export async function list(a: Actor, f: Filters, page: number) {
 }
 export async function deletionPreview(a: Actor, id: string) {
   const e = await get(a, id);
-  return { ...publicEntry(e), token: signature(e) };
+  assertDeleteAccess(a, e);
+  return { ...publicEntry(e), canDelete: true, token: signature(e) };
+}
+function assertDeleteAccess(a: Actor, entry: Entry) {
+  if (!canDeleteRegistryEntry(a.role, entry)) throw new AppError("La suppression globale de ce fichier ne relève pas de votre rôle.", 403, "FILES_DELETE_FORBIDDEN");
 }
 function options(session: ClientSession) {
   return { session };
@@ -230,7 +235,10 @@ export async function remove(a: Actor, id: string, token: string) {
       async () => {
         const result = await catalog(a, session),
           entry = result.entries.find((e) => e.id === id);
-        if (!entry || signature(entry) !== token)
+        if (!entry || !canReadRegistryEntry(a.role, entry))
+          throw new AppError("Fichier introuvable.", 404, "FILES_NOT_FOUND");
+        assertDeleteAccess(a, entry);
+        if (signature(entry) !== token)
           throw new AppError(
             "Le fichier ou ses utilisations ont changé. Ouvrez de nouveau la confirmation.",
             409,
@@ -282,6 +290,8 @@ export async function remove(a: Actor, id: string, token: string) {
               deletedAt: new Date(),
               actorId: a.userId,
               actorName: a.name,
+              actorRole: a.role,
+              accessPolicyVersion: FILE_ACCESS_POLICY_VERSION,
               references: refs.length,
             },
           },
@@ -294,6 +304,8 @@ export async function remove(a: Actor, id: string, token: string) {
               tenantId: a.tenantId,
               actorId: a.userId,
               actorName: a.name,
+              actorRole: a.role,
+              accessPolicyVersion: FILE_ACCESS_POLICY_VERSION,
               action: "DELETE",
               fileKey: id,
               name: entry.name,
@@ -366,10 +378,11 @@ export async function cleanupOne(id?: string, tenantId?: Types.ObjectId): Promis
 }
 export async function retry(a: Actor, id: string) {
   guard(a);
-  await FileDeletion.updateOne(
-    { _id: id, tenantId: a.tenantId, state: "PENDING" },
+  const result = await FileDeletion.updateOne(
+    { _id: id, ...fileHistoryScope(a), state: "PENDING" },
     { $set: { nextAttemptAt: new Date() } },
   );
+  if (!result.matchedCount) throw new AppError("Suppression en attente introuvable.", 404, "FILES_NOT_FOUND");
   await cleanupOne(id, a.tenantId);
   return { message: "La suppression en attente a été relancée." };
 }
@@ -379,6 +392,8 @@ export async function audit(a: Actor, action: string, name: string, count = 1) {
     tenantId: a.tenantId,
     actorId: a.userId,
     actorName: a.name,
+    actorRole: a.role,
+    accessPolicyVersion: FILE_ACCESS_POLICY_VERSION,
     action,
     name,
     count,

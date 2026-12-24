@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { userRoles } from "./user.types.js";
+import { newPasswordSchema } from "../auth/password-policy.js";
 
 export const objectIdSchema = z
   .string()
@@ -41,10 +42,7 @@ export const createUserSchema = z.object({
    */
   agentId: optionalObjectIdSchema,
 
-  password: z
-    .string()
-    .min(8, "Le mot de passe doit contenir au moins 8 caractères.")
-    .max(120, "Le mot de passe est trop long.")
+  password: newPasswordSchema
     .optional()
     .or(z.literal(""))
     .transform((value) => value || undefined),
@@ -136,10 +134,7 @@ export const emailVerificationSchema = z.object({
 });
 
 export const resetPasswordSchema = z.object({
-  password: z
-    .string()
-    .min(8, "Le mot de passe doit contenir au moins 8 caractères.")
-    .max(120, "Le mot de passe est trop long.")
+  password: newPasswordSchema
     .optional()
     .or(z.literal(""))
     .transform((value) => value || undefined),

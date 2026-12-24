@@ -346,21 +346,8 @@ export default function DashboardHomePage() {
             Bonjour, {d.user?.fullName?.split(" ")[0] || "à vous"}
             <span>.</span>
           </h2>
-          <p>Une vue claire de votre activité, pour décider et agir.</p>
         </div>
         <div className="db-header-actions">
-          <button
-            className="db-button"
-            type="button"
-            data-ui-action="compact"
-            data-tooltip="Exporter la synthèse"
-            aria-label="Exporter la synthèse"
-            disabled={!hasData}
-            onClick={exportData}
-          >
-            <ArrowDownToLine size={18} />
-            <span>Exporter la synthèse</span>
-          </button>
           <button
             className="db-button"
             type="button"
@@ -375,6 +362,18 @@ export default function DashboardHomePage() {
           >
             <RefreshCw size={18} className={d.isFetching ? "db-spin" : ""} />
             <span>{d.isFetching ? "Actualisation…" : "Actualiser"}</span>
+          </button>
+          <button
+            className="db-button"
+            type="button"
+            data-ui-action="compact"
+            data-tooltip="Exporter la synthèse"
+            aria-label="Exporter la synthèse"
+            disabled={!hasData}
+            onClick={exportData}
+          >
+            <ArrowDownToLine size={18} />
+            <span>Exporter la synthèse</span>
           </button>
         </div>
       </header>

@@ -38,6 +38,7 @@ export function SessionForm({value,courses,courseSearch,onCourseSearch,busy,onSa
 }
 
 export function NeedForm({agents,evaluations,onAgentChange,busy,onClose,onSave}:{agents:import("../../features/trainings/training.types").AgentOption[];evaluations:import("../../features/trainings/training.types").EvaluationOption[];onAgentChange:(id:string)=>void;busy:boolean;onClose:()=>void;onSave:(data:import("../../features/trainings/training.types").NeedInput)=>void}){
+ const [dueDate] = useState(() => new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10));
  const [agentId,setAgent]=useState(""),[sourceKind,setSource]=useState<"EVALUATION"|"REPORT"|"MANAGER_OBSERVATION">("MANAGER_OBSERVATION"),[evaluationId,setEvaluation]=useState(""),[reference,setReference]=useState("Besoin exprimé auprès des RH"),[justification,setJustification]=useState("");
  return <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);onSave({agentId,competency:String(f.get("competency")),justification,priority:String(f.get("priority")) as "NORMAL"|"HIGH"|"URGENT",sourceKind,sourceReference:reference,evaluationId:sourceKind==="EVALUATION"?evaluationId:undefined,targetDate:String(f.get("targetDate"))});}}><fieldset className="tr-fields" disabled={busy}>
  <label className="tr-full">Agent concerné<select required value={agentId} onChange={e=>{setAgent(e.target.value);setEvaluation("");setReference("Besoin exprimé auprès des RH");onAgentChange(e.target.value);}}><option value="">Choisir un agent de mon périmètre</option>{agents.map(a=><option key={a.id} value={a.id}>{a.fullName} · {a.matricule}</option>)}</select></label>
@@ -47,15 +48,16 @@ export function NeedForm({agents,evaluations,onAgentChange,busy,onClose,onSave}:
  {sourceKind==="EVALUATION"&&<label className="tr-full">Évaluation validée de l’agent<select required value={evaluationId} onChange={e=>{setEvaluation(e.target.value);const selected=evaluations.find(v=>v.id===e.target.value);if(selected){setReference(`Évaluation ${selected.year}`);if(!justification)setJustification(selected.trainingNeeds);}}}><option value="">Choisir une évaluation</option>{evaluations.map(v=><option key={v.id} value={v.id}>{v.year} · {v.score}/100</option>)}</select></label>}
  <label className="tr-full">Référence de la source<input required minLength={3} maxLength={300} value={reference} onChange={e=>setReference(e.target.value)} placeholder="Titre et période du rapport, ou référence de l’évaluation"/></label></div></details>
  <label className="tr-full">Besoin constaté et résultat attendu au poste<textarea required minLength={10} maxLength={3000} rows={4} value={justification} onChange={e=>setJustification(e.target.value)}/></label>
- <label>Échéance souhaitée<input name="targetDate" type="date" required defaultValue={new Date(Date.now()+90*86400000).toISOString().slice(0,10)}/></label>
+ <label>Échéance souhaitée<input name="targetDate" type="date" required defaultValue={dueDate}/></label>
  </fieldset><FormButtons busy={busy} onClose={onClose} label="Proposer le besoin"/></form>;
 }
 
 export function PersonalNeedForm({busy,onClose,onSave}:{busy:boolean;onClose:()=>void;onSave:(v:import("../../features/trainings/training.types").NeedInput)=>void}){
+ const [dueDate] = useState(() => new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10));
  return <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);onSave({competency:String(f.get("title")),justification:String(f.get("reason")),priority:"NORMAL",sourceKind:"AGENT_REQUEST",sourceReference:"Besoin exprimé par l’agent",targetDate:String(f.get("date"))});}}><fieldset className="tr-fields" disabled={busy}>
  <label className="tr-full">Quelle formation ou compétence souhaitez-vous développer ?<input name="title" required minLength={3} maxLength={180} placeholder="Ex. Mieux utiliser Excel"/></label>
  <label className="tr-full">Pourquoi cette formation vous serait-elle utile ?<textarea name="reason" required minLength={10} maxLength={3000} rows={4} placeholder="Expliquez simplement votre besoin dans votre travail."/></label>
- <label className="tr-full">À quelle échéance ?<input name="date" type="date" required defaultValue={new Date(Date.now()+90*86400000).toISOString().slice(0,10)}/></label>
+ <label className="tr-full">À quelle échéance ?<input name="date" type="date" required defaultValue={dueDate}/></label>
  </fieldset><p className="tr-help">Votre besoin sera transmis aux RH pour examen.</p><FormButtons busy={busy} onClose={onClose} label="Envoyer mon besoin"/></form>;
 }
 export function OfferForm({busy,onClose,onSave}:{busy:boolean;onClose:()=>void;onSave:(v:import("../../features/trainings/training.types").OfferInput)=>void}){

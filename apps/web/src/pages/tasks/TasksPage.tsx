@@ -1,3 +1,4 @@
+import { useChangedInputs } from "../../lib/use-changed-inputs";
 const taskDateFormatter1 = new Intl.DateTimeFormat("fr-FR", {
     day: "2-digit",
     month: "short",
@@ -238,10 +239,10 @@ export default function TasksPage() {
   const [selectedTaskId, setSelectedTaskId] =
     useState<string | null>(null);
   const taskLocation = useLocation();
-  useEffect(() => {
+  if (useChangedInputs([taskLocation.key, taskLocation.search])) {
     const taskId = new URLSearchParams(taskLocation.search).get("task");
     if (taskId && /^[a-f\d]{24}$/i.test(taskId)) setSelectedTaskId(taskId);
-  }, [taskLocation.key, taskLocation.search]);
+  }
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
@@ -253,9 +254,7 @@ export default function TasksPage() {
     };
   }, [filters.search]);
 
-  useEffect(() => {
-    setPage(1);
-  }, [
+  if (useChangedInputs([
     debouncedSearch,
     filters.priority,
     filters.status,
@@ -263,7 +262,9 @@ export default function TasksPage() {
     filters.serviceId,
     filters.assignedToAgentId,
     filters.due,
-  ]);
+  ])) {
+    setPage(1);
+  }
 
   const organizationQuery = useQuery({
     queryKey: ["organization-tree"],
@@ -450,7 +451,11 @@ export default function TasksPage() {
     (agentsQuery.data?.items ??
       []) as AgentForTask[];
 
-  useEffect(() => {
+  if (useChangedInputs([
+    role,
+    currentAgentDirectionId,
+    currentAgentServiceId,
+  ])) {
     if (
       role === "DIRECTION" &&
       currentAgentDirectionId
@@ -475,11 +480,7 @@ export default function TasksPage() {
           currentAgentServiceId,
       }));
     }
-  }, [
-    role,
-    currentAgentDirectionId,
-    currentAgentServiceId,
-  ]);
+  }
 
   const scopedDirections = useMemo(() => {
     if (
@@ -960,15 +961,16 @@ export default function TasksPage() {
       taskScopeQuery,
     ]);
 
-  useEffect(() => {
-    setExpandedColumns({});
-  }, [debouncedSearch, filters.priority, filters.status, filters.directionId,
+  if (useChangedInputs([debouncedSearch, filters.priority, filters.status, filters.directionId,
     filters.serviceId, filters.assignedToAgentId, filters.due, role,
-    currentAgentDirectionId, currentAgentServiceId]);
+    currentAgentDirectionId, currentAgentServiceId])) {
+    setExpandedColumns({});
+  }
 
+  const sourceColumns = boardQuery.data?.columns;
   const boardColumns = useMemo<TaskBoardResult["columns"] | undefined>(() => {
-    if (!boardQuery.data?.columns) return undefined;
-    const columns = { ...boardQuery.data.columns };
+    if (!sourceColumns) return undefined;
+    const columns = { ...sourceColumns };
     for (const status of taskStatusOrder) {
       columns[status] = (columns[status] ?? []).map(task => {
         const parsed = Date.parse((status === "COMPLETED" ? task.completedAt : undefined)
@@ -978,7 +980,7 @@ export default function TasksPage() {
         || second.task.id.localeCompare(first.task.id)).map(entry => entry.task);
     }
     return columns;
-  }, [boardQuery.data?.columns]);
+  }, [sourceColumns]);
 
   const listTasks: Task[] =
     listQuery.data?.items ?? [];
@@ -1024,10 +1026,6 @@ export default function TasksPage() {
       )}
       <header className="tasks-hero">
         <div className="tasks-hero-copy">
-          <p className="tasks-eyebrow">
-            PILOTAGE DES ACTIVITÉS
-          </p>
-
           <h2>
             Tâches et <span>suivi.</span>
           </h2>
@@ -2030,7 +2028,7 @@ export default function TasksPage() {
           key={`${editingTask?.id ?? "new-task"}-${editingTask?.updatedAt ?? "new"}-${currentAgentDirectionId ?? "no-direction"}-${currentAgentServiceId ?? "no-service"}`}
           task={editingTask}
           directions={scopedDirections}
-          agents={agents as any}
+          agents={agents}
           currentUserRole={role}
           currentAgentDirectionId={
             currentAgentDirectionId

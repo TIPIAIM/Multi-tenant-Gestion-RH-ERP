@@ -1,3 +1,4 @@
+import { activeAgentAccountFilter } from "../agents/agent-account-scope.js";
 import { Types } from "mongoose";
 import { AppError } from "../../core/errors/app-error.js";
 import { AgentModel } from "../agents/agent.model.js";
@@ -30,14 +31,7 @@ function isGlobal(role: ReportActorRole): boolean {
 }
 
 async function findAgent(tenantId: Types.ObjectId, user: LeanUser): Promise<LeanAgent | null> {
-  const byUser = (await (AgentModel as any).findOne({ tenantId, userId: user._id, employmentStatus: "ACTIVE" }).select("_id directionId serviceId").lean().exec()) as LeanAgent | null;
-  if (byUser) return byUser;
-  if (user.email) {
-    const byEmail = (await (AgentModel as any).findOne({ tenantId, email: user.email.toLowerCase(), employmentStatus: "ACTIVE" }).select("_id directionId serviceId").lean().exec()) as LeanAgent | null;
-    if (byEmail) return byEmail;
-  }
-  if (!user.agentId) return null;
-  return (await (AgentModel as any).findOne({ tenantId, _id: user.agentId, employmentStatus: "ACTIVE" }).select("_id directionId serviceId").lean().exec()) as LeanAgent | null;
+  return (await (AgentModel as any).findOne(activeAgentAccountFilter(tenantId, user)).select("_id directionId serviceId").lean().exec()) as LeanAgent | null;
 }
 
 export async function resolveReportActor(tenant: TenantDocument, userId: string): Promise<ReportActor> {

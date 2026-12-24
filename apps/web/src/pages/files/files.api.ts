@@ -9,6 +9,7 @@ export type FileItem = {
   modules: string[];
   kind: "file" | "link";
   uses: number;
+  canDelete?: boolean;
   locations: { module: string; title: string; route: string }[];
 };
 export type Filter = {

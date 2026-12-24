@@ -487,6 +487,7 @@ export default function TaskDetailsDrawer({
           </div>
 
           <button
+            data-ui-action="compact"
             className="task-icon-button" autoFocus
             type="button"
             aria-label="Fermer"
@@ -571,6 +572,8 @@ export default function TaskDetailsDrawer({
           <section className="task-drawer-actions">
             {effectiveCanManage && (
               <button
+                data-ui-action="compact"
+                aria-label="Modifier la tâche"
                 className="task-secondary-action"
                 type="button"
                 disabled={isPreparingEdit}

@@ -85,7 +85,7 @@ export async function resolveLeaveActor(
         .exec()
     : null;
 
-  const legacyAgent = linkedAgent
+  const legacyAgent = rawUser.agentId
     ? null
     : await (AgentModel as any).findOne({
         tenantId: tenant._id,

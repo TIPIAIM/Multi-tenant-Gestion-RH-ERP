@@ -1,5 +1,6 @@
+import { useChangedInputs } from "../../lib/use-changed-inputs";
 import { useUserDialog } from "./use-user-dialog";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { LoaderCircle, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { getAgentOptionsForUserLink } from "../../features/users/user-management.api";
@@ -10,6 +11,8 @@ import type {
   UserManagementRole,
 } from "../../features/users/user-management.types";
 import { userManagementRoles } from "../../features/users/user-management.types";
+import { passwordPolicyError } from "../../features/auth/password-policy";
+import { useAuth } from "../../features/auth/auth.context";
 
 type FormState = {
   fullName: string;
@@ -61,13 +64,14 @@ export default function UserFormModal({
   useUserDialog(isSubmitting, onClose, ".users-modal");
   const [form, setForm] = useState<FormState>(() => buildInitialState(user));
   const [clientError, setClientError] = useState<string | null>(null);
+  const { user: currentUser } = useAuth();
 
   const isEdition = Boolean(user);
 
-  useEffect(() => {
+  if (useChangedInputs([user])) {
     setForm(buildInitialState(user));
     setClientError(null);
-  }, [user]);
+  }
 
   const agentsQuery = useQuery({
     queryKey: ["users", "agent-options"],
@@ -103,10 +107,8 @@ export default function UserFormModal({
       return;
     }
 
-    if (!isEdition && form.password && form.password.length < 8) {
-      setClientError("Le mot de passe doit contenir au moins 8 caractères.");
-      return;
-    }
+    const passwordError = !isEdition && form.password ? passwordPolicyError(form.password) : null;
+    if (passwordError) { setClientError(passwordError); return; }
 
     const payload: CreateManagedUserInput | UpdateManagedUserInput = {
       fullName: form.fullName.trim(),
@@ -117,8 +119,8 @@ export default function UserFormModal({
       mustChangePassword: form.mustChangePassword,
     };
 
-    if (!isEdition && form.password.trim()) {
-      (payload as CreateManagedUserInput).password = form.password.trim();
+    if (!isEdition && form.password) {
+      (payload as CreateManagedUserInput).password = form.password;
     }
 
     await onSave(payload);
@@ -138,18 +140,17 @@ export default function UserFormModal({
       <section className="users-modal" role="dialog" aria-modal="true">
         <header className="users-modal-header">
           <div>
-            <p>{isEdition ? "MODIFICATION" : "NOUVEAU COMPTE"}</p>
             <h3>
               {isEdition ? "Modifier l’utilisateur" : "Créer un utilisateur"}
             </h3>
           </div>
 
           <button
+            data-ui-action="compact"
             type="button"
             disabled={isSubmitting}
             onClick={onClose}
             aria-label="Fermer"
-            title="Fermer cette fenêtre"
           >
             <X size={20} />
           </button>
@@ -187,7 +188,7 @@ export default function UserFormModal({
                 updateField("role", event.target.value as UserManagementRole)
               }
             >
-              {userManagementRoles.map((role) => (
+              {userManagementRoles.filter(role => role !== "TENANT_ADMIN" || currentUser?.role === "TENANT_ADMIN" || user?.role === "TENANT_ADMIN").map((role) => (
                 <option key={role} value={role}>
                   {roleLabels[role]}
                 </option>
@@ -227,7 +228,8 @@ export default function UserFormModal({
             <label>
               <span>Mot de passe initial facultatif</span>
               <input
-                type="text"
+                type="password"
+                autoComplete="new-password"
                 value={form.password}
                 onChange={(event) =>
                   updateField("password", event.target.value)

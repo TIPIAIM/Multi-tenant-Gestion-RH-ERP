@@ -1,4 +1,5 @@
-import { memo, useEffect, useState } from "react";
+import { useObjectUrl } from "../../lib/use-object-url";
+import { memo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../auth/auth.context";
 import { api } from "../../lib/api";
@@ -50,22 +51,8 @@ function ConnectedUserAvatar() {
     retry: false,
     refetchOnWindowFocus: true,
   });
-  const [preview, setPreview] = useState<{
-    key: string;
-    blob: Blob;
-    url: string;
-  } | null>(null);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (!photo.data || !hasPhoto || !user?.id) {
-      setPreview(null);
-      return;
-    }
-    const url = URL.createObjectURL(photo.data);
-    setPreview({ key: accountKey, blob: photo.data, url });
-    setFailedUrl(null);
-    return () => URL.revokeObjectURL(url);
-  }, [photo.data, hasPhoto, accountKey, user?.id]);
+  const preview = useObjectUrl(hasPhoto && user?.id && !photo.isError ? photo.data : null, accountKey);
   const initials =
     (user?.fullName ?? "")
       .trim()
@@ -74,14 +61,7 @@ function ConnectedUserAvatar() {
       .slice(0, 2)
       .map((name) => name.charAt(0).toUpperCase())
       .join("") || "U";
-  const source =
-    hasPhoto &&
-    !photo.isError &&
-    preview?.key === accountKey &&
-    preview.blob === photo.data &&
-    preview.url !== failedUrl
-      ? preview.url
-      : null;
+  const source = preview !== failedUrl ? preview : null;
   return source ? (
     <img
       className="connected-user-avatar-image"

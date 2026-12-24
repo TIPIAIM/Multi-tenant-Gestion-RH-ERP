@@ -20,7 +20,7 @@ export function isTrustedWebOrigin(origin: string): boolean {
 
 export function isTrustedRequestOrigin(request: Request): boolean {
   const origin = request.get("origin");
-  if (!origin) return true;
+  if (!origin) return request.get("sec-fetch-site") !== "cross-site";
   if (isTrustedWebOrigin(origin)) return true;
   // The API can serve the built frontend itself. Same-origin requests do not
   // depend on the separate-development-server WEB_URL setting.

@@ -1,6 +1,6 @@
+import { useChangedInputs } from "../../lib/use-changed-inputs";
 import { useTaskNotificationEvents } from "../../features/tasks/use-task-notification-events";
 import {
-  useEffect,
   useState,
 } from "react";
 import {
@@ -54,7 +54,10 @@ export default function TaskNotificationsPanel() {
   const [onlyUnread, setOnlyUnread] =
     useState(true);
 
-  useEffect(() => {
+  if (useChangedInputs([
+    location.key,
+    location.search,
+  ])) {
     const params = new URLSearchParams(
       location.search,
     );
@@ -62,10 +65,7 @@ export default function TaskNotificationsPanel() {
     if (params.get("notifications") === "1") {
       setExpanded(true);
     }
-  }, [
-    location.key,
-    location.search,
-  ]);
+  }
 
   const queryKey = [
     "tasks",

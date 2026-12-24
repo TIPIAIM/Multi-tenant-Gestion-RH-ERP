@@ -1,5 +1,5 @@
 import bcrypt from "bcryptjs";
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { HydratedDocument } from "mongoose";
 import { env } from "../../config/env.js";
 import { AppError } from "../../core/errors/app-error.js";
@@ -8,12 +8,19 @@ import type { TenantDocument } from "../tenants/tenant.types.js";
 import { UserModel } from "../users/user.model.js";
 import type { PublicUser, User } from "../users/user.types.js";
 import { AuthSessionModel } from "./auth-session.model.js";
+import { activeSessionFilter, renewedSessionExpiration } from "./auth-session-policy.js";
 import type { ChangePasswordInput, LoginInput } from "./auth.schema.js";
 import { issueAuthTokens, verifyAccessToken, verifyRefreshToken } from "./auth.tokens.js";
 import type { AuthTokenPayload, AuthTokens } from "./auth.types.js";
 
 type UserDocument = HydratedDocument<User> & { id: string; passwordHash: string };
 type AuthResult = { user: PublicUser; tokens: AuthTokens };
+
+export function assertCredentialVersion(tokenVersion: number | undefined, userVersion: number | undefined) {
+  if ((tokenVersion ?? 0) !== (userVersion ?? 0)) {
+    throw new AppError("Votre session a été révoquée. Veuillez vous reconnecter.", 401, "AUTH_SESSION_REVOKED");
+  }
+}
 
 // JWTs exceed bcrypt's 72-byte input limit. Hash the complete token and
 // migrate existing bcrypt session hashes on their next successful refresh.
@@ -29,7 +36,7 @@ function matchesRefreshHash(token: string, storedHash: string): boolean {
 
 export async function requireActiveSession(payload: Pick<AuthTokenPayload, "sid" | "tid" | "sub">): Promise<void> {
   const session = await AuthSessionModel.exists({
-    _id: payload.sid, tenantId: payload.tid, userId: payload.sub, expiresAt: { $gt: new Date() },
+    _id: payload.sid, tenantId: payload.tid, userId: payload.sub, ...activeSessionFilter(),
   });
   if (!session) throw new AppError("Votre session a expiré. Veuillez vous reconnecter.", 401, "AUTH_SESSION_EXPIRED");
 }
@@ -53,12 +60,13 @@ async function createSessionForUser(input: {
   const session = await AuthSessionModel.create({
     tenantId: input.user.tenantId, userId: input.user._id,
     refreshTokenHash: "pending",
-    expiresAt: new Date(Date.now() + env.jwtRefreshCookieMaxAgeMs),
-    lastUsedAt: now, ipAddress: input.ipAddress, userAgent: input.userAgent,
+    expiresAt: renewedSessionExpiration(now, env.jwtRefreshCookieMaxAgeMs),
+    lastUsedAt: now, ipAddress: input.ipAddress?.slice(0, 80), userAgent: input.userAgent?.slice(0, 500),
   });
   const tokens = issueAuthTokens({
     userId: input.user.id, tenantId: input.user.tenantId.toString(),
     sessionId: session.id, role: input.user.role,
+    authVersion: input.user.authVersion,
   });
   session.refreshTokenHash = hashRefreshToken(tokens.refreshToken);
   await session.save();
@@ -71,13 +79,23 @@ function invalidCredentials(): AppError {
   return new AppError("Identifiants incorrects ou compte indisponible.", 401, "AUTH_LOGIN_FAILED");
 }
 
+// Perform a comparable bcrypt operation even when the account does not exist.
+let dummyHash: Promise<string> | undefined;
+async function compareDummyPassword(password: string): Promise<void> {
+  dummyHash ??= bcrypt.hash(randomBytes(32).toString("hex"), env.passwordSaltRounds);
+  await bcrypt.compare(password, await dummyHash);
+}
+
 export async function loginUser(input: {
   tenant: TenantDocument; credentials: LoginInput; ipAddress?: string; userAgent?: string;
 }): Promise<AuthResult> {
   const email = input.credentials.email.trim().toLowerCase();
   const user = await (UserModel as any).findOne({ tenantId: input.tenant._id, email })
     .select("+passwordHash").exec() as UserDocument | null;
-  if (!user || !user.isActive || !user.passwordHash) throw invalidCredentials();
+  if (!user || !user.isActive || !user.passwordHash) {
+    await compareDummyPassword(input.credentials.password);
+    throw invalidCredentials();
+  }
   if (!await bcrypt.compare(input.credentials.password, user.passwordHash)) throw invalidCredentials();
   return createSessionForUser({ user, ipAddress: input.ipAddress, userAgent: input.userAgent });
 }
@@ -91,7 +109,10 @@ export async function loginUserFromCredentials(input: {
   if (slug) {
     const tenant = await (TenantModel as any).findOne({ slug, status: "ACTIVE" })
       .exec() as TenantDocument | null;
-    if (!tenant) throw invalidCredentials();
+    if (!tenant) {
+      await compareDummyPassword(input.credentials.password);
+      throw invalidCredentials();
+    }
     const result = await loginUser({
       tenant, credentials: input.credentials,
       ipAddress: input.ipAddress, userAgent: input.userAgent,
@@ -100,6 +121,7 @@ export async function loginUserFromCredentials(input: {
   }
   const candidates = await (UserModel as any).find({ email, isActive: true })
     .select("+passwordHash").exec() as UserDocument[];
+  if (!candidates.some(user => Boolean(user.passwordHash))) await compareDummyPassword(input.credentials.password);
   const matches = new Map<string, { tenant: TenantDocument; user: UserDocument }>();
   for (const user of candidates) {
     if (!user.passwordHash || !await bcrypt.compare(input.credentials.password, user.passwordHash)) continue;
@@ -130,9 +152,9 @@ export async function refreshUserSession(input: {
     throw new AppError("Cette session n'appartient pas à cette organisation.", 401, "AUTH_TENANT_MISMATCH");
   }
   const session = await AuthSessionModel.findOne({
-    _id: payload.sid, tenantId: input.tenant._id, userId: payload.sub,
+    _id: payload.sid, tenantId: input.tenant._id, userId: payload.sub, ...activeSessionFilter(),
   }).select("+refreshTokenHash").exec();
-  if (!session || session.expiresAt.getTime() < Date.now()) {
+  if (!session || session.revokedAt || !session.createdAt || session.expiresAt.getTime() <= Date.now()) {
     throw new AppError("Votre session a expiré. Veuillez vous reconnecter.", 401, "AUTH_SESSION_EXPIRED");
   }
   const storedHash = session.refreshTokenHash;
@@ -148,18 +170,20 @@ export async function refreshUserSession(input: {
     _id: payload.sub, tenantId: input.tenant._id, isActive: true,
   }).exec() as UserDocument | null;
   if (!user) {
-    await AuthSessionModel.deleteOne({ _id: session._id }).exec();
+    await AuthSessionModel.deleteOne({ _id: session._id, tenantId: input.tenant._id, userId: payload.sub }).exec();
     throw new AppError("Votre compte n'est plus actif.", 401, "AUTH_ACCOUNT_INACTIVE");
   }
+  assertCredentialVersion(payload.authVersion, user.authVersion);
   const tokens = issueAuthTokens({
     userId: user.id, tenantId: user.tenantId.toString(), sessionId: session.id, role: user.role,
+    authVersion: user.authVersion,
   });
-  const rotated = await AuthSessionModel.updateOne({ _id: session._id, refreshTokenHash: storedHash }, { $set: {
+  const rotated = await AuthSessionModel.updateOne({ _id: session._id, tenantId: input.tenant._id, userId: payload.sub, refreshTokenHash: storedHash, ...activeSessionFilter() }, { $set: {
     refreshTokenHash: hashRefreshToken(tokens.refreshToken),
     lastUsedAt: new Date(),
-    expiresAt: new Date(Date.now() + env.jwtRefreshCookieMaxAgeMs),
-    ipAddress: input.ipAddress,
-    userAgent: input.userAgent,
+    expiresAt: renewedSessionExpiration(session.createdAt, env.jwtRefreshCookieMaxAgeMs),
+    ipAddress: input.ipAddress?.slice(0, 80),
+    userAgent: input.userAgent?.slice(0, 500),
   } }).exec();
   if (!rotated.modifiedCount) {
     throw new AppError("Cette session a déjà été renouvelée.", 409, "AUTH_REFRESH_CONFLICT");
@@ -168,12 +192,13 @@ export async function refreshUserSession(input: {
 }
 
 export async function getAuthenticatedUser(input: {
-  tenant: TenantDocument; userId: string;
+  tenant: TenantDocument; userId: string; expectedVersion?: number;
 }): Promise<PublicUser> {
   const user = await (UserModel as any).findOne({
     _id: input.userId, tenantId: input.tenant._id, isActive: true,
   }).exec() as UserDocument | null;
   if (!user) throw new AppError("Utilisateur introuvable ou inactif.", 401, "AUTH_USER_NOT_FOUND");
+  if (input.expectedVersion !== undefined) assertCredentialVersion(input.expectedVersion, user.authVersion);
   return serializeUser(user);
 }
 
@@ -191,11 +216,13 @@ export async function changeOwnPassword(input: {
   if (await bcrypt.compare(input.data.newPassword, user.passwordHash)) {
     throw new AppError("Le nouveau mot de passe doit être différent de l'ancien.", 400, "AUTH_PASSWORD_REUSED");
   }
-  user.passwordHash = await bcrypt.hash(input.data.newPassword, env.passwordSaltRounds);
-  user.mustChangePassword = false;
-  await user.save();
-  await AuthSessionModel.deleteMany({ tenantId: input.tenant._id, userId: user._id }).exec();
-  return createSessionForUser({ user, ipAddress: input.ipAddress, userAgent: input.userAgent });
+  const passwordHash = await bcrypt.hash(input.data.newPassword, env.passwordSaltRounds);
+  const updated = await (UserModel as any).findOneAndUpdate({ _id: user._id, tenantId: input.tenant._id, isActive: true, passwordHash: user.passwordHash }, {
+    $set: { passwordHash, mustChangePassword: false }, $inc: { authVersion: 1 },
+  }, { returnDocument: "after" }).exec() as UserDocument | null;
+  if (!updated) throw new AppError("Le compte a été modifié. Veuillez vous reconnecter.", 409, "AUTH_PASSWORD_CHANGE_CONFLICT");
+  await AuthSessionModel.updateMany({ tenantId: input.tenant._id, userId: user._id, revokedAt: null }, { $set: { revokedAt: new Date() } }).exec();
+  return createSessionForUser({ user: updated, ipAddress: input.ipAddress, userAgent: input.userAgent });
 }
 
 export async function logoutUserSession(input: {

@@ -1,3 +1,4 @@
+import { useObjectUrl } from "../../lib/use-object-url";
 import { useEffect, useRef, useState } from "react";
 import { Check, ImagePlus, LoaderCircle, RotateCcw, Trash2, Upload, X, Palette } from "lucide-react";
 import type { BrandingSettings, SettingsRecordResponse } from "../../features/settings/settings.types";
@@ -31,7 +32,7 @@ type Props = {
 };
 export default function BrandingSettingsEditor({ branding, organizationName, readOnly, expectedRevision, onChange, onSaved, onBusyChange }: Props) {
   const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState("");
+  const preview = useObjectUrl(file);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -43,11 +44,6 @@ export default function BrandingSettingsEditor({ branding, organizationName, rea
   const issues = assertBrandingContrast(colors);
   const invalidColors = (Object.keys(DEFAULT_APPEARANCE) as AppearanceColorKey[]).some(key => branding[key] !== undefined && !/^#[a-f\d]{6}$/i.test(branding[key] ?? ""));
   const disabled = readOnly || busy;
-  useEffect(() => {
-    if (!file) { setPreview(""); return; }
-    const url = URL.createObjectURL(file); setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
   function selectFile(candidate?: File) {
     if (disabled || !candidate) return;
     setError(null); setMessage(null);
@@ -77,7 +73,7 @@ export default function BrandingSettingsEditor({ branding, organizationName, rea
           <div className="branding-inline-actions">
             <button type="button" className="settings-secondary-button" disabled={disabled} onClick={() => picker.current?.click()}><ImagePlus size={17} />Choisir une image</button>
             {file && <><button type="button" className="settings-primary-button" disabled={disabled || invalidColors || Boolean(issues.length)} onClick={() => void perform(() => uploadTenantSettingsLogo(file, branding, expectedRevision), "Logo enregistré dans le brouillon. Publiez pour l’appliquer.")}>{busy ? <LoaderCircle className="is-spinning" size={17} /> : <Upload size={17} />}Enregistrer le logo</button><button type="button" className="branding-icon-button" aria-label="Annuler le choix du fichier" disabled={disabled} onClick={() => setFile(null)}><X size={18} /></button></>}
-            {!file && branding.logoUrl && <button type="button" className="branding-icon-button is-danger" aria-label="Retirer le logo" title="Retirer le logo" disabled={disabled} onClick={() => setConfirm("LOGO")}><Trash2 size={18} /></button>}
+            {!file && branding.logoUrl && <button data-ui-action="compact" type="button" className="branding-icon-button is-danger" aria-label="Retirer le logo" disabled={disabled} onClick={() => setConfirm("LOGO")}><Trash2 size={18} /></button>}
           </div>
         </div>
       </div>

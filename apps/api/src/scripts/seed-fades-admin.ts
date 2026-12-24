@@ -17,7 +17,7 @@ async function run(): Promise<void> {
       );
     }
 
-    if (env.initialAdmin.password.length < 12) {
+    if (env.initialAdmin.password.length < 12 || Buffer.byteLength(env.initialAdmin.password, "utf8") > 72) {
       throw new Error(
         "FADES_ADMIN_PASSWORD doit contenir au moins 12 caractères."
       );

@@ -26,6 +26,6 @@ export async function resolveTrainingActor(tenantId:Types.ObjectId,userId:string
  const user=await UserModel.findOne({_id:userId,tenantId,isActive:true}).select("_id fullName role agentId").lean().exec();
  if(!user||!["TENANT_ADMIN","RH_MANAGER","DIRECTION","SERVICE_MANAGER","AGENT"].includes(user.role))throw new AppError("Compte non autorisé.",403,"TRAINING_ACTOR_FORBIDDEN");
  const raw=user as unknown as {_id:Types.ObjectId;fullName:string;role:UserRole;agentId?:Types.ObjectId|null};
- const agent=await AgentModel.findOne({tenantId,...(raw.agentId?{_id:raw.agentId}:{userId:raw._id})}).select("_id directionId serviceId").lean().exec();
+ const agent=await AgentModel.findOne({tenantId,employmentStatus:"ACTIVE",...(raw.agentId?{_id:raw.agentId}:{userId:raw._id})}).select("_id directionId serviceId").lean().exec();
  return {tenantId,userId:raw._id,fullName:raw.fullName,role:raw.role,agentId:agent?._id,directionId:agent?.directionId,serviceId:agent?.serviceId??null};
 }

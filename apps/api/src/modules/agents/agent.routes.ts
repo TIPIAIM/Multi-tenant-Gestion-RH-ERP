@@ -1,5 +1,6 @@
 import { requireTenantFeature } from "../../middlewares/feature.middleware.js";
 import { agentPhotoRouter } from "./agent-photo.js";
+import { requireAgentDocumentScope } from "../agent-documents/agent-document-access.js";
 import { Router } from "express";
 import {
   requireAuth,
@@ -60,7 +61,7 @@ agentRouter.post(
   runAgentContractEndAlertsController,
 );
 
-agentRouter.use("/:id/documents", requireTenantFeature("documents"));
+agentRouter.use("/:id/documents", requireTenantFeature("documents"), requirePermissions("AGENT_VIEW"), requireAgentDocumentScope);
 
 agentRouter.get(
   "/:id/documents",

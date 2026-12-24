@@ -1,3 +1,4 @@
+import type { Paragraph, Table, TableCell, TableRow } from 'docx';
 const reportDateFormatter0=new Intl.DateTimeFormat("fr-FR", {
     day: "2-digit",
     month: "long",
@@ -662,24 +663,24 @@ function directChildText(element: Element, selector: string): string {
 }
 
 function createDocxTextParagraph(
-  docx: any,
+  docx: typeof import("docx"),
   text: string,
   options: {
     bold?: boolean;
     color?: string;
     size?: number;
     italic?: boolean;
-    align?: any;
+    align?: (typeof import("docx").AlignmentType)[keyof typeof import("docx").AlignmentType];
     shading?: string;
     borderColor?: string;
     before?: number;
     after?: number;
     keepNext?: boolean;
     font?: string;
-    heading?: string;
+    heading?: import("docx").IParagraphOptions["heading"];
     line?: number;
   } = {},
-): any {
+) {
   const lines = normalizeReportParagraphs(text);
 
   return new docx.Paragraph({
@@ -721,15 +722,15 @@ function createDocxTextParagraph(
 }
 
 function createDocxCell(
-  docx: any,
+  docx: typeof import("docx"),
   element: Element | null,
   options: {
     widthPercent: number;
     fill?: string;
     header?: boolean;
   },
-): any {
-  const paragraphs: any[] = [];
+) {
+  const paragraphs: Paragraph[] = [];
 
   if (element) {
     const isSignature = element.classList.contains("report-signature");
@@ -837,13 +838,13 @@ function createDocxCell(
   });
 }
 
-function createDocxCardGrid(docx: any, grid: Element, columns: number): any {
+function createDocxCardGrid(docx: typeof import("docx"), grid: Element, columns: number) {
   const cards = Array.from(grid.children);
 
-  const rows: any[] = [];
+  const rows: TableRow[] = [];
 
   for (let index = 0; index < cards.length; index += columns) {
-    const rowCells: any[] = [];
+    const rowCells: TableCell[] = [];
 
     for (let column = 0; column < columns; column += 1) {
       const card = cards[index + column] ?? null;
@@ -905,7 +906,7 @@ function createDocxCardGrid(docx: any, grid: Element, columns: number): any {
   });
 }
 
-function createDocxDataTable(docx: any, htmlTable: HTMLTableElement): any {
+function createDocxDataTable(docx: typeof import("docx"), htmlTable: HTMLTableElement) {
   const htmlRows = Array.from(htmlTable.rows);
 
   const columnCount = Math.max(1, ...htmlRows.map((row) => row.cells.length));
@@ -1018,8 +1019,8 @@ function createDocxDataTable(docx: any, htmlTable: HTMLTableElement): any {
   });
 }
 
-function buildDocxBlocks(docx: any, root: HTMLElement): any[] {
-  const blocks: any[] = [];
+function buildDocxBlocks(docx: typeof import("docx"), root: HTMLElement) {
+  const blocks: (Paragraph | Table)[] = [];
 
   const processElement = (element: Element): void => {
     if (element.classList.contains("report-document-title")) {
@@ -1696,6 +1697,7 @@ export default function ReportDetailsDrawer({
             <h3 id="report-drawer-title">{report.reference}</h3>
           </div>
           <button
+            data-ui-action="compact"
             type="button"
             className="report-icon-button"
             autoFocus
@@ -1710,11 +1712,11 @@ export default function ReportDetailsDrawer({
           {canDownload && (
             <>
               <button
+                data-ui-action="compact"
                 type="button"
                 className="report-secondary-button"
                 disabled={Boolean(exporting)}
                 onClick={() => void runExport("PDF")}
-                title="Télécharger ce rapport en PDF"
                 aria-label="Télécharger ce rapport en PDF"
               >
                 {exporting === "PDF" ? (
@@ -1726,11 +1728,11 @@ export default function ReportDetailsDrawer({
               </button>
 
               <button
+                data-ui-action="compact"
                 type="button"
                 className="report-secondary-button"
                 disabled={Boolean(exporting)}
                 onClick={() => void runExport("WORD")}
-                title="Télécharger un véritable document Microsoft Word (.docx)"
                 aria-label="Télécharger un véritable document Microsoft Word (.docx)"
               >
                 {exporting === "WORD" ? (
@@ -1742,6 +1744,8 @@ export default function ReportDetailsDrawer({
               </button>
 
               <button
+                data-ui-action="compact"
+                aria-label="Imprimer le rapport"
                 type="button"
                 className="report-secondary-button"
                 disabled={Boolean(exporting)}
@@ -1758,6 +1762,8 @@ export default function ReportDetailsDrawer({
           )}
           {canEdit && (
             <button
+              data-ui-action="compact"
+              aria-label="Compléter le rapport"
               type="button"
               className="report-secondary-button"
               onClick={onEdit}
@@ -1767,6 +1773,8 @@ export default function ReportDetailsDrawer({
           )}
           {canRecompute && (
             <button
+              data-ui-action="compact"
+              aria-label={report.status === "VALIDATED" ? "Réouvrir et recalculer" : "Recalculer le rapport"}
               type="button"
               className="report-secondary-button"
               disabled={isSubmitting}
@@ -1785,6 +1793,9 @@ export default function ReportDetailsDrawer({
           )}
           {canValidate && report.status === "READY" && (
             <button
+              data-ui-action="compact"
+              aria-label="Valider le rapport"
+              data-ui-tone="primary"
               type="button"
               className="report-primary-button"
               disabled={isSubmitting}
@@ -1796,6 +1807,8 @@ export default function ReportDetailsDrawer({
           )}
           {canArchive && report.status === "VALIDATED" && (
             <button
+              data-ui-action="compact"
+              aria-label="Archiver le rapport"
               type="button"
               className="report-secondary-button"
               disabled={isSubmitting}

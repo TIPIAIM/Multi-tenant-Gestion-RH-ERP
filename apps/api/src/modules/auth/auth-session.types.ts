@@ -9,6 +9,8 @@ import type {
     refreshTokenHash: string;
     expiresAt: Date;
     lastUsedAt: Date;
+    revokedAt?: Date | null;
+    createdAt?: Date;
     ipAddress?: string;
     userAgent?: string;
   }

@@ -1,3 +1,4 @@
+import { useChangedInputs } from "../../lib/use-changed-inputs";
 import { shortDate, dateTime, timeOnly } from "./communication-formatters";
 import CommunicationAvatar from "./CommunicationAvatar";
 import CommunicationAdminReadStats from "./CommunicationAdminReadStats";
@@ -132,13 +133,7 @@ export default function PieceTransfersPage() {
       return params;
     }, { replace: true });
   }
-  useEffect(() => {
-    if (searchParams.get("unread") === "1") {
-      setFilterState("UNREAD"); setWorkspace("CHATS"); setSearch("");
-    } else {
-      setFilterState(current => current === "UNREAD" ? "ALL" : current);
-    }
-  }, [searchParams]);
+
   const [adminView, setAdminView] = useState<AdminView>("STATS");
   const [search, setSearch] = useState("");
   const [adminSearch, setAdminSearch] = useState("");
@@ -173,12 +168,19 @@ export default function PieceTransfersPage() {
     return () => { window.removeEventListener("resize", resize); window.visualViewport?.removeEventListener("resize", resize); window.visualViewport?.removeEventListener("scroll", resize); observer?.disconnect(); };
   }, [workspace, notificationsQuery.data?.unreadMentions]);
   const [selectedTransferId, setSelectedTransferId] = useState<string | null>(null);
-  useEffect(() => {
+  if (useChangedInputs([searchParams])) {
+    if (searchParams.get("unread") === "1") {
+      setFilterState("UNREAD"); setWorkspace("CHATS"); setSearch("");
+    } else {
+      setFilterState(current => current === "UNREAD" ? "ALL" : current);
+    }
+  }
+  if (useChangedInputs([searchParams])) {
     const conversation = searchParams.get("conversation");
     if (conversation && /^[a-f0-9]{24}$/i.test(conversation)) {
       setWorkspace("CHATS"); setSelectedTransferId(conversation);
     }
-  }, [searchParams]);
+  }
   const [fileAction, setFileAction] = useState<"VIEW" | "DOWNLOAD" | null>(null);
   const [adminFileAction, setAdminFileAction] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -482,14 +484,14 @@ export default function PieceTransfersPage() {
         { label: "Fichiers envoyés", value: stats?.filesSent, icon: <FileText size={15} />, onClick: () => openFiles("SENT") },
         { label: "Fichiers reçus", value: stats?.filesReceived, icon: <Download size={15} />, onClick: () => openFiles("INBOX") },
       ]} />
-      <button className="communication-tool-button" type="button" disabled={refreshing} aria-label="Actualiser" onClick={() => void refresh()} data-tooltip="Actualiser">
+      <button className="communication-tool-button" data-ui-action="compact" type="button" disabled={refreshing} aria-label="Actualiser" onClick={() => void refresh()} data-tooltip="Actualiser">
         <RefreshCw size={16} className={refreshing ? "is-spinning" : ""} />
       </button>
-      {isAdmin && <button type="button" className="communication-tool-button" aria-label="Administration" data-tooltip="Administration"
+      {isAdmin && <button type="button" className="communication-tool-button" data-ui-action="compact" aria-label="Administration" data-tooltip="Administration"
         onClick={() => { setWorkspace("ADMIN"); setSelectedTransferId(null); setActionError(null); }}>
         <ShieldCheck size={17} />
       </button>}
-      <button type="button" className="communication-tool-button is-primary" onClick={openComposer} aria-label="Nouvelle discussion" data-tooltip="Nouvelle discussion">
+      <button type="button" className="communication-tool-button is-primary" onClick={openComposer} aria-label="Nouvelle discussion" data-tooltip="Nouvelle discussion" data-ui-action="compact" data-ui-tone="primary">
         <Plus size={18} />
       </button>
     </div>
@@ -503,7 +505,7 @@ export default function PieceTransfersPage() {
       {workspace === "FILES" || workspace === "MESSAGES" ? (
         <section className="piece-transfer-personal-files">
           <header className="communication-subview-header">
-            <button type="button" className="communication-tool-button" aria-label="Retour aux discussions" data-tooltip="Retour" onClick={() => openConversations("ALL")}><ArrowLeft size={18}/></button>
+            <button type="button" className="communication-tool-button" data-ui-action="compact" aria-label="Retour aux discussions" data-tooltip="Retour" onClick={() => openConversations("ALL")}><ArrowLeft size={18}/></button>
             <h2>{workspace === "FILES" ? "Fichiers" : "Messages"}</h2>
             {tools}
           </header>
@@ -613,7 +615,7 @@ export default function PieceTransfersPage() {
         <section className="piece-transfer-admin-workspace-v5">
           <header className="piece-transfer-admin-head-v5">
             <div className="communication-admin-heading">
-              <button className="communication-tool-button" type="button" data-tooltip="Retour" aria-label="Retour aux discussions" onClick={() => openConversations("ALL")}><ArrowLeft size={17}/></button>
+              <button className="communication-tool-button" data-ui-action="compact" type="button" data-tooltip="Retour" aria-label="Retour aux discussions" onClick={() => openConversations("ALL")}><ArrowLeft size={17}/></button>
               <strong>Administration</strong>
             </div>
             <nav>

@@ -477,3 +477,38 @@
       animation-duration: 0.01ms !important;
     }
   }
+.auth-page .brand-panel-content {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+
+.auth-page .auth-tenant-logo { margin-bottom: 10px; }
+
+.auth-mascot-stage {
+  display: grid;
+  place-items: center;
+  width: clamp(120px, 38vw, 280px);
+  aspect-ratio: 1;
+  background: radial-gradient(circle, #b0a2ff3d, transparent 70%);
+}
+
+.auth-mascot-stage img {
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 12px 18px #0005);
+}
+
+.auth-page .brand-copy { margin-top: 0; }
+.auth-page .brand-copy h1 { margin-top: 4px; }
+
+@media (max-width: 979px) {
+  :root:root .auth-brand-panel {
+    min-height: 0;
+    padding-block: 16px 20px;
+  }
+}
+
+@media (max-width: 420px) {
+  .auth-mascot-stage { width: 120px; }
+}

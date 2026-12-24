@@ -172,11 +172,11 @@ export default function AttendanceManualModal({
       >
         <header className="attendance-modal-header">
           <div>
-            <p>POINTAGE ADMINISTRATIF</p>
             <h3 id="manual-attendance-title">Ajouter un pointage manuel</h3>
           </div>
 
           <button
+            data-ui-action="compact"
             className="attendance-icon-button"
             type="button"
             aria-label="Fermer"

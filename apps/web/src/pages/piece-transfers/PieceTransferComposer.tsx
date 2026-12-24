@@ -1,4 +1,5 @@
-import {
+import { useChangedInputs } from "../../lib/use-changed-inputs";
+import { useLayoutEffect,
   useEffect,
   useMemo,
   useRef,
@@ -56,8 +57,14 @@ export default function PieceTransferComposer({
   const formRef = useRef<HTMLFormElement | null>(null);
   const closeRef = useRef(onClose);
   const pendingRef = useRef(pending);
-  closeRef.current = onClose;
-  pendingRef.current = pending;
+
+  useLayoutEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
+
+  useLayoutEffect(() => {
+    pendingRef.current = pending;
+  }, [pending]);
   const [fileError, setFileError] = useState<string | null>(null);
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedContacts, setSelectedContacts] = useState<Map<string, PieceTransferRecipientOption>>(() => new Map());
@@ -71,11 +78,7 @@ export default function PieceTransferComposer({
   const [selectedIds, setSelectedIds] =
     useState<Set<string>>(() => new Set());
 
-  useEffect(() => {
-    if (open) {
-      return;
-    }
-
+  if (useChangedInputs([open]) && !open) {
     setRecipientPage(1);
     setGroupName("");
     setDescription("");
@@ -85,7 +88,7 @@ export default function PieceTransferComposer({
     setSelectedIds(new Set());
     setSelectedContacts(new Map());
     setFileError(null);
-  }, [open]);
+  }
 
   useEffect(() => {
     const timer = window.setTimeout(() => { setRecipientPage(1); setDebouncedSearch(search.trim()); }, 300);
@@ -203,6 +206,7 @@ export default function PieceTransferComposer({
           </div>
 
           <button
+            data-ui-action="compact"
             type="button"
             className="piece-transfer-icon-button"
             onClick={onClose}

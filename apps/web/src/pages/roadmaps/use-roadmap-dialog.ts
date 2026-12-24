@@ -1,12 +1,18 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useLayoutEffect, useEffect, useRef, type RefObject } from "react";
 
 let activeDialogs = 0;
 let previousOverflow = "";
 
 /** Contain keyboard focus in the uppermost roadmap dialog and restore it on close. */
 export function useRoadmapDialog(ref: RefObject<HTMLElement | null>, onClose: () => void, busy = false) {
-  const busyRef = useRef(busy); busyRef.current = busy;
-  const closeRef = useRef(onClose); closeRef.current = onClose;
+  const busyRef = useRef(busy);
+  useLayoutEffect(() => {
+    busyRef.current = busy;
+  }, [busy]);
+  const closeRef = useRef(onClose);
+  useLayoutEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
   useEffect(() => {
     const node = ref.current;
     if (!node) return;

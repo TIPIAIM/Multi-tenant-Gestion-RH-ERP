@@ -503,6 +503,7 @@ export default function RoadmapDetailsDrawer({
           </div>
 
           <button
+            data-ui-action="compact"
             className="roadmap-icon-button" autoFocus
             type="button"
             aria-label="Fermer"
@@ -615,6 +616,8 @@ export default function RoadmapDetailsDrawer({
             {permissions.canEdit &&
               onEdit && (
                 <button
+                  data-ui-action="compact"
+                  aria-label="Modifier la feuille de route"
                   className="roadmap-secondary-action"
                   type="button"
                   onClick={() =>
@@ -632,6 +635,9 @@ export default function RoadmapDetailsDrawer({
 
             {permissions.canSubmit && (
               <button
+                data-ui-action="compact"
+                aria-label="Soumettre la feuille de route"
+                data-ui-tone="primary"
                 className="roadmap-primary-button"
                 type="button"
                 disabled={
@@ -674,6 +680,9 @@ export default function RoadmapDetailsDrawer({
                 </label>
 
                 <button
+                  data-ui-action="compact"
+                  aria-label="Valider la feuille de route"
+                  data-ui-tone="primary"
                   className="roadmap-primary-button"
                   type="button"
                   disabled={
@@ -722,6 +731,9 @@ export default function RoadmapDetailsDrawer({
                 </label>
 
                 <button
+                  data-ui-action="compact"
+                  aria-label="Retourner la feuille de route"
+                  data-ui-tone="danger"
                   className="roadmap-danger-button"
                   type="button"
                   disabled={
@@ -748,6 +760,8 @@ export default function RoadmapDetailsDrawer({
 
             {permissions.canClose && (
               <button
+                data-ui-action="compact"
+                aria-label="Clôturer la feuille de route"
                 className="roadmap-secondary-action"
                 type="button"
                 disabled={
@@ -770,6 +784,8 @@ export default function RoadmapDetailsDrawer({
 
             {permissions.canDelete && (
               <button
+                data-ui-action="compact"
+                data-ui-tone="danger"
                 className="roadmap-danger-button"
                 type="button"
                 disabled={
@@ -778,7 +794,6 @@ export default function RoadmapDetailsDrawer({
                 onClick={() =>
                   void deleteCurrentRoadmap()
                 }
-                title="Supprimer définitivement cette feuille de route"
                aria-label="Supprimer définitivement cette feuille de route">
                 {deleteMutation.isPending ? (
                   <LoaderCircle

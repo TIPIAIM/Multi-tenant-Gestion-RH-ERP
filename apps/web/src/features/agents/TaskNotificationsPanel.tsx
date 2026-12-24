@@ -1,4 +1,5 @@
-import { useEffect, useId, useState } from "react";
+import { useChangedInputs } from "../../lib/use-changed-inputs";
+import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CheckCheck, ChevronDown, ChevronUp } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -37,11 +38,11 @@ export default function TaskNotificationsPanel() {
   const [onlyUnread, setOnlyUnread] = useState(true);
   const key = ["tasks", "notifications", user?.tenantId, user?.id];
 
-  useEffect(() => {
+  if (useChangedInputs([location.key, location.search])) {
     if (new URLSearchParams(location.search).get("notifications") === "1") {
       setExpanded(true);
     }
-  }, [location.key, location.search]);
+  }
 
   const query = useQuery({
     queryKey: [...key, "list", page, onlyUnread],
@@ -83,9 +84,9 @@ export default function TaskNotificationsPanel() {
   });
   const totalPages = Math.max(1, Math.ceil((query.data?.total ?? 0) / 20));
 
-  useEffect(() => {
+  if (useChangedInputs([page, totalPages, query.data])) {
     if (query.data && page > totalPages) setPage(totalPages);
-  }, [page, totalPages, query.data]);
+  }
 
   return (
     <section className="task-notices" aria-label="Notifications de tâches">

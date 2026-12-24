@@ -13,7 +13,7 @@ const navigationGroups:NavigationGroup[]=[
   {label:"Rapports",to:"/reports",icon:FileBarChart2,roles:["TENANT_ADMIN","DIRECTION","RH_MANAGER","SERVICE_MANAGER"],available:true},
  ]},
  {label:"Organisation",items:[
-  {label:"Structure organisationnelle",to:"/organisation",icon:Building2,roles:["TENANT_ADMIN","DIRECTION"],available:true},
+  {label:"Structure organisationnelle",to:"/organisation",icon:Building2,roles:["TENANT_ADMIN","DIRECTION","RH_MANAGER","SERVICE_MANAGER"],available:true},
   {label:"Agents",to:"/agents",icon:Users,roles:["TENANT_ADMIN","DIRECTION","RH_MANAGER","SERVICE_MANAGER"],available:true},
   {label:"Utilisateurs",to:"/users",icon:UsersRound,roles:["TENANT_ADMIN","RH_MANAGER"],available:true},
  ]},
@@ -21,7 +21,7 @@ const navigationGroups:NavigationGroup[]=[
   {label:"Tous les fichiers",to:"/files",icon:Files,roles:["TENANT_ADMIN","RH_MANAGER"],available:true},
   {label:"Communications",to:"/piece-transfers",icon:Send,roles:allRoles,available:true},
   {label:"Tâches",to:"/tasks",icon:CheckSquare2,roles:allRoles,available:true},
-  {label:"Feuilles de route",to:"/roadmaps",icon:MapPinned,roles:["TENANT_ADMIN","RH_MANAGER","DIRECTION","SERVICE_MANAGER"],available:true},
+  {label:"Feuilles de route",to:"/roadmaps",icon:MapPinned,roles:allRoles,available:true},
  ]},
  {label:"Ressources humaines",items:[
   {label:"Paie",to:"/payroll",icon:Wallet,roles:["TENANT_ADMIN","RH_MANAGER","AGENT"],available:true},
@@ -38,7 +38,7 @@ const navigationGroups:NavigationGroup[]=[
 },
  ]},
  {label:"Paramètres",items:[{
-  label:"Configuration",to:"/settings",icon:Settings2,roles:["TENANT_ADMIN"],available:true},
+  label:"Configuration",to:"/settings",icon:Settings2,roles:["TENANT_ADMIN","RH_MANAGER","DIRECTION","SERVICE_MANAGER"],available:true},
   {
   label: "Sauvegardes",
   to: "/backups",
@@ -50,3 +50,9 @@ const navigationGroups:NavigationGroup[]=[
 },
 ];
 export function getNavigationGroups(role:UserRole):NavigationGroup[]{return navigationGroups.map(group=>({...group,items:group.items.filter(item=>item.roles.includes(role))})).filter(group=>group.items.length>0);}
+
+export function canAccessModulePath(role: UserRole, pathname: string): boolean {
+  const path = "/" + pathname.split(/[?#]/, 1)[0].split("/").filter(Boolean).slice(0, 1).join("/").toLowerCase();
+  if (path === "/") return allRoles.includes(role);
+  return navigationGroups.some(group => group.items.some(item => item.available && item.to === path && item.roles.includes(role)));
+}

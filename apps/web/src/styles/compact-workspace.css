@@ -1,0 +1,333 @@
+/* Screen density for workspace headers, forms and side panels. */
+@media screen {
+  :root:root {
+    --ui-control-height: 36px;
+    --ui-icon-target: 34px;
+    --ui-icon: 15px;
+    --ui-action-glyph: 15px;
+    --ui-form-gap: 10px;
+    --ui-panel-inset: clamp(12px, 2vw, 18px);
+    --ui-header-inset: 12px 16px;
+    --ui-action-radius: 6px;
+    --ui-action-muted: color-mix(in srgb, var(--ui-primary) 9%, var(--ui-surface));
+  }
+
+  :root:root :is(.dashboard-content, [role="dialog"], dialog, .auth-page,
+    .workspace-registration-page, .rh-password-page) :is(button, a)[data-ui-action="compact"][aria-label] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    flex: 0 0 var(--ui-icon-target);
+    width: var(--ui-icon-target);
+    height: var(--ui-icon-target);
+    min-width: var(--ui-icon-target);
+    min-height: var(--ui-icon-target);
+    max-width: var(--ui-icon-target);
+    margin-block: 0;
+    padding: 0;
+    gap: 0;
+    border-radius: var(--ui-action-radius);
+    font-size: 0;
+    line-height: 0;
+  }
+
+  :root:root :is(.dashboard-content, [role="dialog"], dialog, .auth-page,
+    .workspace-registration-page, .rh-password-page) [data-ui-action="compact"][aria-label] > svg.lucide {
+    width: var(--ui-action-glyph);
+    height: var(--ui-action-glyph);
+    flex: 0 0 var(--ui-action-glyph);
+    margin: 0;
+  }
+
+  :root:root :is(.dashboard-content, [role="dialog"], dialog) [data-ui-action="compact"][aria-label] {
+    border: 1px solid var(--ui-border);
+    background: var(--ui-surface);
+    color: var(--ui-navy);
+    box-shadow: none;
+    transition: background-color 130ms ease, border-color 130ms ease, color 130ms ease;
+  }
+
+  :root:root :is(.dashboard-content, [role="dialog"], dialog)
+    [data-ui-action="compact"][aria-label]:active:not(:disabled, [aria-disabled="true"]) {
+    filter: brightness(.93);
+  }
+
+  :root:root :is(.dashboard-content, [role="dialog"], dialog) [data-ui-action="compact"][aria-label]
+  :is(svg, path) { pointer-events: none; }
+
+  :root:root :is(.dashboard-content, [role="dialog"], dialog)
+    [data-ui-action="compact"][aria-label]:is(:hover, :focus-visible):not(:disabled, [aria-disabled="true"]) {
+    background: var(--ui-action-muted);
+    border-color: var(--ui-primary);
+    color: var(--ui-primary);
+  }
+
+  :root:root :is(.dashboard-content, [role="dialog"], dialog)
+    [data-ui-action="compact"][aria-label]:is([data-ui-tone="primary"], [class*="-primary"]) {
+    background: var(--ui-primary);
+    border-color: var(--ui-primary);
+    color: var(--ui-primary-ink);
+  }
+
+  :root:root :is(.dashboard-content, [role="dialog"], dialog)
+    [data-ui-action="compact"][aria-label]:is([data-ui-tone="primary"], [class*="-primary"]):is(:hover, :focus-visible):not(:disabled) {
+    background: color-mix(in srgb, var(--ui-primary) 85%, black);
+    border-color: var(--ui-primary);
+    color: var(--ui-primary-ink);
+  }
+
+  :root:root :is(.dashboard-content, [role="dialog"], dialog)
+    [data-ui-action="compact"][aria-label]:is([data-ui-tone="danger"], [class*="-danger"], .is-danger) {
+    color: var(--ui-danger, #9c2929);
+  }
+
+  :root:root :is(.dashboard-content, [role="dialog"], dialog)
+    [data-ui-action="compact"][aria-label]:is([data-ui-tone="danger"], [class*="-danger"], .is-danger):is(:hover, :focus-visible):not(:disabled) {
+    border-color: var(--ui-danger, #9c2929);
+    background: color-mix(in srgb, var(--ui-danger, #9c2929) 8%, var(--ui-surface));
+    color: var(--ui-danger, #9c2929);
+  }
+
+  :root:root :is(
+    .db-hero, .home-dashboard-hero, .agents-hero, .organization-hero, .tasks-hero,
+    .attendance-hero, .leaves-hero, .roadmaps-hero, .evaluations-hero, .reports-hero,
+    .users-hero, .settings-hero, .piece-transfer-appbar, .payroll-table-hero,
+    .fl-hero, .trainings-hero, .recruitment-hero, .bk-hero
+  ) {
+    padding: var(--ui-header-inset);
+    column-gap: 12px;
+    row-gap: 8px;
+  }
+
+  :root:root :is(
+    .db-header-actions, .agents-hero-actions, .organization-hero-actions,
+    .tasks-hero-actions, .attendance-hero-actions, .leaves-hero-actions,
+    .roadmaps-hero-actions, .evaluations-hero-actions, .reports-hero-actions,
+    .users-hero-actions, .settings-hero-actions, .piece-transfer-appbar-actions,
+    .payroll-hero-actions, .fl-hero-actions, .trainings-hero > .tr-actions,
+    .recruitment-hero > .rc-actions, .bk-hero > .bk-actions,
+    .evaluation-drawer-actions, .report-drawer-actions, .roadmap-drawer-actions,
+    .task-drawer-actions, .leave-drawer-actions, .piece-transfer-chat-header-actions
+  ) {
+    display: flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 5px;
+    width: auto;
+    margin-inline-start: auto;
+  }
+
+  :root:root :is(
+    .agent-details-drawer, .attendance-drawer, .leave-drawer, .roadmap-details-drawer,
+    .task-drawer, .users-drawer, .evaluation-drawer, .report-drawer,
+    .settings-history-drawer, .settings-history-dialog, .piece-transfer-drawer
+  ) {
+    border-radius: 0;
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    overscroll-behavior: contain;
+  }
+
+  :root:root :is(
+    .agent-details-drawer, .attendance-drawer, .leave-drawer,
+    .roadmap-details-drawer, .task-drawer, .users-drawer
+  ) {
+    inline-size: min(100%, 37rem);
+    width: min(100%, 37rem);
+    padding: var(--ui-panel-inset);
+  }
+
+  :root:root :is(.evaluation-drawer, .report-drawer) {
+    inline-size: min(100%, 54rem);
+    width: min(100%, 54rem);
+  }
+
+  :root:root .piece-transfer-drawer.piece-transfer-drawer-wide {
+    inline-size: min(100%, 49rem);
+    width: min(100%, 49rem);
+  }
+
+  :root:root .settings-history-dialog {
+    inline-size: min(100%, 39rem);
+  }
+
+  :root:root :is(.agent-modal, .attendance-modal, .leave-modal, .users-modal,
+    .organization-modal, .fl-dialog, .training-dialog:not(.training-dialog-wide),
+    .recruitment-dialog:not(.recruitment-dialog-wide), .backup-dialog) {
+    max-inline-size: min(100%, 42rem);
+  }
+
+  :root:root :is(.evaluation-modal, .report-modal, .task-modal, .roadmap-modal) {
+    max-inline-size: min(100%, 48rem);
+  }
+
+  :root:root :is(.roadmap-inline-comment, .task-progress-action-box) {
+    flex: 1 0 100%;
+    min-inline-size: 0;
+  }
+
+  :root:root :is(
+    .agent-drawer-header, .agent-modal-header, .attendance-drawer-header, .attendance-modal-header,
+    .evaluation-drawer-header, .evaluation-modal-header, .leave-drawer-header, .leave-modal-header,
+    .organization-modal-header, .report-drawer-header, .report-modal-header,
+    .roadmap-drawer-header, .roadmap-modal-header, .task-drawer-header, .task-modal-header,
+    .users-drawer-header, .users-modal-header, .payroll-dialog > header, .fl-dialog > header,
+    .training-dialog > header, .recruitment-dialog > header, .backup-dialog > header,
+    .settings-native-dialog > header, .piece-transfer-composer-header
+  ) {
+    gap: 8px;
+    padding: var(--ui-header-inset);
+    align-items: center;
+    min-width: 0;
+  }
+
+  :root:root :is(
+    .agent-drawer-header, .agent-modal-header, .attendance-drawer-header, .attendance-modal-header,
+    .evaluation-drawer-header, .evaluation-modal-header, .leave-drawer-header, .leave-modal-header,
+    .organization-modal-header, .report-drawer-header, .report-modal-header,
+    .roadmap-drawer-header, .roadmap-modal-header, .task-drawer-header, .task-modal-header,
+    .users-drawer-header, .users-modal-header, .payroll-dialog > header, .fl-dialog > header,
+    .training-dialog > header, .recruitment-dialog > header, .backup-dialog > header,
+    .settings-native-dialog > header
+  ) > div:first-child {
+    min-width: 0;
+    flex: 1;
+  }
+
+  :root:root :is(
+    .agent-drawer-section, .leave-drawer-section, .roadmap-drawer-section,
+    .task-drawer-section, .users-drawer-section, .leave-drawer-intro,
+    .task-drawer-identity, .roadmap-drawer-identity, .agent-drawer-identity
+  ) {
+    border-radius: 0;
+    padding: var(--ui-panel-inset);
+    gap: var(--ui-form-gap);
+  }
+
+  :root:root :is(
+    .agent-form-grid, .attendance-form-grid, .leave-form-grid, .roadmap-form-grid,
+    .roadmap-line-grid, .task-form-grid, .users-form-grid, .organization-form-grid,
+    .evaluation-form-grid, .report-form-grid, .settings-form-grid, .workspace-form-grid,
+    .tr-fields, .rc-fields, .agent-document-form-grid
+  ) {
+    gap: var(--ui-form-gap) 12px;
+    min-width: 0;
+  }
+
+  :root:root :is(
+    .agent-form-section, .attendance-form-section, .leave-form-section,
+    .roadmap-form-section, .task-form-section, .users-form-section,
+    .organization-form-section, .evaluation-form-section, .report-form-section,
+    .workspace-form-section, .leave-drawer-section, .task-drawer-section
+  ) {
+    gap: var(--ui-form-gap);
+    padding: var(--ui-panel-inset);
+  }
+
+  :root:root :is(
+    .agent-form-section, .attendance-form-section, .leave-form-section, .roadmap-form-section,
+    .task-form-section, .users-form-section, .organization-form-section, .evaluation-form-section,
+    .report-form-section, .workspace-form-section, .leave-drawer-section, .task-drawer-section,
+    .roadmap-drawer-section, .agent-drawer-section, .users-drawer-section
+  ) :is(h3, h4, legend) {
+    font-size: var(--ui-font-body);
+    font-weight: 650;
+    line-height: 1.35;
+  }
+
+  :root:root :is(.dashboard-content, [role="dialog"], dialog, .workspace-registration-page, .auth-page, .rh-password-page)
+    :is(form, [class$="-form-grid"], .tr-fields, .rc-fields) label {
+    gap: 4px;
+  }
+
+  :root:root :is(.dashboard-content, [role="dialog"], dialog, .workspace-registration-page, .auth-page, .rh-password-page)
+    :is(form, [class$="-form-grid"], .tr-filters, .rc-filters)
+    :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"], [type="submit"], [type="reset"], [type="button"]), select) {
+    box-sizing: border-box;
+    height: auto;
+    min-height: var(--ui-control-height);
+    padding-block: 5px;
+  }
+
+  :root:root :is(.dashboard-content, [role="dialog"], dialog, .workspace-registration-page)
+    :is(form, [class$="-form-grid"]) textarea {
+    padding-block: 7px;
+    resize: vertical;
+  }
+
+  :root:root :is(
+    .agent-modal-footer, .attendance-modal-footer, .leave-modal-footer, .roadmap-modal-footer,
+    .task-modal-footer, .users-modal-footer, .users-modal-actions, .organization-modal-footer,
+    .evaluation-modal-footer, .report-modal-footer, .tr-form-actions, .rc-form-actions,
+    .workspace-form-actions, .task-drawer-footer, .roadmap-drawer-footer
+  ) {
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    padding-block: 10px;
+  }
+
+  :root:root :is(
+    .agent-modal-footer, .attendance-modal-footer, .leave-modal-footer, .roadmap-modal-footer,
+    .task-modal-footer, .users-modal-footer, .users-modal-actions, .organization-modal-footer,
+    .evaluation-modal-footer, .report-modal-footer, .tr-form-actions, .rc-form-actions,
+    .workspace-form-actions, .task-drawer-footer, .roadmap-drawer-footer
+  ) > button:not([data-ui-action="compact"]) {
+    min-height: var(--ui-control-height);
+    padding: 5px 11px;
+    border-radius: var(--ui-action-radius);
+  }
+
+  :root:root :is(.auth-page .input-wrapper, .workspace-input, .rh-password-input) {
+    min-height: var(--ui-control-height);
+  }
+
+  :root:root .workspace-form-actions > .workspace-secondary-button {
+    margin-inline-end: auto;
+  }
+
+  :root:root :is(.login-form, .workspace-form-section, .rh-password-card form) {
+    gap: var(--ui-form-gap);
+  }
+
+  :root:root .rh-password-card h1 {
+    font-size: var(--ui-font-title);
+  }
+
+  :root:root .rh-password-submit {
+    min-height: var(--ui-control-height);
+    background: var(--ui-primary);
+    color: var(--ui-primary-ink);
+    border-radius: var(--ui-action-radius);
+  }
+}
+
+@media screen and (max-width: 767px), screen and (pointer: coarse) {
+  :root:root {
+    --ui-control-height: 44px;
+    --ui-icon-target: 44px;
+    --ui-field-font: 1rem;
+  }
+}
+
+@media screen and (max-width: 767px) {
+  :root:root {
+    --ui-header-inset: 9px 11px;
+  }
+
+  :root:root :is(
+    .agent-details-drawer, .attendance-drawer, .leave-drawer, .roadmap-details-drawer,
+    .task-drawer, .users-drawer, .evaluation-drawer, .report-drawer,
+    .piece-transfer-drawer.piece-transfer-drawer-wide
+  ) {
+    inline-size: 100%;
+    width: 100%;
+  }
+}
+
+@media screen and (prefers-reduced-motion: reduce) {
+  :root:root [data-ui-action="compact"][aria-label] { transition: none; }
+}

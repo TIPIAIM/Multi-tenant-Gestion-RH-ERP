@@ -1,8 +1,9 @@
+import { useChangedInputs } from "../../lib/use-changed-inputs";
 import {
   PrivateDocumentMark,
-  useDocumentMarks,
 } from "../settings/DocumentMarks";
-import { useEffect, useMemo, useState } from "react";
+import { useDocumentMarks } from "../settings/document-marks.query";
+import { useMemo, useState } from "react";
 import { Download, Share2, X, ShieldCheck } from "lucide-react";
 import { useTenantSettings } from "../settings/settings.context";
 import { getApiErrorMessage } from "../auth/auth.api";
@@ -43,10 +44,10 @@ export default function PayslipDocument({
     Boolean(row.includeSignature),
   );
   const [saving, setSaving] = useState(false);
-  useEffect(() => {
+  if (useChangedInputs([row.id, row.revision, row.includeStamp, row.includeSignature])) {
     setIncludeStamp(Boolean(row.includeStamp));
     setIncludeSignature(Boolean(row.includeSignature));
-  }, [row.id, row.revision, row.includeStamp, row.includeSignature]);
+  }
   const dirty =
     includeStamp !== Boolean(row.includeStamp) ||
     includeSignature !== Boolean(row.includeSignature);

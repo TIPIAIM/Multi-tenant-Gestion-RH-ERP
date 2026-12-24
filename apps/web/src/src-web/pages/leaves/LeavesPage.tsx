@@ -1399,7 +1399,7 @@ export default function LeavesPage() {
               }}
             >
               <WalletCards size={18} />
-              Configurer un solde
+            
             </button>
           )}
 

@@ -3,7 +3,7 @@ import { isTrustedRequestOrigin } from "../../config/web-origin.js";
 import { Router, type RequestHandler } from "express";
 import { AppError } from "../../core/errors/app-error.js";
 import { settingsLogoUploadMiddleware } from "./settings-logo.upload.js";
-import { optionalAuth, requireAuth } from "../../middlewares/auth.middleware.js";
+import { optionalAuth, requireAuth, requirePermissions } from "../../middlewares/auth.middleware.js";
 import { tenantContextMiddleware } from "../../middlewares/tenant-context.middleware.js";
 import {
   uploadSettingsLogoController,
@@ -49,6 +49,7 @@ settingsRouter.use((request, _response, next) => {
   next();
 });
 settingsRouter.use("/document-marks", tenantDocumentMarksRouter);
+settingsRouter.use(requirePermissions("SETTINGS_VIEW"));
 const adminOnly: RequestHandler = (request, _response, next) => {
   if (request.auth?.role !== "TENANT_ADMIN") {
     next(

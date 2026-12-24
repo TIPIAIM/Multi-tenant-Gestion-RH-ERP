@@ -222,16 +222,11 @@ export default function AgentFormModal({
       >
         <header className="agent-modal-header">
           <div>
-            <p>
-              {mode === "CREATE"
-                ? "NOUVEAU DOSSIER AGENT"
-                : "MISE À JOUR DU DOSSIER"}
-            </p>
-
             <h3 id="agent-modal-title">{title}</h3>
           </div>
 
           <button
+            data-ui-action="compact"
             className="agent-icon-button"
             type="button"
             aria-label="Fermer"

@@ -1,3 +1,4 @@
+import { useChangedInputs } from "../../lib/use-changed-inputs";
 const agentDateFormatter0=new Intl.DateTimeFormat("fr-FR", {
     day: "2-digit",
     month: "short",
@@ -160,11 +161,7 @@ export default function AgentsPage() {
 
   const effectiveServiceId = lockedServiceId || filters.serviceId;
 
-  useEffect(() => {
-    if (!scope) {
-      return;
-    }
-
+  if (useChangedInputs([scope, lockedDirectionId, lockedServiceId]) && scope) {
     setFilters((currentValue) => {
       const nextDirectionId = lockedDirectionId || currentValue.directionId;
 
@@ -187,16 +184,16 @@ export default function AgentsPage() {
         serviceId: nextServiceId,
       };
     });
-  }, [scope, lockedDirectionId, lockedServiceId]);
+  }
 
-  useEffect(() => {
-    setPage(1);
-  }, [
+  if (useChangedInputs([
     debouncedSearch,
     effectiveDirectionId,
     filters.employmentStatus,
     effectiveServiceId,
-  ]);
+  ])) {
+    setPage(1);
+  }
 
   const organizationQuery = useQuery({
     queryKey: ["organization-tree"],
@@ -548,8 +545,6 @@ export default function AgentsPage() {
     <section className="agents-page">
       <header className="agents-hero">
         <div>
-          <p className="agents-eyebrow">GESTION DES RESSOURCES HUMAINES</p>
-
           <h2>
             Dossiers <span>des agents</span>
           </h2>

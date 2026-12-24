@@ -9,7 +9,7 @@ import {
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { z } from "zod";
-import { requireAuth } from "../../middlewares/auth.middleware.js";
+import { requireAuth, requirePermissions } from "../../middlewares/auth.middleware.js";
 import { tenantContextMiddleware } from "../../middlewares/tenant-context.middleware.js";
 import { requireTrustedMutationOrigin } from "../../middlewares/mutation-origin.middleware.js";
 import { UserModel } from "../users/user.model.js";
@@ -26,6 +26,7 @@ filesRouter.use(
   tenantContextMiddleware,
   requireTrustedMutationOrigin,
 );
+filesRouter.use(requirePermissions("FILES_VIEW"));
 filesRouter.use((r, s, n) => {
   void (async () => {
     if (!r.auth || !r.tenant)

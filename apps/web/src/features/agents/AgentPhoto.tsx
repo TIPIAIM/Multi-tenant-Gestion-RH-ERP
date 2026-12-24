@@ -1,4 +1,5 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { useObjectUrl } from "../../lib/use-object-url";
+import { memo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Camera, Trash2 } from "lucide-react";
 import { api } from "../../lib/api";
@@ -12,7 +13,7 @@ export const AgentAvatar = memo(function AgentAvatar({
   agent: Agent;
 }) {
   const { user } = useAuth();
-  const [url, setUrl] = useState("");
+  const [failedUrl, setFailedUrl] = useState("");
   const query = useQuery({
     queryKey: [
       "agent-photo",
@@ -32,21 +33,15 @@ export const AgentAvatar = memo(function AgentAvatar({
     gcTime: 120_000,
     retry: 1,
   });
-  useEffect(() => {
-    setUrl("");
-    if (!query.data || !agent.hasPhoto) return;
-    const source = URL.createObjectURL(query.data);
-    setUrl(source);
-    return () => URL.revokeObjectURL(source);
-  }, [query.data, agent.hasPhoto, agent.photoRevision]);
-  return url ? (
+  const url = useObjectUrl(agent.hasPhoto ? query.data : null, agent.photoRevision);
+  return url && url !== failedUrl ? (
     <img
       className="agent-photo-image"
       src={url}
       alt={`Portrait de ${agent.fullName}`}
       loading="lazy"
       decoding="async"
-      onError={() => setUrl("")}
+      onError={() => setFailedUrl(url)}
     />
   ) : (
     <span aria-label={agent.fullName}>

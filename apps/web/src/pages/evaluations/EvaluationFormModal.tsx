@@ -215,11 +215,6 @@ export default function EvaluationFormModal({
       >
         <header className="evaluation-modal-header">
           <div>
-            <p>
-              {isEditMode
-                ? "MISE À JOUR ÉVALUATION RH"
-                : "NOUVELLE ÉVALUATION RH"}
-            </p>
             <h3>
               {isEditMode
                 ? "Modifier la fiche d’évaluation"
@@ -228,6 +223,8 @@ export default function EvaluationFormModal({
           </div>
 
           <button
+            data-ui-action="compact"
+            aria-label="Fermer"
             className="evaluation-icon-button"
             type="button"
             onClick={onClose}

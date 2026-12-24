@@ -1,4 +1,5 @@
 import { useTenantSettings } from "../../features/settings/settings.context";
+import mascot from "../../assets/plateforme-rh-mascotte.webp";
 import { useNavigate } from "react-router-dom";
 
 import {
@@ -10,7 +11,6 @@ import {
   import {
     AlertCircle,
     ArrowRight,
-    CheckCircle2,
     Eye,
     EyeOff,
     LockKeyhole,
@@ -79,38 +79,12 @@ import TenantSelectionBootstrap from "../../features/tenant-registration/TenantS
           <aside className="auth-brand-panel">
             <div className="brand-panel-content">
               {settings?.branding.logoUrl && <img className="auth-tenant-logo" src={settings.branding.logoUrl} alt={`Logo de ${settings.institution.shortName}`} />}
-              
-  
-              <div className="brand-copy">
-                <p className="auth-eyebrow">
-                  VOTRE ESPACE RH
-                </p>
-  
-                <h1>
-                  L’ambition au service de 
-                  <span> l’excellence.</span>
-                </h1>
-  
-                <p>
-                  Gérez vos équipes, vos activités et vos documents dans un espace sécurisé.
-                </p>
+              <div className="auth-mascot-stage" aria-hidden="true">
+                <img src={mascot} alt="" width="300" height="300" />
               </div>
-  
-              <div className="brand-benefits">
-                <div>
-                  <ShieldCheck size={19} />
-                  <span>Accès sécurisé par rôle</span>
-                </div>
-  
-                <div>
-                  <CheckCircle2 size={19} />
-                  <span>Suivi RH centralisé</span>
-                </div>
-  
-                <div>
-                  <ArrowRight size={19} />
-                  <span>Pilotage des services en temps réel</span>
-                </div>
+              <div className="brand-copy">
+                <h1>{settings?.institution.shortName || "Votre espace RH"}</h1>
+                <p>Vos équipes, un même espace.</p>
               </div>
             </div>
   
@@ -121,14 +95,7 @@ import TenantSelectionBootstrap from "../../features/tenant-registration/TenantS
           <section className="auth-form-panel">
             <div className="auth-form-wrapper">
               <div className="form-heading">
-                <span className="form-badge">PLATEFORME-RH</span>
-  
                 <h2>Connexion à votre espace</h2>
-  
-                <p>
-                  Saisissez vos identifiants professionnels pour accéder
-                  à la plateforme.
-                </p>
               </div>
   
               {errorMessage && (
@@ -179,7 +146,7 @@ import TenantSelectionBootstrap from "../../features/tenant-registration/TenantS
                       type="button"
                       onClick={() => {
                         window.alert(
-                          "La réinitialisation du mot de passe sera activée dans le module de gestion des comptes.",
+                          "Contactez un administrateur de votre organisation pour réinitialiser votre mot de passe en toute sécurité.",
                         );
                       }}
                     >

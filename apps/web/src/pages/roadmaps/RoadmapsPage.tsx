@@ -1,3 +1,4 @@
+import { useChangedInputs } from "../../lib/use-changed-inputs";
 import { useLocation } from "react-router-dom";
 import { api } from "../../lib/api";
 import {
@@ -105,9 +106,9 @@ export default function RoadmapsPage() {
       return response.data.data.roadmap;
     },
   });
-  useEffect(() => {
+  if (useChangedInputs([linkedRoadmapQuery.data])) {
     if (linkedRoadmapQuery.data) setSelectedRoadmap(linkedRoadmapQuery.data);
-  }, [linkedRoadmapQuery.data]);
+  }
 
 
   useEffect(() => {
@@ -120,14 +121,14 @@ export default function RoadmapsPage() {
     };
   }, [filters.search]);
 
-  useEffect(() => {
-    setPage(1);
-  }, [
+  if (useChangedInputs([
     debouncedSearch,
     filters.status,
     filters.year,
     filters.sort,
-  ]);
+  ])) {
+    setPage(1);
+  }
 
   const scopeQuery = useQuery({
     queryKey: ["roadmaps", "scope"],
@@ -344,10 +345,6 @@ export default function RoadmapsPage() {
     <section className="roadmaps-page">
       <header className="roadmaps-hero">
         <div>
-          <p className="roadmaps-eyebrow">
-            PERFORMANCE ANNUELLE
-          </p>
-
           <h2>
             Feuilles de route <span>& KPI.</span>
           </h2>

@@ -3,6 +3,9 @@ import { Types, type UpdateQuery } from "mongoose";
 import { AppError } from "../../core/errors/app-error.js";
 import { AgentModel } from "../agents/agent.model.js";
 import { AuthSessionModel } from "../auth/auth-session.model.js";
+import { generateTemporaryPassword } from "../auth/password-policy.js";
+import { SESSION_MAX_AGE_MS } from "../auth/auth-session-policy.js";
+import { env } from "../../config/env.js";
 import type { TenantDocument } from "../tenants/tenant.types.js";
 import { UserAdminActivityModel } from "./user-admin-activity.model.js";
 import type {
@@ -72,15 +75,14 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function randomPassword(): string {
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789@$";
-  let output = "";
-
-  for (let index = 0; index < 12; index += 1) {
-    output += alphabet[Math.floor(Math.random() * alphabet.length)];
+function assertAdministratorControl(actor: AdminActor, ...roles: (UserRole | undefined)[]): void {
+  if (roles.includes("TENANT_ADMIN") && actor.role !== "TENANT_ADMIN") {
+    throw new AppError("Seul un administrateur peut gérer un compte administrateur ou attribuer ce rôle.", 403, "USER_ADMIN_CONTROL_FORBIDDEN");
   }
+}
 
-  return output;
+function protectedRoleFilter(actor: AdminActor) {
+  return actor.role === "TENANT_ADMIN" ? {} : { role: { $ne: "TENANT_ADMIN" } };
 }
 
 function linkedAgentName(agent: LeanAgent): string {
@@ -276,7 +278,7 @@ async function recordActivity(input: {
   await (UserAdminActivityModel as any).create({
     tenantId: input.tenantId,
     actorUserId: new Types.ObjectId(input.actor.userId),
-    actorName: input.actor.fullName || "Administrateur FADES",
+    actorName: input.actor.fullName || "Utilisateur autorisé",
     targetUserId: input.target._id,
     targetName: input.target.fullName,
     action: input.action,
@@ -493,6 +495,7 @@ export async function createManagedUser(
   actor: AdminActor,
   input: CreateUserInput,
 ) {
+  assertAdministratorControl(actor, input.role);
   const tenantId = tenant._id;
   const email = normalizeEmail(input.email);
   const linkedAgent = await resolveLinkedAgent(tenantId, input.agentId);
@@ -507,8 +510,8 @@ export async function createManagedUser(
     );
   }
 
-  const temporaryPassword = input.password || randomPassword();
-  const passwordHash = await bcrypt.hash(temporaryPassword, 12);
+  const temporaryPassword = input.password || generateTemporaryPassword();
+  const passwordHash = await bcrypt.hash(temporaryPassword, Math.max(12, env.passwordSaltRounds));
 
   const createdDocument = await (UserModel as any).create({
     tenantId,
@@ -564,6 +567,10 @@ export async function updateManagedUser(
   }
 
   const update: UpdateQuery<LeanUser> = {};
+  assertAdministratorControl(actor, current.role, input.role);
+  if (actor.userId === id && input.isActive === false) {
+    throw new AppError("Vous ne pouvez pas désactiver votre propre compte.", 400, "USER_SELF_DISABLE_FORBIDDEN");
+  }
   let linkedAgent: LeanAgent | null | undefined;
 
   if (typeof input.fullName === "string") update.fullName = input.fullName;
@@ -606,8 +613,8 @@ export async function updateManagedUser(
   });
 
   const updated = (await (UserModel as any).findOneAndUpdate(
-    { _id: id, tenantId },
-    { $set: update },
+    { _id: id, tenantId, ...protectedRoleFilter(actor) },
+    { $set: update, ...(input.isActive === false ? { $inc: { authVersion: 1 } } : {}) },
     { returnDocument: "after" },
   )
     .lean()
@@ -618,6 +625,9 @@ export async function updateManagedUser(
   }
 
   const agentFieldChanged = Object.prototype.hasOwnProperty.call(input, "agentId");
+  if (input.isActive === false) {
+    await AuthSessionModel.updateMany({ tenantId, userId: updated._id, revokedAt: null }, { $set: { revokedAt: new Date() } }).exec();
+  }
   const action: UserAdminActivityAction = agentFieldChanged
     ? updated.agentId
       ? "USER_AGENT_LINKED"
@@ -674,6 +684,8 @@ export async function setUserActiveStatus(
     );
   }
 
+  assertAdministratorControl(actor, current.role);
+
   await assertNotLastActiveTenantAdmin({
     tenantId: tenant._id,
     user: current,
@@ -681,8 +693,8 @@ export async function setUserActiveStatus(
   });
 
   const updated = (await (UserModel as any).findOneAndUpdate(
-    { _id: id, tenantId: tenant._id },
-    { $set: { isActive } },
+    { _id: id, tenantId: tenant._id, ...protectedRoleFilter(actor) },
+    { $set: { isActive }, ...(!isActive ? { $inc: { authVersion: 1 } } : {}) },
     { returnDocument: "after" },
   )
     .lean()
@@ -746,7 +758,7 @@ export async function setUserEmailVerified(
   emailVerified = true,
 ): Promise<PublicManagedUser> {
   const updated = (await (UserModel as any).findOneAndUpdate(
-    { _id: id, tenantId: tenant._id },
+    { _id: id, tenantId: tenant._id, ...protectedRoleFilter(actor) },
     { $set: { emailVerifiedAt: emailVerified ? new Date() : null } },
     { returnDocument: "after" },
   )
@@ -798,16 +810,18 @@ export async function resetUserPassword(
     throw new AppError("Utilisateur introuvable.", 404, "USER_NOT_FOUND");
   }
 
-  const temporaryPassword = input.password || randomPassword();
-  const passwordHash = await bcrypt.hash(temporaryPassword, 12);
+  assertAdministratorControl(actor, user.role);
+  const temporaryPassword = input.password || generateTemporaryPassword();
+  const passwordHash = await bcrypt.hash(temporaryPassword, Math.max(12, env.passwordSaltRounds));
 
   const updated = (await (UserModel as any).findOneAndUpdate(
-    { _id: id, tenantId: tenant._id },
+    { _id: id, tenantId: tenant._id, ...protectedRoleFilter(actor) },
     {
       $set: {
         passwordHash,
         mustChangePassword: input.mustChangePassword ?? true,
       },
+      $inc: { authVersion: 1 },
     },
     { returnDocument: "after" },
   )
@@ -861,9 +875,11 @@ export async function listUserSessions(
     createdAt: (session.createdAt as Date | undefined)?.toISOString?.(),
     lastUsedAt: (session.lastUsedAt as Date | undefined)?.toISOString?.(),
     expiresAt: (session.expiresAt as Date | undefined)?.toISOString?.(),
-    ip: session.ip as string | undefined,
+    ip: (session.ipAddress ?? session.ip) as string | undefined,
     userAgent: session.userAgent as string | undefined,
-    isRevoked: Boolean(session.revokedAt || session.isRevoked),
+    isRevoked: Boolean(session.revokedAt || session.isRevoked ||
+      (session.expiresAt instanceof Date && session.expiresAt.getTime() <= Date.now()) ||
+      (session.createdAt instanceof Date && session.createdAt.getTime() + SESSION_MAX_AGE_MS <= Date.now())),
   }));
 }
 
@@ -880,14 +896,16 @@ export async function revokeUserSessions(
     throw new AppError("Utilisateur introuvable.", 404, "USER_NOT_FOUND");
   }
 
-  const result = await (AuthSessionModel as any).updateMany(
+  assertAdministratorControl(actor, user.role);
+
+  const result = await AuthSessionModel.updateMany(
     {
       tenantId: tenant._id,
       userId: id,
       revokedAt: null,
     },
     { $set: { revokedAt: new Date() } },
-  );
+  ).exec();
 
   await recordActivity({
     tenantId: tenant._id,

@@ -47,6 +47,7 @@ export const api = axios.create({
   baseURL: apiBaseUrl, withCredentials: true, timeout: 15_000, allowAbsoluteUrls: false,
   headers: { Accept: "application/json" },
 });
+export const AUTH_STATE_CHECK_EVENT = "rh:auth-state-check";
 function setTenantHeader(config: InternalAxiosRequestConfig, slug: string): void {
   config.headers.set("x-tenant-slug", slug);
 }
@@ -62,4 +63,14 @@ api.interceptors.request.use((config) => {
   if (tenantSlug) setTenantHeader(config, tenantSlug);
   else config.headers.delete("x-tenant-slug");
   return config;
+});
+
+api.interceptors.response.use(response => response, error => {
+  const url = String(error?.config?.url ?? "");
+  const isAuthEndpoint = /^\/auth\/(?:login|logout|session|refresh|me|change-password)(?:[/?]|$)/.test(url);
+  const requiresChange = error?.response?.data?.error?.code === "AUTH_PASSWORD_CHANGE_REQUIRED";
+  if (typeof window !== "undefined" && (requiresChange || (error?.response?.status === 401 && !isAuthEndpoint))) {
+    window.dispatchEvent(new Event(AUTH_STATE_CHECK_EVENT));
+  }
+  return Promise.reject(error);
 });

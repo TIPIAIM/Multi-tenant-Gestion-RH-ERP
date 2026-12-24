@@ -3,6 +3,7 @@ import { Search, UsersRound } from "lucide-react";
 import type { PieceTransferAdminOverview } from "../../features/piece-transfers/piece-transfer.types";
 import CommunicationStatsMenu from "./CommunicationStatsMenu";
 
+
 function formatRole(value: string): string {
   const labels: Record<string, string> = {
     TENANT_ADMIN: "Administrateur",
@@ -40,20 +41,19 @@ export default function CommunicationAdminReadStats({ overview, onNavigate }: {
     tableRef.current?.focus({ preventScroll: true });
   }
   if (!overview) return <div className="piece-transfer-chat-list-state">Aucune donnée.</div>;
-  const metric = (label: string, value: number, onClick: () => void) => ({ label, value, onClick });
   return <div className="piece-transfer-admin-stats-v5">
     <div className="piece-transfer-agent-table-v5 communication-admin-read-table" ref={tableRef} tabIndex={-1}>
       <header className="communication-admin-table-heading"><UsersRound size={16} /><strong>Lecture par agent</strong>
         <CommunicationStatsMenu label="Statistiques globales" items={[
-          metric("Messages envoyés", overview.totals.messagesSent, () => onNavigate("MESSAGES")),
-          metric("Messages reçus", overview.totals.messagesReceived, () => onNavigate("MESSAGES")),
-          metric("Fichiers envoyés", overview.totals.filesSent, () => onNavigate("FILES")),
-          metric("Fichiers reçus", overview.totals.filesReceived, () => onNavigate("FILES")),
-          metric("Communications initiées", overview.totals.communicationsStarted, () => onNavigate("MESSAGES")),
-          metric("Communications reçues", overview.totals.communicationsReceived, () => onNavigate("MESSAGES")),
-          metric("Messages lus", overview.totals.messagesRead, () => inspect("ALL")),
-          metric("Messages non ouverts", overview.totals.messagesUnread, () => inspect("UNREAD")),
-          metric("Agents avec des non lus", overview.totals.agentsWithUnread, () => inspect("UNREAD")),
+          { label: "Messages envoyés", value: overview.totals.messagesSent, onClick: () => onNavigate("MESSAGES") },
+          { label: "Messages reçus", value: overview.totals.messagesReceived, onClick: () => onNavigate("MESSAGES") },
+          { label: "Fichiers envoyés", value: overview.totals.filesSent, onClick: () => onNavigate("FILES") },
+          { label: "Fichiers reçus", value: overview.totals.filesReceived, onClick: () => onNavigate("FILES") },
+          { label: "Communications initiées", value: overview.totals.communicationsStarted, onClick: () => onNavigate("MESSAGES") },
+          { label: "Communications reçues", value: overview.totals.communicationsReceived, onClick: () => onNavigate("MESSAGES") },
+          { label: "Messages lus", value: overview.totals.messagesRead, onClick: () => inspect("ALL") },
+          { label: "Messages non ouverts", value: overview.totals.messagesUnread, onClick: () => inspect("UNREAD") },
+          { label: "Agents avec des non lus", value: overview.totals.agentsWithUnread, onClick: () => inspect("UNREAD") },
         ]} />
       </header>
       <small className="communication-read-explanation" title="Historique conservé : seuls les messages actifs et non supprimés sont comptés dans les lectures.">Lecture des messages actifs, hors suppressions.</small>

@@ -88,12 +88,10 @@ export async function searchPayrollAgents(search: string) {
 }
 export async function savePayroll(input: PayrollInput, existing?: Payroll) {
   if (existing) {
-    const {
-      agentId: _agentId,
-      period: _period,
-      currency: _currency,
-      ...fields
-    } = input;
+    const fields: Partial<PayrollInput> = { ...input };
+    delete fields.agentId;
+    delete fields.period;
+    delete fields.currency;
     return api.patch(`/payroll/${existing.id}`, {
       ...fields,
       revision: existing.revision,

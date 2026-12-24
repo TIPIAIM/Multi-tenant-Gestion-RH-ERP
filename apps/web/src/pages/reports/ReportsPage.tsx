@@ -336,7 +336,6 @@ export default function ReportsPage() {
     <section className="reports-page">
       <header className="reports-hero">
         <div>
-          <p className="reports-eyebrow">SUIVI ET RAPPORTS D’ACTIVITÉ</p>
           <h2>
             Rapports <span>de gestion</span>
           </h2>

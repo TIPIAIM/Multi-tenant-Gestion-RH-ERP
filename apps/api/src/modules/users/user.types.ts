@@ -23,6 +23,7 @@ export interface User {
   fullName: string;
   email: string;
   passwordHash: string;
+  authVersion?: number;
   role: UserRole;
   isActive: boolean;
   mustChangePassword: boolean;

@@ -260,9 +260,6 @@ export default function RoadmapEditorModal({
       >
         <header className="roadmap-modal-header">
           <div>
-            <p>
-              {roadmap ? "MISE À JOUR DU PLAN" : "NOUVELLE FEUILLE"}
-            </p>
             <h3 id="roadmap-editor-title">
               {roadmap
                 ? `Modifier ${roadmap.reference}`
@@ -271,9 +268,10 @@ export default function RoadmapEditorModal({
           </div>
 
           <button
+            data-ui-action="compact"
             className="roadmap-icon-button"
             type="button"
-            aria-label="Fermer" title="Fermer le formulaire"
+            aria-label="Fermer"
             onClick={onClose}
             disabled={isSubmitting} aria-busy={isSubmitting}
           >

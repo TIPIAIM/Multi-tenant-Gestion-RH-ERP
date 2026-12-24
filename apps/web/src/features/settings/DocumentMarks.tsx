@@ -1,27 +1,13 @@
-import { useEffect, useState } from "react";
+import { useObjectUrl } from "../../lib/use-object-url";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../auth/auth.context";
 import { getApiErrorMessage } from "../auth/auth.api";
 import { api } from "../../lib/api";
 import "./document-marks.css";
 export type DocumentMarkKind = "stamp" | "signature";
-export type DocumentMarks = {
-  revision: number;
-  stamp: boolean;
-  signature: boolean;
-};
-export function useDocumentMarks(enabled = true) {
-  const { user } = useAuth();
-  return useQuery({
-    queryKey: ["document-marks", user?.tenantId, user?.id],
-    queryFn: async () =>
-      (await api.get<{ data: DocumentMarks }>("/settings/document-marks")).data
-        .data,
-    enabled: Boolean(user && enabled),
-    staleTime: 30_000,
-    retry: false,
-  });
-}
+import { useDocumentMarks } from "./document-marks.query";
+
 /** Blob URLs are scoped to this account and revoked on replacement/unmount. */
 export function PrivateDocumentMark({
   path,
@@ -50,34 +36,14 @@ export function PrivateDocumentMark({
     gcTime: 60_000,
     retry: false,
   });
-  const [preview, setPreview] = useState<{
-    key: string;
-    blob: Blob;
-    url: string;
-  } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  useEffect(() => {
-    if (!query.data) {
-      setPreview(null);
-      return;
-    }
-    const url = URL.createObjectURL(query.data);
-    setPreview({ key, blob: query.data, url });
-    setFailed(null);
-    return () => URL.revokeObjectURL(url);
-  }, [query.data, key]);
-  const source =
-    !query.isError &&
-    preview?.key === key &&
-    preview.blob === query.data &&
-    preview.url !== failed
-      ? preview.url
-      : null;
+  const preview = useObjectUrl(!query.isError ? query.data : null, key);
+  const source = preview !== failed ? preview : null;
   return source ? (
     <img src={source} alt={label} onError={() => setFailed(source)} />
   ) : (
     <span className="document-mark-placeholder" role="status">
-      {query.isError || failed ? "Aperçu indisponible" : "Chargement…"}
+      {query.isError || (preview && preview === failed) ? "Aperçu indisponible" : "Chargement…"}
     </span>
   );
 }

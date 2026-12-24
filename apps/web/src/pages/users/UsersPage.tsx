@@ -1,3 +1,4 @@
+import { useChangedInputs } from "../../lib/use-changed-inputs";
 import { getApiErrorMessage } from "../../features/auth/auth.api";
 import { lazy, Suspense, useEffect, useState } from "react";
 import {
@@ -101,9 +102,9 @@ export default function UsersPage() {
     return () => window.clearTimeout(timer);
   }, [filters.search]);
 
-  useEffect(() => {
+  if (useChangedInputs([debouncedSearch, filters.role, filters.status, filters.linked])) {
     setPage(1);
-  }, [debouncedSearch, filters.role, filters.status, filters.linked]);
+  }
 
   const statsQuery = useQuery({
     queryKey: ["admin-users", "stats"],
@@ -256,7 +257,6 @@ export default function UsersPage() {
     <section className="users-page">
       <header className="users-hero">
         <div>
-          <p>ADMINISTRATION</p>
           <h2>
             Utilisateurs <span>et accès</span>
           </h2>
@@ -274,7 +274,8 @@ export default function UsersPage() {
             <span>Actualiser</span>
           </button>
 
-          <button data-ui-action="compact"
+          <button
+            data-ui-tone="primary" data-ui-action="compact"
             type="button"
             className="users-header-icon-button"
             aria-label="Nouvel utilisateur"
@@ -505,6 +506,7 @@ export default function UsersPage() {
                             <Eye size={20} aria-hidden="true" />
                           </button>
 
+                          {(currentUser?.role === "TENANT_ADMIN" || managedUser.role !== "TENANT_ADMIN") && <>
                           <button
                             type="button"
                             title="Modifier"
@@ -557,7 +559,7 @@ export default function UsersPage() {
                             title={
                               managedUser.isActive ? "Désactiver" : "Activer"
                             }
-                            disabled={statusMutation.isPending}
+                            disabled={statusMutation.isPending || managedUser.id === currentUser?.id}
                             onClick={() =>
                               statusMutation.mutate({
                                 id: managedUser.id,
@@ -570,6 +572,7 @@ export default function UsersPage() {
                           >
                             <Power size={16} />
                           </button>
+                          </>}
                           {currentUser?.role === "TENANT_ADMIN" &&
                             managedUser.id !== currentUser.id && (
                               <button
@@ -714,7 +717,6 @@ export default function UsersPage() {
           >
             <header className="users-modal-header">
               <div>
-                <p>SUPPRESSION DU COMPTE</p>
                 <h3 id="users-delete-title">Supprimer cet utilisateur ?</h3>
               </div>
             </header>

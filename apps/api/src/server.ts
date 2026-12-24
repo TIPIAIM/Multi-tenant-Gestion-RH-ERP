@@ -1,3 +1,5 @@
+import { SecurityAuditModel } from "./modules/audit/audit.model.js";
+import { drainSecurityAudit } from "./modules/audit/audit.middleware.js";
 import { ensureFileIndexes } from "./modules/files/files.model.js";
 import { startFileCleanup } from "./modules/files/files.service.js";
 import { cleanExports, drainFileExports } from "./modules/files/files.export.js";
@@ -36,6 +38,7 @@ async function bootstrap(): Promise<void> {
   await connectDatabase();
   await ensureBackupIndexes();
   await ensureFileIndexes();
+  await SecurityAuditModel.createIndexes();
   stopFiles = startFileCleanup();
   await cleanExports();
   exportCleanupTimer = setInterval(() => { if (!exportCleanup) exportCleanup = cleanExports().catch(() => {}).finally(() => { exportCleanup = undefined; }); }, 60000);
@@ -76,6 +79,7 @@ async function shutdown(signal: string): Promise<void> {
     if (exportCleanupTimer) clearInterval(exportCleanupTimer);
     await exportCleanup;
     await drainFileExports();
+    await drainSecurityAudit();
     await disconnectDatabase();
     console.log("Serveur HTTP arrêté.");
     process.exit(0);

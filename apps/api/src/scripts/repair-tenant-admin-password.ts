@@ -3,13 +3,14 @@ import { connectDatabase, disconnectDatabase } from "../config/database.js";
 import { env } from "../config/env.js";
 import { TenantModel } from "../modules/tenants/tenant.model.js";
 import { UserModel } from "../modules/users/user.model.js";
+import { AuthSessionModel } from "../modules/auth/auth-session.model.js";
 
 function normalize(value?: string): string {
   return String(value ?? "").trim().toLowerCase();
 }
 
 function validatePassword(password: string): void {
-  if (password.length < 12 || password.length > 72) {
+  if (password.length < 12 || Buffer.byteLength(password, "utf8") > 72) {
     throw new Error("Le nouveau mot de passe doit contenir entre 12 et 72 caractères.");
   }
   if (!/[a-z]/.test(password)) {
@@ -75,8 +76,10 @@ async function run(): Promise<void> {
   }
 
   user.mustChangePassword = false;
+  user.authVersion = (user.authVersion ?? 0) + 1;
 
   await user.save();
+  await AuthSessionModel.updateMany({ tenantId: tenant._id, userId: user._id, revokedAt: null }, { $set: { revokedAt: new Date() } }).exec();
 
   console.log(
     `Mot de passe réinitialisé pour ${user.email} dans ${tenant.slug}.`,

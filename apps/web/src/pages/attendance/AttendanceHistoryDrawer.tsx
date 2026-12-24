@@ -71,6 +71,7 @@ export default function AttendanceHistoryDrawer({
           </div>
 
           <button
+            data-ui-action="compact"
             className="attendance-icon-button"
             autoFocus
             type="button"

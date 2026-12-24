@@ -1,3 +1,4 @@
+import { useChangedInputs } from "../../lib/use-changed-inputs";
 const roadmapDateFormatter1 = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" });
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -60,13 +61,17 @@ function Session({ tenantId, userId }: { tenantId: string; userId: string }) {
   });
   const status = (query.error as { response?: { status?: number } } | null)?.response?.status;
   const denied = status === 401 || status === 403;
+  const incoming = query.data;
+  if (useChangedInputs([incoming, hidden, denied])) {
+    if (denied) setState({ cursor: emptyCursor, items: [] });
+    else if (incoming) {
+      setState(current => ({ cursor: incoming.cursor, items: mergeRoadmapPopups(current.items, incoming.items, hidden) }));
+    }
+  }
   useEffect(() => {
-    if (denied) { setState({ cursor: emptyCursor, items: [] }); return; }
-    const incoming = query.data;
-    if (!incoming) return;
+    if (denied || !incoming) return;
     cursorRef.current = incoming.cursor;
-    setState(current => ({ cursor: incoming.cursor, items: mergeRoadmapPopups(current.items, incoming.items, hidden) }));
-  }, [query.data, hidden, denied]);
+  }, [incoming, hidden, denied]);
   useEffect(() => {
     try { sessionStorage.setItem(stateKey, JSON.stringify(state)); } catch { /* Mémoire seule si stockage bloqué. */ }
   }, [state, stateKey]);

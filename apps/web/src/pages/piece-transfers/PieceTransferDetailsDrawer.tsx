@@ -1,3 +1,4 @@
+import { useChangedInputs } from "../../lib/use-changed-inputs";
 import { dateTime, timeOnly } from "./communication-formatters";
 import "./communication-emoji-position.css";
 import "./communication-exchange-refinement.css";
@@ -155,7 +156,10 @@ export default function PieceTransferDetailsDrawer({
   const endRef = useRef<HTMLDivElement | null>(null);
   const drawerRef = useRef<HTMLElement | null>(null);
   const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+
+  useLayoutEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
   const nearBottomRef = useRef(true);
   const [readSignal, setReadSignal] = useState(0);
   const acknowledgedRef = useRef(new Set<string>());
@@ -167,10 +171,13 @@ export default function PieceTransferDetailsDrawer({
   }, []);
   const messageScrollRef = useRef<HTMLDivElement | null>(null);
   const currentTransferRef = useRef(transferId);
-  currentTransferRef.current = transferId;
+
+  useLayoutEffect(() => {
+    currentTransferRef.current = transferId;
+  }, [transferId]);
   const [hasNewMessages, setHasNewMessages] = useState(false);
 
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(Date.now);
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [messageBody, setMessageBody] = useState("");
   const [replyTarget, setReplyTarget] = useState<PieceTransferMessage | null>(null);
@@ -257,7 +264,10 @@ export default function PieceTransferDetailsDrawer({
   const emojiSelectionRef = useRef({ start: 0, end: 0 });
   const replyDraftsRef = useRef(new Map<string, PieceTransferMessage | null>());
   const replyRef = useRef(replyTarget);
-  replyRef.current = replyTarget;
+
+  useLayoutEffect(() => {
+    replyRef.current = replyTarget;
+  }, [replyTarget]);
   const [debouncedForwardSearch, setDebouncedForwardSearch] = useState("");
   useEffect(() => { const timer = window.setTimeout(() => setDebouncedForwardSearch(forwardSearch.trim()), 300); return () => window.clearTimeout(timer); }, [forwardSearch]);
   const forwardQuery = useQuery({
@@ -279,7 +289,10 @@ export default function PieceTransferDetailsDrawer({
   const [mentionSelection, setMentionSelection] = useState<Map<string, string>>(() => new Map());
   const mentionDraftsRef = useRef(new Map<string, Map<string, string>>());
   const mentionSelectionRef = useRef(mentionSelection);
-  mentionSelectionRef.current = mentionSelection;
+
+  useLayoutEffect(() => {
+    mentionSelectionRef.current = mentionSelection;
+  }, [mentionSelection]);
   const [messageFiles, setMessageFiles] = useState<File[]>([]);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingBody, setEditingBody] = useState("");
@@ -307,7 +320,10 @@ export default function PieceTransferDetailsDrawer({
   const draftsRef = useRef(new Map<string, { body: string; files: File[] }>());
   const previousTransferRef = useRef<string | null>(null);
   const currentDraftRef = useRef({ body: messageBody, files: messageFiles });
-  currentDraftRef.current = { body: messageBody, files: messageFiles };
+
+  useLayoutEffect(() => {
+    currentDraftRef.current = { body: messageBody, files: messageFiles };
+  }, [messageBody, messageFiles]);
 
   const detailQuery = useQuery({
     queryKey: ["piece-transfers", "detail", transferId, user?.id],
@@ -444,7 +460,7 @@ export default function PieceTransferDetailsDrawer({
   const mentionStart = mentionMatch ? mentionCursor - (mentionMatch[1] ?? "").length - 1 : -1;
   const normalizeMention = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const mentionCandidates = mentionMatch ? (transfer?.participants ?? []).filter(person => person.userId !== user?.id && normalizeMention(person.fullName).includes(normalizeMention(mentionMatch[1] ?? ""))).slice(0, 8) : [];
-  useEffect(() => { setMentionIndex(0); }, [mentionMatch?.[1], transferId]);
+  if (useChangedInputs([mentionMatch?.[1], transferId])) { setMentionIndex(0); }
   function launchMention() {
     const node = composerRef.current;
     const start = node?.selectionStart ?? messageBody.length;
@@ -526,13 +542,16 @@ export default function PieceTransferDetailsDrawer({
     const deadlines = [transfer?.revocableUntil, ...(messagesQuery.data?.pages.flatMap(page => page.items.map(message => message.editableUntil)) ?? [])]
       .filter((value): value is string => Boolean(value)).map(value => new Date(value).getTime());
     const lastDeadline = Math.max(0, ...deadlines);
-    setNow(Date.now());
-    if (lastDeadline <= Date.now()) return;
+    const refresh = window.setTimeout(() => setNow(Date.now()), 0);
+    if (lastDeadline <= Date.now()) return () => window.clearTimeout(refresh);
     const timer = window.setInterval(() => {
       const current = Date.now(); setNow(current);
       if (current >= lastDeadline) window.clearInterval(timer);
     }, 1_000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearTimeout(refresh);
+      window.clearInterval(timer);
+    };
   }, [transferId, transfer?.revocableUntil, messagesQuery.data]);
 
   useEffect(() => {

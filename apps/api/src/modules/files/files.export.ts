@@ -8,6 +8,7 @@ import { pipeline } from "node:stream/promises";
 import { ZipArchive, type ZipEntryData } from "archiver";
 import { AppError } from "../../core/errors/app-error.js";
 import { FileExport, FileDeletion } from "./files.model.js";
+import { fileHistoryScope, FILE_ACCESS_POLICY_VERSION } from "./files-access.js";
 import { openStorage } from "./files.storage.js";
 import { moduleLabels, safeName } from "./files.rules.js";
 import { all, filterEntries, audit, type Filters } from "./files.service.js";
@@ -138,6 +139,9 @@ export async function startExport(a: Actor, filters: Filters, ids?: string[]) {
       tenantId: a.tenantId,
       actorId: a.userId,
       actorName: a.name,
+      actorRole: a.role,
+      accessPolicyVersion: FILE_ACCESS_POLICY_VERSION,
+      selectedKeys: entries.map(e => e.id),
       status: "RUNNING",
       total: entries.length,
       heartbeatAt: new Date(),
@@ -332,7 +336,7 @@ async function build(a: Actor, id: string, entries: Entry[]) {
 export async function listExports(a: Actor) {
   await allRole(a);
   const jobs = await FileExport.find({
-    tenantId: a.tenantId,
+    ...fileHistoryScope(a),
     expiresAt: { $gt: new Date() },
   })
     .sort({ createdAt: -1 })
@@ -367,7 +371,7 @@ export async function openExport(a: Actor, id: string, partId: string) {
   await allRole(a);
   const job = await FileExport.findOne({
     _id: id,
-    tenantId: a.tenantId,
+    ...fileHistoryScope(a),
     status: "COMPLETED",
     expiresAt: { $gt: new Date() },
   })
@@ -380,6 +384,13 @@ export async function openExport(a: Actor, id: string, partId: string) {
       404,
       "FILES_EXPORT_NOT_FOUND",
     );
+  // Each ZIP includes a cumulative report, including unavailable files. Recheck
+  // the entire original selection, not just the current volume.
+  if (a.role === "RH_MANAGER") {
+    const visible = new Set((await all(a)).map(e => e.id));
+    if (!job?.selectedKeys?.length || job.selectedKeys.some(key => !visible.has(key)))
+      throw new AppError("Vos droits sur cette copie ont changé. Préparez un nouvel export.", 409, "FILES_EXPORT_STALE");
+  }
   if (
     await FileDeletion.exists({
       tenantId: a.tenantId,

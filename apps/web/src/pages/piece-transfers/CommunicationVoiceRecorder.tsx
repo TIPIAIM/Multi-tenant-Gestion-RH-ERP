@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { Mic, Send, Square, Trash2, LoaderCircle, Pause, Play } from "lucide-react";
 
 const MAX_SECONDS = 300;
@@ -24,8 +24,14 @@ export default function CommunicationVoiceRecorder({ disabled, remainingBytes, r
   const startedRef = useRef(0);
   const elapsedRef = useRef(0);
   const budgetRef = useRef(remainingBytes);
-  budgetRef.current = remainingBytes;
-  const onBusyRef = useRef(onBusyChange); onBusyRef.current = onBusyChange;
+
+  useLayoutEffect(() => {
+    budgetRef.current = remainingBytes;
+  }, [remainingBytes]);
+  const onBusyRef = useRef(onBusyChange);
+  useLayoutEffect(() => {
+    onBusyRef.current = onBusyChange;
+  }, [onBusyChange]);
 
   function release() {
     const recorder = recorderRef.current;

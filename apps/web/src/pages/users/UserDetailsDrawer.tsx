@@ -62,10 +62,10 @@ export default function UserDetailsDrawer({ user, onClose }: Props) {
           </div>
 
           <button
+            data-ui-action="compact"
             type="button"
             onClick={onClose}
             aria-label="Fermer"
-            title="Fermer cette fenêtre"
           >
             <X size={20} />
           </button>

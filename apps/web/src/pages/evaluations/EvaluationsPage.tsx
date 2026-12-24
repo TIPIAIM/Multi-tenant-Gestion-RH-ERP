@@ -468,9 +468,6 @@ export default function EvaluationsPage() {
     <section className="evaluations-page">
       <header className="evaluations-hero">
         <div>
-          <p className="evaluations-eyebrow">
-            PERFORMANCE · TALENTS · DÉCISION RH
-          </p>
           <h2>
             Évaluations <span>intelligentes.</span>
           </h2>
