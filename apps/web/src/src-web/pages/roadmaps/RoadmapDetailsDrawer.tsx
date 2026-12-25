@@ -691,9 +691,7 @@ export default function RoadmapDetailsDrawer({
                   <ShieldCheck
                     size={16}
                   />
-                  <span>
-                    Valider
-                  </span>
+                  
                 </button>
               </>
             )}

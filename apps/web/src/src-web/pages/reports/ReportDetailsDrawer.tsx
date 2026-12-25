@@ -1617,7 +1617,7 @@ export default function ReportDetailsDrawer({
                 ) : (
                   <FileText size={17} />
                 )}
-                Word (.docx)
+                Word 
               </button>
 
               <button
@@ -1631,7 +1631,7 @@ export default function ReportDetailsDrawer({
                 ) : (
                   <Printer size={17} />
                 )}
-                Imprimer
+            
               </button>
             </>
           )}
@@ -1670,7 +1670,7 @@ export default function ReportDetailsDrawer({
               aria-busy={isSubmitting}
               onClick={() => setValidationOpen(true)}
             >
-              <BadgeCheck size={17} /> Valider
+              <BadgeCheck size={17} />
             </button>
           )}
           {canArchive && report.status === "VALIDATED" && (

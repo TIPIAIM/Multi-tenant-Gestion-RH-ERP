@@ -81,8 +81,8 @@ export default function DownloadControl({
       </div>
       {pending && !generatesFile && <progress value={state.percent} max={100} aria-label={`Téléchargement de ${fileName}`} />}
       <div role="status">
-        {state.status === "started" && "Téléchargement lancé."}
-        {state.status === "cancelled" && "Téléchargement annulé."}
+        {state.status === "started" && ""}
+        {state.status === "cancelled" && ""}
       </div>
       {failed && <p className="download-error" role="alert">{state.message}</p>}
     </div>

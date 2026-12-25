@@ -7692,12 +7692,12 @@ export default function EvaluationDetailsDrawer({
             ) : (
               <Printer size={17} />
             )}
-            Imprimer
+          
           </button>
           {canHrValidate && onRecomputeIntelligence && (
             <button className="evaluation-secondary-button" type="button" disabled={isRecomputing} onClick={() => void onRecomputeIntelligence()}>
               {isRecomputing ? <LoaderCircle size={17} className="is-spinning" /> : <Sparkles size={17} />}
-              Réanalyser HRS
+             
             </button>
           )}
         </section>

@@ -1731,7 +1731,7 @@ export default function ReportDetailsDrawer({
                 ) : (
                   <Printer size={17} />
                 )}
-                Imprimer
+                
               </button>
             </>
           )}
@@ -1743,7 +1743,7 @@ export default function ReportDetailsDrawer({
               className="report-secondary-button"
               onClick={onEdit}
             >
-              <FilePenLine size={17} /> Compléter
+              <FilePenLine size={17} /> 
             </button>
           )}
           {canRecompute && (
@@ -1763,7 +1763,7 @@ export default function ReportDetailsDrawer({
               )}{" "}
               {report.status === "VALIDATED"
                 ? "Réouvrir et recalculer"
-                : "Recalculer"}
+                : ""}
             </button>
           )}
           {canValidate && report.status === "READY" && (
@@ -1777,7 +1777,7 @@ export default function ReportDetailsDrawer({
               aria-busy={isSubmitting}
               onClick={() => setValidationOpen(true)}
             >
-              <BadgeCheck size={17} /> Valider
+              <BadgeCheck size={17} /> 
             </button>
           )}
           {canArchive && report.status === "VALIDATED" && (
