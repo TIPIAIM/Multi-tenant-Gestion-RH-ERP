@@ -1,7 +1,8 @@
 import mongoose, { type ClientSession } from "mongoose";
-import { resolve, extname } from "node:path";
+import { extname } from "node:path";
 import { AppError } from "../../core/errors/app-error.js";
 import { storageId, safeName } from "./files.rules.js";
+import { kpiCloudStorage, kpiLocalStorage } from "./kpi-storage.js";
 import type { Actor, Entry, Reference, Storage } from "./files.types.js";
 type Doc = Record<string, any>;
 const specs = [
@@ -228,20 +229,19 @@ export async function catalog(a: Actor, session?: ClientSession) {
         )
           raw("attachment.storagePublicId", doc.attachment, "message");
       }
-      if (model === "Task")
-        for (const [i, kpi] of (doc.kpis ?? []).entries())
-          if (kpi.file?.storagePath)
+      if (model === "Task") {
+        const scope = { tenantId: String(a.tenantId), module: "tasks" as const, recordId: String(doc._id) };
+        for (const [i, kpi] of (doc.kpis ?? []).entries()) {
+          if (!kpi.file) continue;
+          const storage = kpiCloudStorage(scope, kpi.file) ?? kpiLocalStorage(scope, kpi.file, true);
+          if (storage)
             add(
               model,
               doc,
               module,
               route,
               `kpis.${i}.file`,
-              {
-                kind: "local",
-                path: kpi.file.storagePath,
-                root: resolve("storage/private/task-kpis", String(a.tenantId)),
-              },
+              storage,
               kpi.file.originalName,
               kpi.file.mimeType,
               kpi.file.size,
@@ -251,24 +251,28 @@ export async function catalog(a: Actor, session?: ClientSession) {
                 [`kpis.${i}.submittedByUserId`]: "",
               },
             );
-      if (model === "Roadmap")
-        for (const [i, item] of (doc.items ?? []).entries())
-          if (item.kpiFile?.storagePath)
+        }
+      }
+      if (model === "Roadmap") {
+        const scope = { tenantId: String(a.tenantId), module: "roadmaps" as const, recordId: String(doc._id) };
+        for (const [i, item] of (doc.items ?? []).entries()) {
+          if (!item.kpiFile) continue;
+          const file = { ...item.kpiFile, originalName: item.kpiFile.originalFileName };
+          const storage = kpiCloudStorage(scope, file) ?? kpiLocalStorage(scope, file, true);
+          if (storage)
             add(
               model,
               doc,
               module,
               route,
               `items.${i}.kpiFile`,
-              {
-                kind: "local",
-                path: item.kpiFile.storagePath,
-                root: resolve("storage/private/roadmap-kpis"),
-              },
+              storage,
               item.kpiFile.originalFileName,
               item.kpiFile.mimeType,
               item.kpiFile.sizeBytes,
             );
+        }
+      }
       if (model === "Agent")
         for (const [i, d] of (doc.documents ?? []).entries())
           link(

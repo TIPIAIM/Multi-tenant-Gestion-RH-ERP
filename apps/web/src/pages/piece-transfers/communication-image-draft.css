@@ -1,0 +1,59 @@
+.communication-image-draft {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+  min-width: 0;
+  width: min(100%, 320px);
+  height: clamp(90px, 22vh, 180px);
+  overflow: hidden;
+  border: 1px solid var(--tenant-border, #dce5e9);
+  border-radius: 6px 0 6px 0;
+  background: var(--tenant-surface, #fff);
+}
+
+.communication-image-draft > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.communication-image-draft-fallback {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 6px;
+  text-align: center;
+  font-size: 0.75rem;
+}
+
+.piece-transfer-chat-files-chips:has(> .communication-image-draft-card) {
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 2px 2px 5px;
+}
+
+.communication-image-draft-card {
+  display: grid;
+  gap: 4px;
+  flex: 0 0 min(152px, 80%);
+  min-width: 0;
+}
+
+.communication-image-draft-card > .communication-image-draft {
+  width: 100%;
+  height: clamp(74px, 15vh, 114px);
+}
+
+.piece-transfer-chat-files-chips:has(> .communication-image-draft-card) > .piece-transfer-chat-file-chip {
+  position: static;
+  flex-shrink: 0;
+}
+
+.piece-transfer-chat-files-chips .communication-image-draft-card > .piece-transfer-chat-file-chip {
+  position: static;
+  max-width: 100%;
+}

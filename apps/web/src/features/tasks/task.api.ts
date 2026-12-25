@@ -1,3 +1,4 @@
+import { downloadFile, type DownloadOptions } from "../../lib/download-file";
 import { api } from "../../lib/api";
 import type { ApiSuccess } from "../auth/auth.types";
 import type {
@@ -137,33 +138,13 @@ export async function uploadTaskKpiFile(
   return response.data.data.task;
 }
 
-export async function downloadTaskKpiFile(
+export function downloadTaskKpiFile(
   taskId: string,
   kpiId: string,
   fileName: string,
+  options?: DownloadOptions,
 ): Promise<void> {
-  const response = await api.get<Blob>(
-    `/tasks/${taskId}/kpis/${kpiId}/file`,
-    {
-      responseType: "blob",
-    },
-  );
-
-  const url = URL.createObjectURL(response.data);
-
-  try {
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = fileName;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-  } finally {
-    window.setTimeout(
-      () => URL.revokeObjectURL(url),
-      1_000,
-    );
-  }
+  return downloadFile(`/tasks/${taskId}/kpis/${kpiId}/file`, fileName, options);
 }
 
 export async function getTaskComments(

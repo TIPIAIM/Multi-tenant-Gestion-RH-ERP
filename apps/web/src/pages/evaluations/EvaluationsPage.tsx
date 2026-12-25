@@ -1,3 +1,4 @@
+import DownloadControl from "../../components/DownloadControl";
 const evaluationDateFormatter = new Intl.DateTimeFormat("fr-FR", {
     day: "2-digit",
     month: "short",
@@ -11,7 +12,6 @@ import {
   CalendarDays,
   CircleAlert,
   Clock3,
-  Download,
   Eye,
   FileSpreadsheet,
   Filter,
@@ -323,20 +323,7 @@ export default function EvaluationsPage() {
     onSuccess: async (_, evaluationId) => refreshSelected(evaluationId),
   });
 
-  const exportMutation = useMutation({
-    mutationFn: () =>
-      downloadEvaluationsCsv({
-        search: debouncedSearch || undefined,
-        status: filters.status || undefined,
-        evaluationYear: filters.evaluationYear
-          ? Number(filters.evaluationYear)
-          : undefined,
-        directionId: filters.directionId || undefined,
-        serviceId: filters.serviceId || undefined,
-        agentId: filters.agentId || undefined,
-        limit: 100,
-      }),
-  });
+
 
   async function refreshEvaluations(): Promise<void> {
     await Promise.all([
@@ -421,8 +408,6 @@ export default function EvaluationsPage() {
               ? getApiErrorMessage(hrValidationMutation.error)
               : recomputeMutation.isError
                 ? getApiErrorMessage(recomputeMutation.error)
-                : exportMutation.isError
-                  ? getApiErrorMessage(exportMutation.error)
                   : null;
 
   function updateFilter(
@@ -483,19 +468,19 @@ export default function EvaluationsPage() {
             <RefreshCw size={18} /><span className="ui-action-label">
             Actualiser
           </span></button>
-          <button
-            className="evaluation-secondary-button"
-            type="button"
-            onClick={() => exportMutation.mutate()}
-            disabled={exportMutation.isPending}
-           data-ui-action="compact" aria-label="Export Excel" data-tooltip="Export Excel">
-            {exportMutation.isPending ? (
-              <LoaderCircle size={18} className="is-spinning" />
-            ) : (
-              <Download size={18} />
-            )}<span className="ui-action-label">
-            Export Excel
-          </span></button>
+          <DownloadControl fileName="evaluations-fades-rh.csv" label="Exporter en CSV" iconOnly buttonClassName="evaluation-secondary-button"
+            download={(options) => downloadEvaluationsCsv({
+              search: debouncedSearch || undefined,
+              status: filters.status || undefined,
+              evaluationYear: filters.evaluationYear
+                ? Number(filters.evaluationYear)
+                : undefined,
+              directionId: filters.directionId || undefined,
+              serviceId: filters.serviceId || undefined,
+              agentId: filters.agentId || undefined,
+              limit: 100,
+            }, options)}
+          />
           {canManageEvaluation && (
             <button
               className="evaluation-primary-button"

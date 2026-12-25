@@ -21,7 +21,6 @@ type Props = {
   mode: DiscussionExplorerMode;
   onClose: () => void;
   onOpenFile: (source: CommunicationFileSource) => void;
-  onDownloadFile: (messageId: string | undefined, index: number, name: string) => void;
 };
 const dateFormat = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 function dateLabel(value?: string) { return value && Number.isFinite(new Date(value).getTime()) ? dateFormat.format(new Date(value)) : ""; }
@@ -115,7 +114,7 @@ type GalleryRecord = { file: Attachment; messageId?: string; sender: string; cre
 const timeFormat = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
 function timeLabel(value?: string) { return value && Number.isFinite(new Date(value).getTime()) ? timeFormat.format(new Date(value)) : ""; }
 
-function Records({ transfer, mode, onOpenFile, onDownloadFile }: Omit<Props, "onClose">) {
+function Records({ transfer, mode, onOpenFile }: Omit<Props, "onClose">) {
   const { user } = useAuth();
   const [search, setSearch] = useState("");
   const term = useDebounced(search);
@@ -156,7 +155,7 @@ function Records({ transfer, mode, onOpenFile, onDownloadFile }: Omit<Props, "on
     return <CommunicationAttachmentCard key={`${messageId ?? "root"}:${file.index}`} transferId={transfer.id} messageId={messageId} index={file.index} attachment={file}
       galleryTile={tile}
       onView={() => onOpenFile({ transferId: transfer.id, messageId, index: file.index, fileName: file.originalFileName, mimeType: file.mimeType, bytes: file.bytes, canDownload: file.canDownload,
-        galleryItems: tile ? displayedFiles.filter(record => record.file.canView).map(record => ({ transferId: transfer.id, messageId: record.messageId, index: record.file.index, fileName: record.file.originalFileName, mimeType: record.file.mimeType, bytes: record.file.bytes, canDownload: record.file.canDownload })) : undefined })} onDownload={() => onDownloadFile(messageId, file.index, file.originalFileName)}/>;
+        galleryItems: tile ? displayedFiles.filter(record => record.file.canView).map(record => ({ transferId: transfer.id, messageId: record.messageId, index: record.file.index, fileName: record.file.originalFileName, mimeType: record.file.mimeType, bytes: record.file.bytes, canDownload: record.file.canDownload })) : undefined })}/>;
   }
   function messageResult(message: PieceTransferMessage) {
     return <article key={message.id} ref={anchor === message.id ? contextRef : undefined} className={`discussion-result ${anchor === message.id ? "is-highlighted" : ""}`}>

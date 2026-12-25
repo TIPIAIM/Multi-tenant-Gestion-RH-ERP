@@ -1,3 +1,4 @@
+import { downloadFile, type DownloadOptions } from "../../lib/download-file";
 import { api } from "../../lib/api";
 import type { ApiSuccess } from "../auth/auth.types";
 import type {
@@ -57,12 +58,6 @@ export async function archiveManagementReport(id: string): Promise<ManagementRep
 export async function deleteManagementReport(id: string): Promise<void> {
   await api.delete(`/reports/${id}`);
 }
-export async function downloadManagementReportsCsv(params: ManagementReportListParams): Promise<void> {
-  const response = await api.get<Blob>("/reports/export.csv", { params, responseType: "blob" });
-  const url = URL.createObjectURL(response.data);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = "rapports-gestion.csv";
-  anchor.click();
-  URL.revokeObjectURL(url);
+export function downloadManagementReportsCsv(params: ManagementReportListParams, options?: DownloadOptions): Promise<void> {
+  return downloadFile('/reports/export.csv', 'rapports-gestion.csv', options, params);
 }

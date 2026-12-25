@@ -1,3 +1,4 @@
+import DownloadControl from "../../components/DownloadControl";
 import type { jsPDF } from 'jspdf';
 import type { UserOptions, Table as AutoTableResult, autoTable as drawAutoTable } from 'jspdf-autotable';
 import type { Paragraph, Table, TableCell, TableRow } from 'docx';
@@ -12,9 +13,7 @@ import {
   Award,
   CalendarDays,
   CheckCircle2,
-  Download,
   FileSpreadsheet,
-  FileText,
   LoaderCircle,
   Printer,
   Save,
@@ -7484,6 +7483,7 @@ export default function EvaluationDetailsDrawer({
         await printPrintableDocument(evaluation);
       }
     } catch (error) {
+      if (kind !== "PRINT") throw error;
       setExportError(
         error instanceof Error
           ? error.message
@@ -7509,35 +7509,12 @@ export default function EvaluationDetailsDrawer({
         </header>
 
         <section className="evaluation-drawer-actions no-print">
-          <button
-            data-ui-action="compact"
-            className="evaluation-secondary-button"
-            type="button"
-            disabled={Boolean(exporting)}
-            onClick={() => void runExport("PDF")}
-           aria-label="Télécharger l’évaluation complète en PDF">
-            {exporting === "PDF" ? (
-              <LoaderCircle size={17} className="is-spinning" />
-            ) : (
-              <Download size={17} />
-            )}
-            PDF
-          </button>
-
-          <button
-            data-ui-action="compact"
-            className="evaluation-secondary-button"
-            type="button"
-            disabled={Boolean(exporting)}
-            onClick={() => void runExport("WORD")}
-           aria-label="Télécharger un véritable document Microsoft Word (.docx)">
-            {exporting === "WORD" ? (
-              <LoaderCircle size={17} className="is-spinning" />
-            ) : (
-              <FileText size={17} />
-            )}
-            Word
-          </button>
+          <DownloadControl fileName="Évaluation PDF" label="PDF" generatesFile
+            buttonClassName="evaluation-secondary-button" disabled={Boolean(exporting)}
+            download={() => runExport("PDF")} />
+          <DownloadControl fileName="Évaluation Word" label="Word" generatesFile
+            buttonClassName="evaluation-secondary-button" disabled={Boolean(exporting)}
+            download={() => runExport("WORD")} />
 
           <button
             data-ui-action="compact"

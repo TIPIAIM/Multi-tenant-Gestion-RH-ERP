@@ -14,6 +14,10 @@ coverage
 !.env.*.example
  
 apps/api/.env
+/apps/api/storage/private/roadmap-kpis/
+/apps/api/storage/private/task-kpis/
+/storage/private/roadmap-kpis/
+/storage/private/task-kpis/
 apps/web/.env
 
 apps/api/.env.example

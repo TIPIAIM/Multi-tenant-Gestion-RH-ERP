@@ -1,0 +1,48 @@
+.download-control {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 0.75rem;
+}
+
+.download-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.download-control .download-actions button {
+  max-width: 100%;
+  border-radius: 6px 0 6px 0;
+}
+
+.download-actions button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.download-control .download-cancel {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--ui-icon-target, 28px);
+  min-height: var(--ui-icon-target, 28px);
+  padding: 0;
+  color: var(--ui-danger, #9c2929);
+  background: var(--ui-surface, #fff);
+  border: 1px solid var(--ui-border, #dce5e9);
+}
+
+.download-control progress {
+  display: block;
+  width: min(12rem, 100%);
+  height: 4px;
+  margin-block: 5px;
+  accent-color: var(--ui-primary, #046242);
+}
+
+.download-control .download-error {
+  margin: 4px 0 0;
+  color: var(--ui-danger, #9c2929);
+  overflow-wrap: anywhere;
+}

@@ -1,4 +1,5 @@
 import { useChangedInputs } from "../../lib/use-changed-inputs";
+import CommunicationImageDraft, { isCommunicationImage } from "./CommunicationImageDraft";
 import { useLayoutEffect,
   useEffect,
   useMemo,
@@ -242,13 +243,14 @@ export default function PieceTransferComposer({
               accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.doc,.docx,.xls,.xlsx,.ppt,.pptx"
               onChange={(event) => {
                 const selected = event.target.files?.[0];
+                if (!selected) return;
+                event.currentTarget.value = "";
                 setFileError(null);
-                if (selected && selected.size > 10 * 1024 * 1024) {
+                if (selected.size > 10 * 1024 * 1024) {
                   setFileError("Cette pièce dépasse 10 Mo. Choisissez un fichier plus léger.");
-                  event.target.value = "";
                   return;
                 }
-                setFile(selected ?? null);
+                setFile(selected);
               }}
             />
             <Paperclip size={18} />
@@ -269,6 +271,7 @@ export default function PieceTransferComposer({
               </button>
             )}
           </label>
+          {file && isCommunicationImage(file) && <CommunicationImageDraft file={file} />}
         </div>
 
         <section className="piece-transfer-audience piece-transfer-audience-v5">

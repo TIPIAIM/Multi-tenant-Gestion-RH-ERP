@@ -66,14 +66,13 @@ import "./roadmaps-ui.css";
 type Filters = {
   search: string;
   status: "" | RoadmapStatus;
-  year: string;
+  year?: string;
   sort: NonNullable<RoadmapListParams["sort"]>;
 };
 
 const defaultFilters: Filters = {
   search: "",
   status: "",
-  year: String(new Date().getFullYear()),
   sort: "UPDATED_DESC",
 };
 
@@ -83,8 +82,10 @@ export default function RoadmapsPage() {
   const queryClient = useQueryClient();
 
   const role = user?.role ?? "";
+  const defaultYear = role === "RH_MANAGER" ? "" : String(new Date().getFullYear());
 
   const [filters, setFilters] = useState<Filters>(defaultFilters);
+  const selectedYear = filters.year ?? defaultYear;
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
 
@@ -124,7 +125,7 @@ export default function RoadmapsPage() {
   if (useChangedInputs([
     debouncedSearch,
     filters.status,
-    filters.year,
+    selectedYear,
     filters.sort,
   ])) {
     setPage(1);
@@ -160,7 +161,7 @@ export default function RoadmapsPage() {
       page,
       debouncedSearch,
       filters.status,
-      filters.year,
+      selectedYear,
       filters.sort,
       scopeQuery.data?.agentId,
       scopeQuery.data?.directionId,
@@ -173,8 +174,8 @@ export default function RoadmapsPage() {
         limit: 15,
         search: debouncedSearch || undefined,
         status: filters.status || undefined,
-        calendarYear: filters.year
-          ? Number(filters.year)
+        calendarYear: selectedYear
+          ? Number(selectedYear)
           : undefined,
         sort: filters.sort,
       }),
@@ -289,7 +290,7 @@ export default function RoadmapsPage() {
   const hasFilters =
     Boolean(filters.search.trim()) ||
     Boolean(filters.status) ||
-    filters.year !== String(new Date().getFullYear()) ||
+    selectedYear !== defaultYear ||
     filters.sort !== "UPDATED_DESC";
 
   const submittedCount =
@@ -556,7 +557,8 @@ export default function RoadmapsPage() {
               type="number"
               min={2020}
               max={2200}
-              value={filters.year}
+              placeholder="Toutes les années"
+              value={selectedYear}
               onChange={(event) =>
                 setFilters((current) => ({
                   ...current,

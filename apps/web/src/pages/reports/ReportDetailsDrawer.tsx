@@ -1,3 +1,4 @@
+import DownloadControl from "../../components/DownloadControl";
 import type { Paragraph, Table, TableCell, TableRow } from 'docx';
 const reportDateFormatter0=new Intl.DateTimeFormat("fr-FR", {
     day: "2-digit",
@@ -9,9 +10,7 @@ import { useState } from "react";
 import {
   Archive,
   BadgeCheck,
-  Download,
   FilePenLine,
-  FileText,
   LockKeyhole,
   LoaderCircle,
   Printer,
@@ -1660,6 +1659,7 @@ export default function ReportDetailsDrawer({
         await printReport(report);
       }
     } catch (error) {
+      if (kind !== "PRINT") throw error;
       setExportError(
         error instanceof Error
           ? error.message
@@ -1711,37 +1711,12 @@ export default function ReportDetailsDrawer({
         <div className="report-drawer-actions report-screen-only">
           {canDownload && (
             <>
-              <button
-                data-ui-action="compact"
-                type="button"
-                className="report-secondary-button"
-                disabled={Boolean(exporting)}
-                onClick={() => void runExport("PDF")}
-                aria-label="Télécharger ce rapport en PDF"
-              >
-                {exporting === "PDF" ? (
-                  <LoaderCircle size={17} className="is-spinning" />
-                ) : (
-                  <Download size={17} />
-                )}
-                PDF
-              </button>
-
-              <button
-                data-ui-action="compact"
-                type="button"
-                className="report-secondary-button"
-                disabled={Boolean(exporting)}
-                onClick={() => void runExport("WORD")}
-                aria-label="Télécharger un véritable document Microsoft Word (.docx)"
-              >
-                {exporting === "WORD" ? (
-                  <LoaderCircle size={17} className="is-spinning" />
-                ) : (
-                  <FileText size={17} />
-                )}
-                Word
-              </button>
+              <DownloadControl fileName="Rapport PDF" label="PDF" generatesFile
+                buttonClassName="report-secondary-button" disabled={Boolean(exporting)}
+                download={() => runExport("PDF")} />
+              <DownloadControl fileName="Rapport Word" label="Word" generatesFile
+                buttonClassName="report-secondary-button" disabled={Boolean(exporting)}
+                download={() => runExport("WORD")} />
 
               <button
                 data-ui-action="compact"

@@ -1,3 +1,4 @@
+import DownloadControl from "../../components/DownloadControl";
 const reportDateFormatter0=new Intl.DateTimeFormat("fr-FR", {
     day: "2-digit",
     month: "short",
@@ -11,7 +12,6 @@ import {
   BarChart3,
   CalendarRange,
   CircleAlert,
-  Download,
   Eye,
   FileBarChart2,
   FilePlus2,
@@ -220,18 +220,7 @@ export default function ReportsPage() {
       setSelectedId(null);
     },
   });
-  const exportMutation = useMutation({
-    mutationFn: () =>
-      downloadManagementReportsCsv({
-        search: debouncedSearch || undefined,
-        reportType: filters.reportType || undefined,
-        status: filters.status || undefined,
-        reportYear: filters.reportYear ? Number(filters.reportYear) : undefined,
-        directionId: filters.directionId || undefined,
-        serviceId: filters.serviceId || undefined,
-        limit: 100,
-      }),
-  });
+
 
   const accessScope = scopeQuery.data;
   const canCreate = roleCanCreate && Boolean(accessScope);
@@ -302,8 +291,6 @@ export default function ReportsPage() {
             ? getApiErrorMessage(archiveMutation.error)
             : deleteMutation.isError
               ? getApiErrorMessage(deleteMutation.error)
-              : exportMutation.isError
-                ? getApiErrorMessage(exportMutation.error)
                 : null;
   const isActionPending =
     createMutation.isPending ||
@@ -352,23 +339,17 @@ export default function ReportsPage() {
             <RefreshCw size={18} />
             <span className="ui-action-label"> Actualiser</span>
           </button>
-          <button
-            className="report-secondary-button"
-            type="button"
-            disabled={exportMutation.isPending}
-            aria-busy={exportMutation.isPending}
-            onClick={() => exportMutation.mutate()}
-            data-ui-action="compact"
-            aria-label="Exporter la liste"
-            data-tooltip="Exporter la liste"
-          >
-            {exportMutation.isPending ? (
-              <LoaderCircle size={18} className="is-spinning" />
-            ) : (
-              <Download size={18} />
-            )}{" "}
-            <span className="ui-action-label">Exporter la liste</span>
-          </button>
+          <DownloadControl fileName="rapports-gestion.csv" label="Exporter en CSV" iconOnly buttonClassName="report-secondary-button"
+            download={(options) => downloadManagementReportsCsv({
+              search: debouncedSearch || undefined,
+              reportType: filters.reportType || undefined,
+              status: filters.status || undefined,
+              reportYear: filters.reportYear ? Number(filters.reportYear) : undefined,
+              directionId: filters.directionId || undefined,
+              serviceId: filters.serviceId || undefined,
+              limit: 100,
+            }, options)}
+          />
           {canCreate && (
             <button
               className="report-primary-button"

@@ -2,18 +2,21 @@
 @media screen {
   :root:root {
     --ui-control-height: 36px;
-    --ui-icon-target: 34px;
-    --ui-icon: 15px;
-    --ui-action-glyph: 15px;
+    --ui-icon-target: 28px;
+    --ui-icon: 12px;
+    --ui-action-glyph: 12px;
     --ui-form-gap: 10px;
     --ui-panel-inset: clamp(12px, 2vw, 18px);
     --ui-header-inset: 12px 16px;
-    --ui-action-radius: 6px;
+    --ui-action-radius: 6px 0 6px 0;
     --ui-action-muted: color-mix(in srgb, var(--ui-primary) 9%, var(--ui-surface));
   }
 
   :root:root :is(.dashboard-content, [role="dialog"], dialog, .auth-page,
-    .workspace-registration-page, .rh-password-page) :is(button, a)[data-ui-action="compact"][aria-label] {
+    .workspace-registration-page, .rh-password-page) :is(
+      :is(button, a)[data-ui-action="compact"],
+      button[type="button"]:is([aria-label], [title]):has(> svg.lucide:only-child)
+    ) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -24,6 +27,7 @@
     min-width: var(--ui-icon-target);
     min-height: var(--ui-icon-target);
     max-width: var(--ui-icon-target);
+    max-height: var(--ui-icon-target);
     margin-block: 0;
     padding: 0;
     gap: 0;
@@ -40,47 +44,17 @@
     margin: 0;
   }
 
-  :root:root .dashboard-content :is(.agents-page, .users-page)
-    :is(.agents-hero-actions, .users-hero-actions, .agents-filter-panel,
-      .users-filters-panel, .agents-list-panel, .users-table-card) {
-    --ui-action-radius: 6px 0 6px 0;
+  :root:root :is(.dashboard-content, [role="dialog"], dialog)
+    :is(button, a) > svg.lucide {
+    width: var(--ui-action-glyph);
+    height: var(--ui-action-glyph);
+    flex: 0 0 var(--ui-action-glyph);
   }
 
-  :root:root .dashboard-content :is(.agents-page, .users-page)
-    :is(.agents-hero-actions, .users-hero-actions, .agents-filter-panel,
-      .users-filters-panel, .agents-list-panel, .users-table-card) button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    box-sizing: border-box;
-    border-radius: var(--ui-action-radius);
-  }
-
-  :root:root .dashboard-content :is(.agents-page, .users-page)
-    :is(.agent-row-actions, .users-actions) {
-    --ui-icon-target: 28px;
+  :root:root .dashboard-content :is(.agent-row-actions, .users-actions, .payroll-row-actions) {
     display: flex;
     align-items: center;
     gap: 6px;
-  }
-
-  :root:root .dashboard-content :is(.agents-page, .users-page)
-    :is(.agent-row-actions, .users-actions) > button {
-    flex: 0 0 var(--ui-icon-target);
-    width: var(--ui-icon-target);
-    min-width: var(--ui-icon-target);
-    max-width: var(--ui-icon-target);
-    height: var(--ui-icon-target);
-    min-height: var(--ui-icon-target);
-    max-height: var(--ui-icon-target);
-    padding: 0;
-  }
-
-  @media (pointer: coarse) {
-    :root:root .dashboard-content :is(.agents-page, .users-page)
-      :is(.agent-row-actions, .users-actions) {
-      --ui-icon-target: 44px;
-    }
   }
 
   :root:root :is(.dashboard-content, [role="dialog"], dialog) [data-ui-action="compact"][aria-label] {
@@ -345,8 +319,13 @@
 @media screen and (max-width: 767px), screen and (pointer: coarse) {
   :root:root {
     --ui-control-height: 44px;
-    --ui-icon-target: 44px;
     --ui-field-font: 1rem;
+  }
+}
+
+@media screen and (pointer: coarse) {
+  :root:root {
+    --ui-icon-target: 44px;
   }
 }
 

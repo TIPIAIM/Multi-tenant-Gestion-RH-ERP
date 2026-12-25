@@ -1,3 +1,4 @@
+import { downloadFile, type DownloadOptions } from "../../lib/download-file";
 import { api } from "../../lib/api";
 import type { ApiSuccess } from "../auth/auth.types";
 import type {
@@ -63,16 +64,6 @@ export async function deleteEvaluation(evaluationId: string): Promise<void> {
   await api.delete(`/evaluations/${evaluationId}`);
 }
 
-export async function downloadEvaluationsCsv(params: EvaluationListParams): Promise<void> {
-  const response = await api.get<Blob>("/evaluations/export.csv", {
-    params,
-    responseType: "blob",
-  });
-
-  const blobUrl = URL.createObjectURL(response.data);
-  const anchor = document.createElement("a");
-  anchor.href = blobUrl;
-  anchor.download = "evaluations-fades-rh.csv";
-  anchor.click();
-  URL.revokeObjectURL(blobUrl);
+export function downloadEvaluationsCsv(params: EvaluationListParams, options?: DownloadOptions): Promise<void> {
+  return downloadFile('/evaluations/export.csv', 'evaluations-fades-rh.csv', options, params);
 }

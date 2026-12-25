@@ -1,13 +1,13 @@
+import CommunicationDownloadControl from "./CommunicationDownloadControl";
 import { useChangedInputs } from "../../lib/use-changed-inputs";
 import { useEffect, useRef, useState } from "react";
-import { Download, LoaderCircle, Play, Pause } from "lucide-react";
+import { LoaderCircle, Play, Pause } from "lucide-react";
 import { useAuth } from "../../features/auth/auth.context";
 import { getCommunicationAttachmentPreview } from "../../features/piece-transfers/piece-transfer.api";
 
-export default function CommunicationAudioAttachment({ transferId, messageId, index, attachment, onDownload }: {
+export default function CommunicationAudioAttachment({ transferId, messageId, index, attachment }: {
   transferId: string; messageId?: string; index: number;
-  attachment: { originalFileName: string; mimeType?: string; status?: string; canView: boolean; canDownload: boolean };
-  onDownload: () => void;
+  attachment: { originalFileName: string; mimeType?: string; status?: string; bytes?: number; canView: boolean; canDownload: boolean };
 }) {
   const { user } = useAuth();
   const [preview, setPreview] = useState<{ key: string; url: string } | null>(null);
@@ -95,7 +95,7 @@ export default function CommunicationAudioAttachment({ transferId, messageId, in
         <svg viewBox="0 0 128 28" preserveAspectRatio="none" aria-hidden="true">{bars.map((value, bar) => { const height = 3 + value * 23; return <rect key={bar} x={bar * 4} y={(28 - height) / 2} width={2.5} height={height} rx={1.25} className={duration > 0 && bar / 32 < position / duration ? "is-played" : ""}/>; })}</svg>
       </button>
       <button type="button" className="communication-audio-speed" aria-label={`Vitesse de lecture ${speed} fois`} disabled={!url} onClick={event => { event.stopPropagation(); const next = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1; setSpeed(next); if (audioRef.current) audioRef.current.playbackRate = next; }}>{speed}×</button>
-      {attachment.canDownload && attachment.status !== "DELETED" && <button type="button" className="communication-audio-download" aria-label={`Télécharger ${attachment.originalFileName}`} title="Télécharger" onClick={event => { event.stopPropagation(); onDownload(); }}><Download size={15}/></button>}
+      {attachment.canDownload && attachment.status !== "DELETED" && <CommunicationDownloadControl transferId={transferId} messageId={messageId} index={index} fileName={attachment.originalFileName} bytes={attachment.bytes} buttonClassName="communication-audio-download" />}
     </div>
     <div className="communication-audio-compact-meta" onClick={event => event.stopPropagation()}><span>{!allowed ? "Vocal indisponible" : loading && !url ? "Chargement…" : `${time(position)} / ${duration ? time(duration) : "—"}`}</span><input type="range" aria-label="Position dans le vocal" min={0} max={duration || 1} step={.1} value={Math.min(position, duration || 1)} disabled={!allowed || !url || !duration} onChange={event => { const value = Number(event.target.value); if (audioRef.current) audioRef.current.currentTime = value; setPosition(value); }}/></div>
     {error && <small role="alert">Lecture indisponible. Cliquez pour réessayer ou téléchargez le vocal.</small>}

@@ -1,3 +1,4 @@
+import CommunicationDownloadControl from "./CommunicationDownloadControl";
 import { useChangedInputs } from "../../lib/use-changed-inputs";
 import { shortDate, dateTime, timeOnly } from "./communication-formatters";
 import CommunicationAvatar from "./CommunicationAvatar";
@@ -44,8 +45,6 @@ import {
   deleteMessageFileAsAdmin,
   deletePieceTransferMessageAsAdmin,
   deleteTransferRootFileAsAdmin,
-  downloadPieceTransferFile,
-  downloadPieceTransferMessageFile,
   getAdminCommunicationFiles,
   getAdminCommunicationMessages,
   getAdminCommunicationOverview,
@@ -181,8 +180,6 @@ export default function PieceTransfersPage() {
       setWorkspace("CHATS"); setSelectedTransferId(conversation);
     }
   }
-  const [fileAction, setFileAction] = useState<"VIEW" | "DOWNLOAD" | null>(null);
-  const [adminFileAction, setAdminFileAction] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const statsQuery = useQuery({
@@ -401,22 +398,6 @@ export default function PieceTransfersPage() {
     setViewer({ source, userId: user?.id });
   }
 
-  async function handleDownload(
-    transferId: string,
-    fileName: string,
-  ): Promise<void> {
-    setActionError(null);
-    setFileAction("DOWNLOAD");
-    try {
-      await downloadPieceTransferFile(transferId, fileName);
-      await queryClient.invalidateQueries({ queryKey: ["piece-transfers"] });
-    } catch (error) {
-      setActionError(getApiErrorMessage(error));
-    } finally {
-      setFileAction(null);
-    }
-  }
-
   async function handleRevoke(transferId: string): Promise<void> {
     if (
       await confirm(
@@ -453,27 +434,6 @@ export default function PieceTransfersPage() {
     if (item.fileStatus !== "AVAILABLE" || (item.kind === "MESSAGE" && !item.messageId)) return;
     handleView({ transferId: item.transferId, messageId: item.kind === "MESSAGE" ? item.messageId : undefined,
       index: item.fileIndex, fileName: item.fileName, mimeType: item.mimeType, bytes: item.bytes, canDownload: true });
-  }
-
-  async function handleAdminFileDownload(item: PieceTransferAdminFile): Promise<void> {
-    setAdminFileAction(`download:${item.id}`);
-    setActionError(null);
-    try {
-      if (item.kind === "TRANSFER") {
-        await downloadPieceTransferFile(item.transferId, item.fileName);
-      } else if (item.messageId) {
-        await downloadPieceTransferMessageFile(
-          item.transferId,
-          item.messageId,
-          item.fileIndex ?? 0,
-          item.fileName,
-        );
-      }
-    } catch (error) {
-      setActionError(getApiErrorMessage(error));
-    } finally {
-      setAdminFileAction(null);
-    }
   }
 
   const tools = (
@@ -515,9 +475,9 @@ export default function PieceTransfersPage() {
           </nav>
           <label className="piece-transfer-conversation-search"><Search size={17}/><input aria-label="Rechercher mes éléments" placeholder="Rechercher…" value={filesSearch} onChange={(event) => { setFilesSearch(event.target.value); setFilesPage(1); }}/></label>
           {(actionError || (workspace === "FILES" ? myFilesQuery.isError : myMessagesQuery.isError)) && <div className="piece-transfer-error" role="alert">{actionError || getApiErrorMessage(workspace === "FILES" ? myFilesQuery.error : myMessagesQuery.error)}</div>}
-          {(workspace === "FILES" ? myFilesQuery.isLoading : myMessagesQuery.isLoading) ? <div className="piece-transfer-chat-list-state" role="status"><LoaderCircle className="is-spinning" size={22}/><span>Chargement…</span></div> : workspace === "FILES" ? <AdminFilesView items={myFilesQuery.data?.items ?? []} action={adminFileAction} deleting={false} onView={handleAdminFileView} onDownload={handleAdminFileDownload}/> : <AdminMessagesView items={myMessagesQuery.data?.items ?? []} onOpen={setSelectedTransferId}/>}
+          {(workspace === "FILES" ? myFilesQuery.isLoading : myMessagesQuery.isLoading) ? <div className="piece-transfer-chat-list-state" role="status"><LoaderCircle className="is-spinning" size={22}/><span>Chargement…</span></div> : workspace === "FILES" ? <AdminFilesView items={myFilesQuery.data?.items ?? []} deleting={false} onView={handleAdminFileView}/> : <AdminMessagesView items={myMessagesQuery.data?.items ?? []} onOpen={setSelectedTransferId}/>}
           <AdminPagination page={(workspace === "FILES" ? myFilesQuery.data : myMessagesQuery.data)?.pagination.page ?? 1} pages={(workspace === "FILES" ? myFilesQuery.data : myMessagesQuery.data)?.pagination.pages ?? 1} onPage={setFilesPage}/>
-          {selectedTransferId && <PieceTransferDetailsDrawer transferId={selectedTransferId} pendingAction={revokeMutation.isPending ? "REVOKE" : fileAction} error={detailError} onClose={() => setSelectedTransferId(null)} onView={handleView} onDownload={handleDownload} onRevoke={handleRevoke}/>}
+          {selectedTransferId && <PieceTransferDetailsDrawer transferId={selectedTransferId} pendingAction={revokeMutation.isPending ? "REVOKE" : null} error={detailError} onClose={() => setSelectedTransferId(null)} onView={handleView} onRevoke={handleRevoke}/>}
         </section>
       ) : workspace === "CHATS" ? (
         <section
@@ -600,14 +560,14 @@ export default function PieceTransfersPage() {
           <PieceTransferDetailsDrawer
             embedded
             transferId={selectedTransferId}
-            pendingAction={revokeMutation.isPending ? "REVOKE" : fileAction}
+            pendingAction={revokeMutation.isPending ? "REVOKE" : null}
             error={detailError}
             onClose={() => {
               setSelectedTransferId(null);
               setActionError(null);
             }}
             onView={handleView}
-            onDownload={handleDownload}
+
             onRevoke={handleRevoke}
           />
         </section>
@@ -699,10 +659,10 @@ export default function PieceTransfersPage() {
           ) : (
             <AdminFilesView
               items={adminFilesQuery.data?.items ?? []}
-              action={adminFileAction}
+
               deleting={adminDeleteFileMutation.isPending}
               onView={handleAdminFileView}
-              onDownload={handleAdminFileDownload}
+
               onDelete={handleAdminDeleteFile}
             />
           )}
@@ -726,11 +686,11 @@ export default function PieceTransfersPage() {
           {selectedTransferId && (
             <PieceTransferDetailsDrawer
               transferId={selectedTransferId}
-              pendingAction={revokeMutation.isPending ? "REVOKE" : fileAction}
+              pendingAction={revokeMutation.isPending ? "REVOKE" : null}
               error={detailError}
               onClose={() => setSelectedTransferId(null)}
               onView={handleView}
-              onDownload={handleDownload}
+
               onRevoke={handleRevoke}
             />
           )}
@@ -856,17 +816,13 @@ function AdminMessagesView({
 
 function AdminFilesView({
   items,
-  action,
   deleting,
   onView,
-  onDownload,
   onDelete,
 }: {
   items: PieceTransferAdminFile[];
-  action: string | null;
   deleting: boolean;
   onView: (item: PieceTransferAdminFile) => Promise<void>;
-  onDownload: (item: PieceTransferAdminFile) => Promise<void>;
   onDelete?: (item: PieceTransferAdminFile) => void;
 }) {
   if (items.length === 0) {
@@ -885,22 +841,18 @@ function AdminFilesView({
           <div>
             <button
               type="button"
-              disabled={item.fileStatus === "DELETED" || Boolean(action)}
+              disabled={item.fileStatus === "DELETED"}
               onClick={() => void onView(item)}
               aria-label={`Voir ${item.fileName}`}
               title="Voir"
             >
-              {action === `view:${item.id}` ? <LoaderCircle size={15} className="is-spinning" /> : <Eye size={15} />}
+              <Eye size={15} />
             </button>
-            <button
-              type="button"
-              disabled={item.fileStatus === "DELETED" || Boolean(action)}
-              onClick={() => void onDownload(item)}
-              aria-label={`Télécharger ${item.fileName}`}
-              title="Télécharger"
-            >
-              {action === `download:${item.id}` ? <LoaderCircle size={15} className="is-spinning" /> : <Download size={15} />}
-            </button>
+            {item.fileStatus !== "DELETED" && (item.kind === "TRANSFER" || item.messageId) && (
+              <CommunicationDownloadControl transferId={item.transferId}
+                messageId={item.kind === "TRANSFER" ? undefined : item.messageId} index={item.fileIndex}
+                fileName={item.fileName} bytes={item.bytes} />
+            )}
             {onDelete && <button
               type="button"
               className="is-danger"

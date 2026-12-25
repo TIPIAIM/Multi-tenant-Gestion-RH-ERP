@@ -10,7 +10,8 @@
 .comm-file-viewer::backdrop { background: #102720a0; }
 .comm-reader-shell { height: 100%; display: flex; flex-direction: column; min-height: 0; background: #fff; font-size: 13px; }
 .comm-reader-header { flex: 0 0 auto; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--reader-line); }
-.comm-reader-header > div { flex: 1; min-width: 0; }
+.comm-reader-header > div:not(.download-control) { flex: 1; min-width: 0; }
+.comm-reader-header > .download-control { max-width: min(40%, 14rem); }
 .comm-reader-header strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; font-weight: 650; }
 .comm-reader-header small { display: block; font-size: 11px; color: var(--reader-muted); margin-top: 2px; }
 .comm-file-viewer button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid transparent; padding: 6px; background: transparent; color: var(--reader-accent); border-radius: var(--reader-radius); min-width: 36px; min-height: 36px; cursor: pointer; font: inherit; flex-shrink: 0; }
@@ -51,7 +52,7 @@
   .comm-file-viewer { width: 100vw; height: 100dvh; margin: 0; border: 0; border-radius: 0; }
   .comm-reader-header { padding: max(4px, env(safe-area-inset-top)) 6px 4px; }
   .comm-file-viewer button { min-width: 44px; min-height: 44px; }
-  .comm-reader-header button:last-child { display: none; }
+  .comm-reader-header > .comm-reader-close { display: none; }
   .comm-reader-controls { padding: 6px; gap: 5px; }
   .comm-reader-search { flex-basis: 100%; min-height: 44px; }
   .comm-reader-search input { font-size: 16px; }

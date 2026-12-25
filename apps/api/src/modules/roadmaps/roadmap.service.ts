@@ -1,6 +1,6 @@
-import fs from "node:fs";
 import { Types, type SortOrder } from "mongoose";
 import { AppError } from "../../core/errors/app-error.js";
+import { removeKpiEvidence, uploadKpiEvidence } from "../files/kpi-storage.js";
 import type { TenantDocument } from "../tenants/tenant.types.js";
 import {
   assertCanManageRoadmap,
@@ -382,34 +382,6 @@ function assertCanDeleteRoadmap(actor: RoadmapActor): void {
   }
 }
 
-function collectKpiStoragePaths(roadmap: RoadmapDocument): string[] {
-  const paths: string[] = [];
-
-  roadmap.items.forEach((item: any) => {
-    const storagePath = item?.kpiFile?.storagePath;
-
-    if (typeof storagePath === "string" && storagePath.trim()) {
-      paths.push(storagePath);
-    }
-  });
-
-  return [...new Set(paths)];
-}
-
-function removeKpiFilesQuietly(paths: string[]): void {
-  paths.forEach((storagePath) => {
-    try {
-      if (fs.existsSync(storagePath)) {
-        fs.unlinkSync(storagePath);
-      }
-    } catch {
-      // La suppression du fichier ne doit pas faire échouer la suppression métier.
-      // Le fichier orphelin pourra être nettoyé par une maintenance technique.
-    }
-  });
-}
-
- //
 export async function createRoadmap(
   tenant: TenantDocument,
   actor: RoadmapActor,
@@ -696,7 +668,7 @@ export async function deleteRoadmap(
   assertCanDeleteRoadmap(actor);
 
   const roadmap = await getRoadmapOrThrow(tenant, id, true);
-  const filePaths = collectKpiStoragePaths(roadmap);
+  const files = roadmap.items.flatMap((item) => item.kpiFile ? [item.kpiFile] : []);
   const deletedId = roadmap.id;
 
   await RoadmapActivityModel.deleteMany({
@@ -706,7 +678,11 @@ export async function deleteRoadmap(
 
   await roadmap.deleteOne();
 
-  removeKpiFilesQuietly(filePaths);
+  const scope = { tenantId: String(tenant._id), module: "roadmaps" as const, recordId: deletedId };
+  for (const file of files) {
+    await removeKpiEvidence(scope, { originalName: file.originalFileName,
+      storagePublicId: file.storagePublicId, storedFileName: file.storedFileName, mimeType: file.mimeType });
+  }
 
   return {
     deleted: true,
@@ -911,11 +887,9 @@ export async function submitItemKpi(
     item.reviewStatus ===
     "NEEDS_DISCUSSION";
 
-  const previousFilePath =
-    file &&
-    item.kpiFile?.storagePath
-      ? item.kpiFile.storagePath
-      : undefined;
+  const previousFile = file ? item.kpiFile : undefined;
+  const scope = { tenantId: String(tenant._id), module: "roadmaps" as const, recordId: roadmapId };
+  const storagePublicId = file ? await uploadKpiEvidence(scope, file.originalname, file.buffer) : undefined;
 
   const now = new Date();
 
@@ -934,8 +908,8 @@ export async function submitItemKpi(
       originalFileName:
         file.originalname,
       storedFileName:
-        file.filename,
-      storagePath: file.path,
+        storagePublicId!.split("/").at(-1)!,
+      storagePublicId,
       mimeType: file.mimetype,
       sizeBytes: file.size,
       uploadedAt: now,
@@ -959,13 +933,13 @@ export async function submitItemKpi(
 
   await roadmap.save();
 
-  if (
-    previousFilePath &&
-    previousFilePath !== file?.path
-  ) {
-    removeKpiFilesQuietly([
-      previousFilePath,
-    ]);
+  if (previousFile) {
+    await removeKpiEvidence(scope, {
+      originalName: previousFile.originalFileName,
+      mimeType: previousFile.mimeType,
+      storedFileName: previousFile.storedFileName,
+      storagePublicId: previousFile.storagePublicId,
+    });
   }
 
   await activity({
@@ -1103,15 +1077,18 @@ export async function getKpiFile(
   actor: RoadmapActor,
   roadmapId: string,
   itemId: string,
-): Promise<{ path: string; originalName: string; mimeType: string }> {
+) {
   const roadmap = await getRoadmapOrThrow(tenant, roadmapId, true);
   assertCanReadRoadmap(actor, roadmap);
 
   const item = getRoadmapItemOrThrow(roadmap, itemId);
-  if (!item?.kpiFile?.storagePath) throw new AppError("Aucune pièce KPI n'est disponible.", 404, "ROADMAP_KPI_FILE_NOT_FOUND");
-  if (!fs.existsSync(item.kpiFile.storagePath)) throw new AppError("Le fichier KPI est introuvable sur le serveur.", 404, "ROADMAP_KPI_FILE_MISSING");
-
-  return { path: item.kpiFile.storagePath, originalName: item.kpiFile.originalFileName, mimeType: item.kpiFile.mimeType };
+  if (!item.kpiFile) throw new AppError("Aucune pièce KPI n'est disponible.", 404, "ROADMAP_KPI_FILE_NOT_FOUND");
+  return {
+    originalName: item.kpiFile.originalFileName,
+    mimeType: item.kpiFile.mimeType,
+    storedFileName: item.kpiFile.storedFileName,
+    storagePublicId: item.kpiFile.storagePublicId,
+  };
 }
 
 export async function listRoadmapActivities(
@@ -1137,4 +1114,3 @@ export async function listRoadmapActivities(
     createdAt: record.createdAt?.toISOString(),
   }));
 }
- 

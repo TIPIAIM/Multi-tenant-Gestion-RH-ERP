@@ -1,4 +1,5 @@
- import { api } from "../../lib/api";
+import { downloadFile, type DownloadOptions } from "../../lib/download-file";
+import { api } from "../../lib/api";
 import type { ApiSuccess } from "../auth/auth.types";
 import type {
   CreateRoadmapInput,
@@ -194,29 +195,11 @@ export async function getRoadmapActivities(
   return response.data.data.activities;
 }
 
-export async function downloadRoadmapKpiFile(
+export function downloadRoadmapKpiFile(
   roadmapId: string,
   itemId: string,
   fileName: string,
+  options?: DownloadOptions,
 ): Promise<void> {
-  const response = await api.get<Blob>(
-    `/roadmaps/${roadmapId}/items/${itemId}/kpi-file`,
-    {
-      responseType: "blob",
-      timeout: 90_000,
-    },
-  );
-
-  const url = URL.createObjectURL(new Blob([response.data]));
-
-  try {
-    const anchor = window.document.createElement("a");
-    anchor.href = url;
-    anchor.download = fileName;
-    window.document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-  } finally {
-    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-  }
+  return downloadFile(`/roadmaps/${roadmapId}/items/${itemId}/kpi-file`, fileName, options);
 }

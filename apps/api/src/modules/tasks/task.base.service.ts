@@ -1,6 +1,4 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
-import { extname, resolve } from "node:path";
+import { removeKpiEvidence, uploadKpiEvidence } from "../files/kpi-storage.js";
 import { Types } from "mongoose";
 import { AppError } from "../../core/errors/app-error.js";
 import { AgentModel } from "../agents/agent.model.js";
@@ -60,13 +58,6 @@ type AssignedAgentOrg = {
   directionId: Types.ObjectId;
   serviceId: Types.ObjectId | null;
 };
-
-const taskKpiStorageRoot = resolve(
-  process.cwd(),
-  "storage",
-  "private",
-  "task-kpis",
-);
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -1291,20 +1282,6 @@ export async function submitTaskKpiValue(
   return serializeTask(task, actor);
 }
 
-async function removePrivateFileSafely(
-  storagePath?: string,
-): Promise<void> {
-  if (!storagePath) return;
-
-  const absolutePath = resolve(storagePath);
-
-  if (!absolutePath.startsWith(taskKpiStorageRoot)) {
-    return;
-  }
-
-  await unlink(absolutePath).catch(() => undefined);
-}
-
 export async function uploadTaskKpiFile(
   tenant: TenantDocument,
   actor: TaskActor,
@@ -1330,37 +1307,15 @@ export async function uploadTaskKpiFile(
     );
   }
 
-  const tenantFolder = resolve(
-    taskKpiStorageRoot,
-    tenant._id.toString(),
-    task._id.toString(),
-  );
-
-  await mkdir(tenantFolder, {
-    recursive: true,
-  });
-
-  const extension =
-    extname(file.originalname).toLowerCase();
-
-  const fileName =
-    `${kpi._id.toString()}-${randomUUID()}${extension}`;
-
-  const storagePath = resolve(
-    tenantFolder,
-    fileName,
-  );
-
-  await writeFile(storagePath, file.buffer);
-
-  const previousStoragePath =
-    kpi.file?.storagePath;
+  const scope = { tenantId: String(tenant._id), module: "tasks" as const, recordId: taskId };
+  const storagePublicId = await uploadKpiEvidence(scope, file.originalname, file.buffer);
+  const previousFile = kpi.file;
 
   kpi.file = {
     originalName: file.originalname,
     mimeType: file.mimetype,
     size: file.size,
-    storagePath,
+    storagePublicId,
     uploadedAt: new Date(),
     uploadedByUserId: actor.userId,
   };
@@ -1374,9 +1329,7 @@ export async function uploadTaskKpiFile(
 
   await task.save();
 
-  await removePrivateFileSafely(
-    previousStoragePath,
-  );
+  if (previousFile) await removeKpiEvidence(scope, previousFile);
 
   await recordTaskActivity({
     tenant,
@@ -1395,11 +1348,7 @@ export async function getTaskKpiFileForDownload(
   actor: TaskActor,
   taskId: string,
   kpiId: string,
-): Promise<{
-  absolutePath: string;
-  originalName: string;
-  mimeType: string;
-}> {
+) {
   const task = await getTaskDocumentOrThrow(
     tenant,
     taskId,
@@ -1410,7 +1359,7 @@ export async function getTaskKpiFileForDownload(
 
   const kpi = getKpiOrThrow(task, kpiId);
 
-  if (!kpi.file?.storagePath) {
+  if (!kpi.file) {
     throw new AppError(
       "Aucune pièce KPI n'est disponible pour ce résultat.",
       404,
@@ -1419,7 +1368,8 @@ export async function getTaskKpiFileForDownload(
   }
 
   return {
-    absolutePath: kpi.file.storagePath,
+    storagePath: kpi.file.storagePath,
+    storagePublicId: kpi.file.storagePublicId,
     originalName: kpi.file.originalName,
     mimeType: kpi.file.mimeType,
   };

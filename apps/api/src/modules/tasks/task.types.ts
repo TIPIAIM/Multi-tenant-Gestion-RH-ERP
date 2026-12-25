@@ -48,7 +48,8 @@ export interface TaskKpiFileEvidence {
   originalName: string;
   mimeType: string;
   size: number;
-  storagePath: string;
+  storagePath?: string;
+  storagePublicId?: string;
   uploadedAt: Date;
   uploadedByUserId: Types.ObjectId;
 }

@@ -18,7 +18,8 @@ const kpiFileSchema = new Schema<RoadmapKpiFile>(
   {
     originalFileName: { type: String, required: true, trim: true, maxlength: 240 },
     storedFileName: { type: String, required: true, trim: true, maxlength: 260 },
-    storagePath: { type: String, required: true, trim: true, maxlength: 600, select: false },
+    storagePath: { type: String, trim: true, maxlength: 600, select: false },
+    storagePublicId: { type: String, trim: true, maxlength: 255 },
     mimeType: { type: String, required: true, trim: true, maxlength: 120 },
     sizeBytes: { type: Number, required: true, min: 1 },
     uploadedAt: { type: Date, required: true },

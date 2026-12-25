@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck, LogOut } from "lucide-react";
+import { Eye, EyeOff, KeyRound, LockKeyhole, LogOut } from "lucide-react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../../features/auth/auth.context";
 import { getApiErrorMessage } from "../../features/auth/auth.api";
@@ -40,8 +40,7 @@ export default function ChangePasswordPage() {
 
   return <main className="rh-password-page">
     <section className="rh-password-card" aria-labelledby="rh-password-heading">
-      <div className="rh-password-mark"><ShieldCheck size={22} aria-hidden="true" /></div>
-      <h1 id="rh-password-heading">{required ? "Sécurisez votre compte" : "Modifier le mot de passe"}</h1>
+       <h1 id="rh-password-heading">{required ? "Sécurisez votre compte" : "Modifier le mot de passe"}</h1>
       <p>{required ? "Choisissez un nouveau mot de passe avant d’accéder à votre espace RH." : "Vos autres sessions seront fermées après cette modification."}</p>
       <div className="rh-password-account">{user.email}</div>
       <form onSubmit={submit}>

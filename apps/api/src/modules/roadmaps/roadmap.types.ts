@@ -39,7 +39,8 @@ export type RoadmapActivityAction = (typeof roadmapActivityActions)[number];
 export interface RoadmapKpiFile {
   originalFileName: string;
   storedFileName: string;
-  storagePath: string;
+  storagePath?: string;
+  storagePublicId?: string;
   mimeType: string;
   sizeBytes: number;
   uploadedAt: Date;
@@ -124,7 +125,7 @@ export interface RoadmapActivity {
 export type RoadmapDocument = HydratedDocument<Roadmap>;
 export type RoadmapActivityDocument = HydratedDocument<RoadmapActivity>;
 
-export type PublicRoadmapKpiFile = Omit<RoadmapKpiFile, "storagePath" | "uploadedByUserId" | "uploadedAt"> & {
+export type PublicRoadmapKpiFile = Omit<RoadmapKpiFile, "storagePath" | "storagePublicId" | "uploadedByUserId" | "uploadedAt"> & {
   uploadedAt: string;
   uploadedByUserId: string;
 };

@@ -1,3 +1,4 @@
+import DownloadControl from "../../components/DownloadControl";
 import { useTaskDialog } from "./use-task-dialog";
 const taskDateFormatter1 = new Intl.DateTimeFormat("fr-FR", {
     day: "2-digit",
@@ -22,7 +23,6 @@ import {
   CalendarClock,
   CheckCircle2,
   CircleAlert,
-  Download,
   FileCheck2,
   FileText,
   Hash,
@@ -366,23 +366,6 @@ export default function TaskDetailsDrawer({
       },
     });
 
-  const downloadKpiMutation =
-    useMutation({
-      mutationFn: async ({
-        kpi,
-      }: {
-        kpi: TaskKpi;
-      }) => {
-        if (!kpi.file) return;
-
-        await downloadTaskKpiFile(
-          task.id,
-          kpi.id,
-          kpi.file.originalName,
-        );
-      },
-    });
-
   const progressError =
     progressMutation.isError
       ? getApiErrorMessage(
@@ -400,8 +383,7 @@ export default function TaskDetailsDrawer({
   const kpiError = useMemo(() => {
     const error =
       scalarKpiMutation.error ??
-      fileKpiMutation.error ??
-      downloadKpiMutation.error;
+      fileKpiMutation.error;
 
     return error
       ? getApiErrorMessage(error)
@@ -409,7 +391,6 @@ export default function TaskDetailsDrawer({
   }, [
     scalarKpiMutation.error,
     fileKpiMutation.error,
-    downloadKpiMutation.error,
   ]);
 
   const handleProgressSubmit:
@@ -914,26 +895,14 @@ export default function TaskDetailsDrawer({
                               </div>
 
                               {kpi.canDownload ? (
-                                <button
-                                  type="button"
-                                  disabled={
-                                    downloadKpiMutation.isPending
-                                  }
-                                  onClick={() =>
-                                    void downloadKpiMutation.mutateAsync(
-                                      {
-                                        kpi,
-                                      },
-                                    )
-                                  }
-                                 aria-busy={downloadKpiMutation.isPending}>
-                                  <Download
-                                    size={15}
-                                  />
-                                  <span>
-                                    Télécharger
-                                  </span>
-                                </button>
+                                <DownloadControl
+                                  key={kpi.file.uploadedAt}
+                                  fileName={kpi.file.originalName}
+                                  bytes={kpi.file.size}
+                                  download={(options) => downloadTaskKpiFile(
+                                    task.id, kpi.id, kpi.file!.originalName, options,
+                                  )}
+                                />
                               ) : (
                                 <small>
                                   Téléchargement

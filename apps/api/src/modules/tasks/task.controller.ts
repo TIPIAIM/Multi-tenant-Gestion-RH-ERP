@@ -4,6 +4,7 @@ import type {
   Response,
 } from "express";
 import { AppError } from "../../core/errors/app-error.js";
+import { sendKpiEvidence } from "../files/kpi-storage.js";
 import {
   resolveTaskActor,
 } from "./task.access.js";
@@ -416,17 +417,7 @@ export async function downloadTaskKpiFileController(
         kpiId,
       );
 
-    response.type(file.mimeType);
-
-    response.download(
-      file.absolutePath,
-      file.originalName,
-      (error) => {
-        if (error && !response.headersSent) {
-          next(error);
-        }
-      },
-    );
+    await sendKpiEvidence(response, { tenantId: String(tenant._id), module: "tasks", recordId: id }, file);
   } catch (error) {
     next(error);
   }

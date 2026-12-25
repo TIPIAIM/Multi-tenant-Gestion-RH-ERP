@@ -1,3 +1,4 @@
+import { downloadFile, type DownloadOptions } from "../../lib/download-file";
 import {
   api,
 } from "../../lib/api";
@@ -257,95 +258,14 @@ export async function updatePieceTransferMessage(
   return response.data.data.message;
 }
 
-async function fetchBlob(
-  endpoint:
-    string,
-): Promise<Blob> {
-  const response =
-    await api.get<
-      Blob
-    >(
-      endpoint,
-      {
-        responseType:
-          "blob",
-      },
-    );
-
-  return response.data;
+export function downloadPieceTransferFile(transferId: string, fileName: string, options?: DownloadOptions) {
+  return downloadFile(`${BASE}/${transferId}/download`, fileName, options);
 }
 
-async function downloadBlob(
-  blobPromise:
-    Promise<Blob>,
-  fileName:
-    string,
-): Promise<void> {
-  const blob =
-    await blobPromise;
-
-  const url =
-    URL.createObjectURL(
-      blob,
-    );
-
-  const anchor =
-    document.createElement(
-      "a",
-    );
-
-  anchor.href =
-    url;
-
-  anchor.download =
-    fileName ||
-    "piece";
-
-  anchor.style.display =
-    "none";
-
-  document.body.appendChild(
-    anchor,
-  );
-
-  anchor.click();
-  anchor.remove();
-
-  URL.revokeObjectURL(
-    url,
-  );
-}
-
-export async function downloadPieceTransferFile(
-  transferId:
-    string,
-  fileName:
-    string,
-): Promise<void> {
-  return downloadBlob(
-    fetchBlob(
-      `${BASE}/${transferId}/download`,
-    ),
-    fileName,
-  );
-}
-
-export async function downloadPieceTransferMessageFile(
-  transferId:
-    string,
-  messageId:
-    string,
-  fileIndex:
-    number,
-  fileName:
-    string,
-): Promise<void> {
-  return downloadBlob(
-    fetchBlob(
-      `${BASE}/${transferId}/messages/${messageId}/files/${fileIndex}/download`,
-    ),
-    fileName,
-  );
+export function downloadPieceTransferMessageFile(
+  transferId: string, messageId: string, fileIndex: number, fileName: string, options?: DownloadOptions,
+) {
+  return downloadFile(`${BASE}/${transferId}/messages/${messageId}/files/${fileIndex}/download`, fileName, options);
 }
 
 export async function revokePieceTransfer(

@@ -1,9 +1,10 @@
+import CommunicationDownloadControl from "./CommunicationDownloadControl";
 import { useChangedInputs } from "../../lib/use-changed-inputs";
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, ChevronLeft, ChevronRight, Download, FileText, LoaderCircle, Minus, Plus, RotateCcw, Search, X } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, FileText, LoaderCircle, Minus, Plus, RotateCcw, Search, X } from "lucide-react";
 import { getApiErrorMessage } from "../../features/auth/auth.api";
-import { downloadPieceTransferFile, downloadPieceTransferMessageFile, getCommunicationAttachmentPreview } from "../../features/piece-transfers/piece-transfer.api";
+import { getCommunicationAttachmentPreview } from "../../features/piece-transfers/piece-transfer.api";
 import { hasPdfSignature, previewKind, sameCommunicationFile, type CommunicationFileSource } from "./communication-document-utils";
 import type { OfficePreview } from "./communication-office-preview";
 import "./communication-file-viewer.css";
@@ -52,8 +53,6 @@ export default function CommunicationFileViewer({ source, onClose, onAccess, onN
   const [state, setState] = useState<State>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [zoom, setZoom] = useState(1);
-  const [downloading, setDownloading] = useState(false);
-  const [downloadError, setDownloadError] = useState("");
   const [mediaFailed, setMediaFailed] = useState(false);
   const onAccessRef = useRef(onAccess);
   useLayoutEffect(() => {
@@ -102,35 +101,25 @@ export default function CommunicationFileViewer({ source, onClose, onAccess, onN
     void load();
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
   }, [source, attempt]);
-  async function download() {
-    if (!source.canDownload || downloading) return;
-    setDownloading(true); setDownloadError("");
-    try {
-      if (source.messageId) await downloadPieceTransferMessageFile(source.transferId, source.messageId, source.index ?? 0, source.fileName);
-      else await downloadPieceTransferFile(source.transferId, source.fileName);
-      onAccessRef.current();
-    } catch (error) { setDownloadError(getApiErrorMessage(error)); }
-    finally { setDownloading(false); }
-  }
+
   const content = state.status === "ready" ? state.content : undefined;
   const galleryItems = source.galleryItems ?? [];
   const galleryIndex = galleryItems.findIndex(item => sameCommunicationFile(item, source));
   function navigateImage(offset: number) {
     const item = galleryItems[galleryIndex + offset];
-    if (galleryIndex >= 0 && item && !downloading) onNavigate?.({ ...item, galleryItems });
+    if (galleryIndex >= 0 && item) onNavigate?.({ ...item, galleryItems });
   }
   return createPortal(<dialog ref={dialog} className="comm-file-viewer" aria-label={`Lecture de ${source.fileName}`} onCancel={event => { event.preventDefault(); onClose(); }} onKeyDown={event => { if (event.key === "Escape" || event.key === "Tab") event.stopPropagation(); }}>
     <div className="comm-reader-shell">
-      <header className="comm-reader-header"><button type="button" autoFocus onClick={onClose} aria-label="Retour à la discussion" title="Retour"><ArrowLeft size={20}/></button><div><strong title={source.fileName}>{source.fileName}</strong><small>{[source.fileName.split(".").pop()?.toUpperCase(),fileSize(source.bytes)].filter(Boolean).join(" · ")}</small></div>{source.canDownload && <button type="button" disabled={downloading} onClick={() => void download()} aria-label="Télécharger le fichier original" title="Télécharger">{downloading ? <LoaderCircle size={18} className="is-spinning"/> : <Download size={19}/>}</button>}<button type="button" onClick={onClose} aria-label="Fermer le lecteur" title="Fermer"><X size={20}/></button></header>
-      {downloadError && <div className="comm-reader-error" role="alert">{downloadError}</div>}
-      {galleryIndex >= 0 && galleryItems.length > 1 && onNavigate && <nav className="comm-reader-gallery-nav" aria-label="Navigation entre les images"><button type="button" disabled={galleryIndex === 0 || downloading} aria-label="Image précédente" title="Précédente" onClick={() => navigateImage(-1)}><ChevronLeft size={19}/></button><span aria-live="polite">{galleryIndex + 1} / {galleryItems.length}</span><button type="button" disabled={galleryIndex === galleryItems.length - 1 || downloading} aria-label="Image suivante" title="Suivante" onClick={() => navigateImage(1)}><ChevronRight size={19}/></button></nav>}
+      <header className="comm-reader-header"><button type="button" autoFocus onClick={onClose} aria-label="Retour à la discussion" title="Retour"><ArrowLeft size={20}/></button><div><strong title={source.fileName}>{source.fileName}</strong><small>{[source.fileName.split(".").pop()?.toUpperCase(),fileSize(source.bytes)].filter(Boolean).join(" · ")}</small></div>{source.canDownload && <CommunicationDownloadControl transferId={source.transferId} messageId={source.messageId} index={source.index} fileName={source.fileName} bytes={source.bytes} />}<button type="button" className="comm-reader-close" onClick={onClose} aria-label="Fermer le lecteur" title="Fermer"><X size={20}/></button></header>
+      {galleryIndex >= 0 && galleryItems.length > 1 && onNavigate && <nav className="comm-reader-gallery-nav" aria-label="Navigation entre les images"><button type="button" disabled={galleryIndex === 0} aria-label="Image précédente" title="Précédente" onClick={() => navigateImage(-1)}><ChevronLeft size={19}/></button><span aria-live="polite">{galleryIndex + 1} / {galleryItems.length}</span><button type="button" disabled={galleryIndex === galleryItems.length - 1} aria-label="Image suivante" title="Suivante" onClick={() => navigateImage(1)}><ChevronRight size={19}/></button></nav>}
       {state.status === "loading" ? <div className="comm-reader-placeholder" role="status"><LoaderCircle size={28} className="is-spinning"/><strong>Ouverture du document…</strong></div>
       : state.status === "error" ? <div className="comm-reader-placeholder" role="alert"><FileText size={32}/><strong>Impossible d'afficher l'aperçu.</strong><p>{state.message}</p><button type="button" onClick={() => setAttempt(n => n + 1)}>Réessayer</button></div>
       : content?.kind === "document" ? <DocumentReader document={content.document} format={content.format}/>
       : content?.kind === "pdf" ? <div className="comm-reader-pdf">{navigator.pdfViewerEnabled === false ? <div className="comm-reader-placeholder"><FileText size={32}/><strong>Lecteur PDF indisponible sur ce navigateur.</strong><p>Utilisez le téléchargement pour lire toutes les pages.</p></div> : <object data={content.url} type="application/pdf" aria-label={source.fileName}><div className="comm-reader-placeholder"><FileText size={32}/><strong>Aperçu PDF indisponible.</strong><p>Téléchargez le document original pour le lire.</p></div></object>}<small>Si le document ne s'affiche pas correctement, utilisez le téléchargement.</small></div>
       : content?.kind === "image" && !mediaFailed ? <><div className="comm-reader-image-tools"><button type="button" disabled={zoom <= .5} aria-label="Réduire" title="Réduire" onClick={() => setZoom(n => Math.max(.5,n - .25))}><Minus size={16}/></button><span>{Math.round(zoom * 100)} %</span><button type="button" disabled={zoom >= 3} aria-label="Agrandir" title="Agrandir" onClick={() => setZoom(n => Math.min(3,n + .25))}><Plus size={16}/></button><button type="button" aria-label="Réinitialiser le zoom" title="Réinitialiser" onClick={() => setZoom(1)}><RotateCcw size={16}/></button></div><div className="comm-reader-image"><img src={content.url} alt={source.fileName} style={{ zoom }} onError={() => setMediaFailed(true)}/></div></>
       : content?.kind === "audio" && !mediaFailed ? <div className="comm-reader-placeholder"><audio controls src={content.url} onError={() => setMediaFailed(true)}/></div>
-      : <div className="comm-reader-placeholder"><FileText size={34}/><strong>Aperçu indisponible</strong><p>{content?.kind === "unsupported" ? content.reason : "Le média ne peut pas être lu par ce navigateur."}</p>{source.canDownload && <button type="button" disabled={downloading} onClick={() => void download()}><Download size={16}/> Télécharger</button>}</div>}
+      : <div className="comm-reader-placeholder"><FileText size={34}/><strong>Aperçu indisponible</strong><p>{content?.kind === "unsupported" ? content.reason : "Le média ne peut pas être lu par ce navigateur."}</p></div>}
     </div>
   </dialog>, document.body);
 }

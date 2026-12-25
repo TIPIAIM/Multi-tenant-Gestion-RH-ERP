@@ -1,31 +1,7 @@
-import fs from "node:fs";
-import path from "node:path";
 import multer from "multer";
-import { randomUUID } from "node:crypto";
-
-const rootDirectory = path.resolve(process.cwd(), "storage", "private", "roadmap-kpis");
-
-function ensureDirectory(): void {
-  fs.mkdirSync(rootDirectory, { recursive: true });
-}
-
-function safeExt(originalName: string): string {
-  const ext = path.extname(originalName).toLowerCase();
-  return ext.replace(/[^a-z0-9.]/g, "") || ".bin";
-}
-
-const storage = multer.diskStorage({
-  destination(_request, _file, callback) {
-    ensureDirectory();
-    callback(null, rootDirectory);
-  },
-  filename(_request, file, callback) {
-    callback(null, `${Date.now()}-${randomUUID()}${safeExt(file.originalname)}`);
-  },
-});
 
 export const roadmapKpiUpload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 8 * 1024 * 1024, files: 1 },
   fileFilter(_request, file, callback) {
     const allowed = [

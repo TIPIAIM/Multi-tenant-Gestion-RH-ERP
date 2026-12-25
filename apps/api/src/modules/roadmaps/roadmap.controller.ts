@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import { AppError } from "../../core/errors/app-error.js";
+import { sendKpiEvidence } from "../files/kpi-storage.js";
 import {
   resolveRoadmapActor,
   toPublicRoadmapScope,
@@ -346,10 +347,7 @@ export async function downloadKpiFileController(
     );
     const file = await getKpiFile(tenant, actor, id, itemId);
 
-    response.setHeader("Cache-Control", "private, no-store");
-    response.setHeader("X-Content-Type-Options", "nosniff");
-    response.type(file.mimeType);
-    response.download(file.path, file.originalName);
+    await sendKpiEvidence(response, { tenantId: String(tenant._id), module: "roadmaps", recordId: id }, file);
   } catch (error) {
     next(error);
   }

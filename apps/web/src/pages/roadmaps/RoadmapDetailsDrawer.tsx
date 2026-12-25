@@ -1,3 +1,4 @@
+import DownloadControl from "../../components/DownloadControl";
 import { useRoadmapDialog } from "./use-roadmap-dialog";
 import { useRoadmapConfirm } from "./use-roadmap-confirm";
 import { useLocation } from "react-router-dom";
@@ -11,7 +12,6 @@ import {
 import {
   CalendarClock,
   CheckCircle2,
-  Download,
   FileText,
   History,
   LockKeyhole,
@@ -278,22 +278,6 @@ export default function RoadmapDetailsDrawer({
       ) => refresh(updated),
     });
 
-  const downloadMutation =
-    useMutation({
-      mutationFn: ({
-        itemId,
-        fileName,
-      }: {
-        itemId: string;
-        fileName: string;
-      }) =>
-        downloadRoadmapKpiFile(
-          roadmap.id,
-          itemId,
-          fileName,
-        ),
-    });
-
   const displayedError =
     submitMutation.isError
       ? getApiErrorMessage(
@@ -323,11 +307,7 @@ export default function RoadmapDetailsDrawer({
                   ? getApiErrorMessage(
                       reviewKpiMutation.error,
                     )
-                  : downloadMutation.isError
-                    ? getApiErrorMessage(
-                        downloadMutation.error,
-                      )
-                    : null;
+                  : null;
 
   const pendingActivities =
     useMemo<RoadmapActivity[]>(
@@ -968,40 +948,15 @@ export default function RoadmapDetailsDrawer({
                           <>
                             {item.permissions
                               .canDownloadKpiFile ? (
-                              <button
-                                type="button"
-                                disabled={
-                                  downloadMutation.isPending
-                                }
-                                onClick={() =>
-                                  downloadMutation.mutate({
-                                    itemId:
-                                      item.id,
-                                    fileName:
-                                      item
-                                        .kpiFile
-                                        ?.originalFileName ??
-                                      "kpi",
-                                  })
-                                }
-                              >
-                                <Download
-                                  size={15}
-                                />
-                                <span>
-                                  {
-                                    item
-                                      .kpiFile
-                                      .originalFileName
-                                  }
-                                  {" · "}
-                                  {formatFileSize(
-                                    item
-                                      .kpiFile
-                                      .sizeBytes,
-                                  )}
-                                </span>
-                              </button>
+                              <DownloadControl
+                                key={item.kpiFile.uploadedAt}
+                                fileName={item.kpiFile.originalFileName}
+                                bytes={item.kpiFile.sizeBytes}
+                                label={`${item.kpiFile.originalFileName} · ${formatFileSize(item.kpiFile.sizeBytes)}`}
+                                download={(options) => downloadRoadmapKpiFile(
+                                  roadmap.id, item.id, item.kpiFile!.originalFileName, options,
+                                )}
+                              />
                             ) : (
                               <small>
                                 Pièce non accessible.

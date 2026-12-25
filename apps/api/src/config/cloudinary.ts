@@ -90,8 +90,6 @@ type PrivateDocumentStream = {
 export async function uploadPrivateAgentDocument(
   input: UploadPrivateDocumentInput,
 ): Promise<UploadedPrivateDocument> {
-  configureCloudinary();
-
   const documentKey = randomUUID();
 
   const safeFileName = sanitizeFileName(
@@ -106,15 +104,26 @@ export async function uploadPrivateAgentDocument(
     `${documentKey}-${safeFileName}`,
   ].join("/");
 
+  return uploadPrivateRawDocument({ ...input, publicId });
+}
+
+export async function uploadPrivateRawDocument(input: {
+  publicId: string;
+  originalFileName: string;
+  fileBuffer: Buffer;
+}): Promise<UploadedPrivateDocument> {
+  configureCloudinary();
+
   return new Promise((resolve, reject) => {
     const uploadStream = cloudinary.uploader.upload_stream(
       {
         resource_type: "raw",
         type: "private",
-        public_id: publicId,
+        public_id: input.publicId,
         overwrite: false,
         invalidate: true,
         filename_override: input.originalFileName,
+        timeout: 30_000,
       },
       (error, result) => {
         if (error || !result) {
@@ -135,7 +144,8 @@ export async function uploadPrivateAgentDocument(
       },
     );
 
-    Readable.from([input.fileBuffer]).pipe(uploadStream);
+    uploadStream.once("error", reject);
+    uploadStream.end(input.fileBuffer);
   });
 }
 

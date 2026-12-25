@@ -1,3 +1,4 @@
+import CommunicationDownloadControl from "./CommunicationDownloadControl";
 import { useChangedInputs } from "../../lib/use-changed-inputs";
 import { dateTime, timeOnly } from "./communication-formatters";
 import "./communication-emoji-position.css";
@@ -7,6 +8,7 @@ import CommunicationAvatar from "./CommunicationAvatar";
 import MessageReceipt from "./MessageReceipt";
 import CommunicationVoiceRecorder from "./CommunicationVoiceRecorder";
 import CommunicationAttachmentCard from "./CommunicationAttachmentCard";
+import CommunicationImageDraft, { isCommunicationImage } from "./CommunicationImageDraft";
 import CommunicationEmojiPicker from "./CommunicationEmojiPicker";
 import { insertCommunicationEmoji } from "./communication-emoji-data";
 import type { CommunicationFileSource } from "./communication-document-utils";
@@ -31,7 +33,6 @@ import {
   Check,
   Clock3,
   Copy,
-  Download,
   Eye,
   FileText,
   Info,
@@ -60,7 +61,6 @@ import {
 } from "@tanstack/react-query";
 import {
   deletePieceTransferMessageAsAdmin,
-  downloadPieceTransferMessageFile,
   getPieceTransferRecipients,
   setPieceTransferReaction,
   forwardPieceTransferToAgents,
@@ -84,11 +84,10 @@ import type {
 type Props = {
   transferId: string | null;
   embedded?: boolean;
-  pendingAction?: "VIEW" | "DOWNLOAD" | "REVOKE" | null;
+  pendingAction?: "VIEW" | "REVOKE" | null;
   error?: string | null;
   onClose: () => void;
   onView: (source: CommunicationFileSource) => void;
-  onDownload: (transferId: string, fileName: string) => void;
   onRevoke: (transferId: string) => void;
 };
 
@@ -147,7 +146,6 @@ export default function PieceTransferDetailsDrawer({
   error,
   onClose,
   onView,
-  onDownload,
   onRevoke,
 }: Props) {
   const { user } = useAuth();
@@ -296,7 +294,6 @@ export default function PieceTransferDetailsDrawer({
   const [messageFiles, setMessageFiles] = useState<File[]>([]);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingBody, setEditingBody] = useState("");
-  const [messageFileAction, setMessageFileAction] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [showInfo, setShowInfo] = useState(false);
   const [explorerMode, setExplorerMode] = useState<DiscussionExplorerMode | null>(null);
@@ -710,32 +707,6 @@ export default function PieceTransferDetailsDrawer({
     }
   }
 
-  async function downloadMessageFile(
-    messageId: string,
-    fileIndex: number,
-    fileName: string,
-  ): Promise<void> {
-    if (!transferId) {
-      setLocalError("Aucune communication sélectionnée.");
-      return;
-    }
-
-    setLocalError(null);
-    setMessageFileAction(`download:${messageId}:${fileIndex}`);
-    try {
-      await downloadPieceTransferMessageFile(
-        transferId,
-        messageId,
-        fileIndex,
-        fileName,
-      );
-    } catch (actionError) {
-      setLocalError(getApiErrorMessage(actionError));
-    } finally {
-      setMessageFileAction(null);
-    }
-  }
-
   function addMessageFiles(selected: File[]): void {
     setLocalError(null);
 
@@ -834,16 +805,8 @@ export default function PieceTransferDetailsDrawer({
                 <button type="button" disabled={voiceBusy || sendMessageMutation.isPending} onClick={() => openExplorer("GALLERY")}><Images size={15}/> Médias, documents et liens</button>
                 <button type="button" disabled={voiceBusy || sendMessageMutation.isPending} onClick={() => openExplorer("MENTIONS")}><AtSign size={15}/> Mes mentions</button>
                 {transfer.originalFileName && transfer.permissions.canDownload && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowMenu(false);
-                      onDownload(transfer.id, transfer.originalFileName!);
-                    }}
-                  >
-                    <Download size={15} />
-                    Télécharger
-                  </button>
+                  <CommunicationDownloadControl transferId={transfer.id} fileName={transfer.originalFileName}
+                    bytes={transfer.bytes} iconOnly={false} />
                 )}
 
                 {revocationStillOpen && (
@@ -868,7 +831,6 @@ export default function PieceTransferDetailsDrawer({
       {explorerMode && <DiscussionExplorer key={`${transfer.id}:${explorerMode}`} transfer={transfer} mode={explorerMode}
         onClose={() => setExplorerMode(null)}
         onOpenFile={onView}
-        onDownloadFile={(messageId, index, name) => messageId ? void downloadMessageFile(messageId, index, name) : onDownload(transfer.id, name)}
       />}
 
       {showInfo && !explorerMode && (
@@ -961,8 +923,8 @@ export default function PieceTransferDetailsDrawer({
               attachment={{ originalFileName: transfer.originalFileName!, mimeType: transfer.mimeType,
                 bytes: transfer.bytes, status: transfer.fileStatus,
                 canView: transfer.permissions.canView, canDownload: transfer.permissions.canDownload }}
-              busy={pendingAction === "VIEW" || pendingAction === "DOWNLOAD" ? pendingAction : null}
-              onView={() => onView({ transferId: transfer.id, fileName: transfer.originalFileName!, mimeType: transfer.mimeType, bytes: transfer.bytes, canDownload: transfer.permissions.canDownload })} onDownload={() => onDownload(transfer.id, transfer.originalFileName!)}
+              busy={pendingAction === "VIEW" ? pendingAction : null}
+              onView={() => onView({ transferId: transfer.id, fileName: transfer.originalFileName!, mimeType: transfer.mimeType, bytes: transfer.bytes, canDownload: transfer.permissions.canDownload })}
             />
           </article>
         )}
@@ -1080,11 +1042,8 @@ export default function PieceTransferDetailsDrawer({
                           <CommunicationAttachmentCard
                             key={`${message.id}:${attachment.index}`}
                             transferId={transfer.id} messageId={message.id} index={attachment.index}
-                            attachment={attachment} pending={Boolean(messageFileAction)}
-                            busy={messageFileAction === `view:${message.id}:${attachment.index}` ? "VIEW"
-                              : messageFileAction === `download:${message.id}:${attachment.index}` ? "DOWNLOAD" : null}
+                            attachment={attachment}
                             onView={() => onView({ transferId: transfer.id, messageId: message.id, index: attachment.index, fileName: attachment.originalFileName, mimeType: attachment.mimeType, bytes: attachment.bytes, canDownload: attachment.canDownload })}
-                            onDownload={() => void downloadMessageFile(message.id, attachment.index, attachment.originalFileName)}
                           />
                         ))}
                       </div>
@@ -1229,22 +1188,31 @@ export default function PieceTransferDetailsDrawer({
               </div>
 
               <div className="piece-transfer-chat-files-chips">
-                {messageFiles.map((file, index) => (
-                  <div
-                    key={`${file.name}:${file.size}:${file.lastModified}`}
-                    className="piece-transfer-chat-file-chip"
-                  >
-                    <FileText size={13} />
-                    <span title={file.name}>{file.name}</span>
-                    <button
-                      type="button"
-                      onClick={() => removeMessageFile(index)}
-                      title="Retirer"
-                     aria-label="Retirer">
-                      <X size={13} />
-                    </button>
-                  </div>
-                ))}
+                {messageFiles.map((file, index) => {
+                  const key = `${file.name}:${file.size}:${file.lastModified}`;
+                  const isImage = isCommunicationImage(file);
+                  const chip = (
+                    <div key={key} className="piece-transfer-chat-file-chip">
+                      {!isImage && <FileText size={13} />}
+                      <span title={file.name}>{file.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeMessageFile(index)}
+                        disabled={sendMessageMutation.isPending}
+                        title="Retirer"
+                        aria-label={`Retirer ${file.name}`}
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  );
+                  return isImage ? (
+                    <div key={key} className="communication-image-draft-card">
+                      <CommunicationImageDraft file={file} />
+                      {chip}
+                    </div>
+                  ) : chip;
+                })}
               </div>
             </div>
           )}
