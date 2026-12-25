@@ -1,5 +1,5 @@
-import WorkspaceLoading from "../components/WorkspaceLoading";
 import { useChangedInputs } from "../lib/use-changed-inputs";
+import { noticeModule, useWorkspaceNotices, WorkspaceNoticePanel, workspaceNoticeIcons } from "../features/notifications/WorkspaceNotices";
 import LeaveNotificationToasts from "../features/leaves/LeaveNotificationToasts";
 import RoadmapNotificationToasts from "../features/roadmaps/RoadmapNotificationToasts";
 import TaskNotificationToasts from "../features/tasks/TaskNotificationToasts";
@@ -43,6 +43,10 @@ import {
   export default function DashboardLayout() {
     const { user, logout } = useAuth();
     const location = useLocation();
+    const [closedGroups, setClosedGroups] = useState<Record<string, boolean>>({});
+    const workspaceNotices = useWorkspaceNotices(user);
+    const activeNoticeModule = noticeModule(location.pathname);
+    const activeNotices = activeNoticeModule ? workspaceNotices.data?.[activeNoticeModule] : undefined;
     const navigate = useNavigate();
     const { settings: publishedSettings } = useTenantSettings();
     const notificationsQuery = usePieceTransferNotifications();
@@ -321,24 +325,36 @@ import {
             }}>
               {searchingModules && <span role="status" aria-live="polite" className="dashboard-sidebar-search-count">{visibleModules.length} module{visibleModules.length !== 1 ? "s" : ""}</span>}
               {searchingModules && visibleModules.length === 0 && <div className="dashboard-sidebar-empty"><Search size={20}/><span>Aucun module trouvé.</span><button type="button" onClick={() => { setModuleQuery(""); searchInputRef.current?.focus(); }}>Effacer la recherche</button></div>}
-              {visibleNavigationGroups.map((group) => (
+              {visibleNavigationGroups.map((group, index) => {
+                const expanded = isVisuallyCollapsed || searchingModules || !closedGroups[group.label];
+                const groupId = `dashboard-nav-group-${index}`;
+                return (
                 <section key={group.label} className="dashboard-nav-group">
-                  <p className="dashboard-nav-group-title">{group.label}</p>
+                  <button type="button" className="dashboard-nav-group-title" aria-expanded={expanded}
+                    aria-controls={groupId} disabled={searchingModules}
+                    onClick={() => setClosedGroups(current => ({ ...current, [group.label]: !current[group.label] }))}>
+                    {group.label}<ChevronDown size={14} aria-hidden="true" />
+                  </button>
+                  <div id={groupId} className="dashboard-nav-group-panel" data-expanded={expanded} inert={!expanded}>
                   <div className="dashboard-nav-list">
                     {group.items.map((item) => {
                       const Icon = item.icon;
                       const isCommunications = item.to === "/piece-transfers";
+                      const module = noticeModule(item.to);
+                      const NoticeIcon = module ? workspaceNoticeIcons[module] : undefined;
+                      const notices = module ? workspaceNotices.data?.[module] : undefined;
+                      const moduleLabel = notices ? `${item.label} · ${notices.unread} notification(s) non lue(s)` : item.label;
 
                       return (
                         <NavLink
                           key={item.label}
                           to={moduleDestination(item.to)}
                           onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) resetModuleSearch(); }}
-                          data-tooltip={isCommunications ? `${item.label} · ${notificationLabel}` : item.label}
-                          aria-label={isCommunications ? `${item.label} · ${notificationLabel}` : item.label}
+                          data-tooltip={isCommunications ? `${item.label} · ${notificationLabel}` : moduleLabel}
+                          aria-label={isCommunications ? `${item.label} · ${notificationLabel}` : moduleLabel}
                           title={isCommunications ? notificationLabel : item.label}
                           className={({ isActive }) =>
-                            `dashboard-nav-link ${isCommunications ? "dashboard-communications-link" : ""} ${
+                            `dashboard-nav-link ${isCommunications || notices ? "dashboard-communications-link" : ""} ${
                               isActive ? "is-active" : ""
                             }`
                           }
@@ -354,12 +370,20 @@ import {
                               {unreadMessages > 0 ? <span className="dashboard-communication-count">{unreadMessages > 99 ? "99+" : unreadMessages}</span> : <span className="dashboard-communication-dot" />}
                             </span>
                           )}
+                          {notices && NoticeIcon && (
+                            <span className={`dashboard-communication-status ${notices.unread > 0 ? "has-unread" : "is-clear"}`} aria-hidden="true">
+                              <NoticeIcon size={14} />
+                              {notices.unread > 0 ? <span className="dashboard-communication-count">{notices.unread > 99 ? "99+" : notices.unread}</span> : <span className="dashboard-communication-dot" />}
+                            </span>
+                          )}
                         </NavLink>
                       );
                     })}
                   </div>
+                  </div>
                 </section>
-              ))}
+                );
+              })}
             </nav>
             <div className="dashboard-sidebar-footer">
               <div className="dashboard-security-status" title={`${user.fullName} · ${roleLabels[user.role]}`}>
@@ -448,7 +472,8 @@ import {
             <TaskNotificationToasts />
             <RoadmapNotificationToasts />
             <LeaveNotificationToasts />
-            <Suspense fallback={<WorkspaceLoading embedded />}>
+            {activeNoticeModule && activeNotices && <WorkspaceNoticePanel key={activeNoticeModule} module={activeNoticeModule} notices={activeNotices} />}
+            <Suspense fallback={<span className="ui-sr-only" role="status">Chargement du module…</span>}>
               <Outlet />
             </Suspense>
           </main>

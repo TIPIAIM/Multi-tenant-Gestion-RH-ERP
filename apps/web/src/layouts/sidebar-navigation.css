@@ -66,7 +66,7 @@
   :root:root .dashboard-sidebar .dashboard-security-status svg { flex: 0 0 15px; height: 15px; width: 15px; }
 }
 @media screen and (max-width: 1023px) {
-  :root:root .dashboard-sidebar { visibility: hidden; transform: translateX(-100%); transition: transform 230ms cubic-bezier(.22,.72,.2,1),visibility 0s linear 230ms; }
+  :root:root .dashboard-sidebar { visibility: hidden; transform: translateX(-100%); transition: transform 290ms var(--sidebar-ease),visibility 0s linear 290ms; }
   :root:root .dashboard-sidebar.is-open { visibility: visible; transform: translateX(0); transition-delay: 0s; }
   :root:root .dashboard-sidebar-backdrop { display: block; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 220ms ease,visibility 0s linear 220ms; }
   :root:root .dashboard-sidebar-backdrop.is-visible { opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
@@ -78,8 +78,8 @@
   :root:root .dashboard-sidebar .dashboard-nav-link { min-height: 44px; }
 }
 @media screen and (min-width: 1024px) {
-  .dashboard-app { transition: grid-template-columns 210ms cubic-bezier(.22,.72,.2,1); }
-  :root:root .dashboard-sidebar { transition: width 210ms var(--sidebar-ease),box-shadow 210ms var(--sidebar-ease); }
+  .dashboard-app { transition: grid-template-columns 280ms var(--sidebar-ease, ease); }
+  :root:root .dashboard-sidebar { transition: width 280ms var(--sidebar-ease),box-shadow 280ms var(--sidebar-ease); }
   :root:root .dashboard-sidebar.is-preview { box-shadow: 9px 0 28px #0b25362e; }
   :root:root .dashboard-sidebar.is-collapsed .dashboard-sidebar-content { align-items: center; padding-inline: 9px; }
   :root:root .dashboard-sidebar.is-collapsed .dashboard-sidebar-toolbar { flex-direction: column; justify-content: center; gap: 6px; }
@@ -97,4 +97,38 @@
 @media (prefers-reduced-motion: reduce) {
   :root:root .dashboard-app, :root:root .dashboard-sidebar, :root:root .dashboard-sidebar-backdrop, :root:root .dashboard-sidebar * { transition: none !important; animation: none !important; }
   :root:root .dashboard-sidebar .dashboard-nav-item-main > svg { transform: none !important; }
+}
+
+@media screen {
+  :root:root .dashboard-sidebar button.dashboard-nav-group-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-height: 28px;
+    border: 0;
+    background: transparent;
+    text-align: start;
+    cursor: pointer;
+  }
+  :root:root .dashboard-sidebar.is-collapsed button.dashboard-nav-group-title { display: none; }
+  .dashboard-nav-group-title svg { flex-shrink: 0; transition: transform 200ms ease; }
+  .dashboard-nav-group-title[aria-expanded="false"] svg { transform: rotate(-90deg); }
+  .dashboard-nav-group-panel {
+    display: grid;
+    grid-template-rows: minmax(0, 0fr);
+    opacity: 0;
+    transition: grid-template-rows 240ms ease, opacity 180ms ease;
+  }
+  .dashboard-nav-group-panel[data-expanded="true"] {
+    grid-template-rows: minmax(0, 1fr);
+    opacity: 1;
+  }
+  .dashboard-nav-group-panel > .dashboard-nav-list { min-height: 0; overflow: clip; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:root :is(.dashboard-app, .dashboard-sidebar, .dashboard-sidebar-backdrop, .dashboard-nav-group-panel, .dashboard-nav-group-title svg) {
+    transition: none;
+  }
 }

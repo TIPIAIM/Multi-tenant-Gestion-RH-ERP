@@ -1,3 +1,4 @@
+import { recordWorkspaceNotice } from "../auth/workspace-notices.js";
 import {getAttendanceDashboard} from "./attendance.dashboard.js";
 import {resolveAttendanceActor} from "./attendance.access.js";
 import {attendanceStatsQuerySchema} from "./attendance.schema.js";
@@ -29,6 +30,7 @@ export const attendanceRouter = Router();
 attendanceRouter.use(requireAuth);
 attendanceRouter.use(tenantContextMiddleware);
 attendanceRouter.use(requireTenantFeature("attendance"));
+attendanceRouter.use(recordWorkspaceNotice("attendance"));
 
 attendanceRouter.get("/dashboard-series",requirePermissions("ATTENDANCE_VIEW"),async(req,res,next)=>{
  try{

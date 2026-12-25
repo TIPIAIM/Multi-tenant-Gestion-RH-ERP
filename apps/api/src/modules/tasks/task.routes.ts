@@ -1,3 +1,4 @@
+import { recordWorkspaceNotice } from "../auth/workspace-notices.js";
 import { taskNotificationRouter } from "./task-notifications.js";
 import { requireTenantFeature } from "../../middlewares/feature.middleware.js";
 import { Router } from "express";
@@ -30,6 +31,7 @@ export const taskRouter = Router();
 taskRouter.use(requireAuth);
 taskRouter.use(tenantContextMiddleware);
 taskRouter.use(requireTenantFeature("tasks"));
+taskRouter.use(recordWorkspaceNotice("tasks"));
 taskRouter.use(requirePermissions("TASK_VIEW"));
 
 /**

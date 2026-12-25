@@ -10,7 +10,6 @@ export const roleLabels:Record<UserRole,string>={TENANT_ADMIN:"Administrateur",D
 const navigationGroups:NavigationGroup[]=[
  {label:"Pilotage",items:[
   {label:"Tableau de bord",to:"/dashboard",icon:LayoutDashboard,roles:allRoles,available:true},
-  {label:"Rapports",to:"/reports",icon:FileBarChart2,roles:["TENANT_ADMIN","DIRECTION","RH_MANAGER","SERVICE_MANAGER"],available:true},
  ]},
  {label:"Organisation",items:[
   {label:"Structure organisationnelle",to:"/organisation",icon:Building2,roles:["TENANT_ADMIN","DIRECTION","RH_MANAGER","SERVICE_MANAGER"],available:true},
@@ -27,6 +26,7 @@ const navigationGroups:NavigationGroup[]=[
   {label:"Paie",to:"/payroll",icon:Wallet,roles:["TENANT_ADMIN","RH_MANAGER","AGENT"],available:true},
   {label:"Pointage",to:"/attendance",icon:Clock3Icon,roles:allRoles,available:true},
   {label:"Congés & absences",to:"/leaves",icon:CalendarDaysIcon,roles:allRoles,available:true},
+  {label:"Rapports",to:"/reports",icon:FileBarChart2,roles:["TENANT_ADMIN","DIRECTION","RH_MANAGER","SERVICE_MANAGER"],available:true},
   {label:"Évaluations",to:"/evaluations",icon:Award,roles:allRoles,available:true},
   {label:"Formations",to:"/trainings",icon:GraduationCap,roles:allRoles,available:true},
   {

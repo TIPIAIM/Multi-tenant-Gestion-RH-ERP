@@ -1,3 +1,4 @@
+import { recordWorkspaceNotice } from "../auth/workspace-notices.js";
 import {assertPublishedModuleEnabled} from "../settings/settings.module-runtime.js";
 import {trainingPopups} from "./training-notifications.js";
 import {Router,type Request,type Response,type NextFunction} from "express";
@@ -10,6 +11,7 @@ import * as service from "./training.service.js";
 import {csvCell} from "./training.export.js";
 export const trainingRouter=Router();
 trainingRouter.use(requireAuth,tenantContextMiddleware);
+trainingRouter.use(recordWorkspaceNotice("trainings"));
 trainingRouter.use(requirePermissions("TRAINING_VIEW"));
 function handle(work:(actor:TrainingActor,request:Request,response:Response)=>Promise<unknown>){return (req:Request,res:Response,next:NextFunction):void=>{
  void (async()=>{if(!req.tenant||!req.auth)throw new AppError("Authentification et locataire requis.",401,"TRAINING_AUTH_REQUIRED");const actor=await resolveTrainingActor(req.tenant._id,req.auth.userId);await assertPublishedModuleEnabled(actor.tenantId,"training");const result=await work(actor,req,res);if(!res.headersSent)res.status(200).json({success:true,data:result});})().catch(error=>{if((error as {code?:number}).code===11000)next(new AppError("Ce code de formation ou cette inscription existe déjà.",409,"TRAINING_DUPLICATE"));else next(error);});

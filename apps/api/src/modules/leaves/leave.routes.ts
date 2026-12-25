@@ -1,3 +1,4 @@
+import { recordWorkspaceNotice } from "../auth/workspace-notices.js";
 import { requireTenantFeature } from "../../middlewares/feature.middleware.js";
 import { Router } from "express";
 import {
@@ -31,6 +32,7 @@ export const leaveRouter = Router();
 leaveRouter.use(requireAuth);
 leaveRouter.use(tenantContextMiddleware);
 leaveRouter.use(requireTenantFeature("leave"));
+leaveRouter.use(recordWorkspaceNotice("leaves"));
 
 leaveRouter.get("/notifications/popups", requirePermissions("LEAVE_VIEW"), listLeavePopupsController);
 leaveRouter.post("/requests/:id/rh-review", requirePermissions("LEAVE_MANAGE"), rhReviewLeaveRequestController);
