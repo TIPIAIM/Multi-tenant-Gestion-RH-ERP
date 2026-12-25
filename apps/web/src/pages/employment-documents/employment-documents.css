@@ -1,0 +1,32 @@
+.employment-documents { display: grid; gap: 14px; }
+.employment-documents > header { display: flex; align-items: center; gap: 8px; color: var(--tenant-primary, #046242); }
+.employment-documents h1, .employment-documents h2 { margin: 0; }
+.employment-documents form, .employment-register {
+  padding: 16px;
+  border: 1px solid var(--tenant-border, #dce5e9);
+  background: var(--tenant-surface, white);
+  border-radius: 6px 0 6px 0;
+}
+.employment-documents fieldset { margin: 0; border: 0; padding: 0; min-width: 0; }
+.employment-documents legend { font-weight: 700; margin-bottom: 10px; }
+.employment-document-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 10px; }
+.employment-document-fields label { display: grid; gap: 4px; font-size: .8rem; }
+.employment-notes { grid-column: 1 / -1; }
+.employment-document-fields :is(input, select, textarea) {
+  width: 100%; min-height: 34px; padding: 5px 8px;
+  border: 1px solid var(--tenant-border, #dce5e9); border-radius: 6px 0 6px 0;
+}
+.employment-documents button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding-inline: 9px;
+  border: 1px solid var(--tenant-border, #dce5e9); border-radius: 6px 0 6px 0;
+  color: var(--tenant-primary, #046242); background: var(--tenant-surface, white);
+}
+.employment-documents fieldset > button { margin-top: 10px; }
+.employment-preview { display: grid; gap: 8px; margin-top: 12px; justify-items: start; }
+.employment-preview iframe { width: 100%; height: min(500px, 60vh); border: 1px solid var(--tenant-border, #dce5e9); }
+.employment-register ul { padding: 0; margin: 10px 0 0; list-style: none; }
+.employment-register li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-top: 1px solid var(--tenant-border, #dce5e9); padding: 8px 0; }
+.employment-register li > div:first-child { flex: 1 1 230px; }
+.employment-register small { display: block; margin-top: 3px; }
+.employment-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.employment-documents [role="alert"] { color: var(--ui-danger, #9c2929); }

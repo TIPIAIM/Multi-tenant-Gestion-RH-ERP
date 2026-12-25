@@ -49,6 +49,8 @@ import {
     const activeNotices = activeNoticeModule ? workspaceNotices.data?.[activeNoticeModule] : undefined;
     const navigate = useNavigate();
     const { settings: publishedSettings } = useTenantSettings();
+    const showNotificationPopups = publishedSettings?.notifications.enabled !== false &&
+      publishedSettings?.notifications.inAppEnabled !== false;
     const notificationsQuery = usePieceTransferNotifications();
     const unreadMessages = notificationsQuery.data?.unreadMessages ?? 0;
     const unreadCommunications = notificationsQuery.data?.unreadCommunications ?? 0;
@@ -342,7 +344,7 @@ import {
                       const isCommunications = item.to === "/piece-transfers";
                       const module = noticeModule(item.to);
                       const NoticeIcon = module ? workspaceNoticeIcons[module] : undefined;
-                      const notices = module ? workspaceNotices.data?.[module] : undefined;
+                      const notices = module && showNotificationPopups ? workspaceNotices.data?.[module] : undefined;
                       const moduleLabel = notices ? `${item.label} · ${notices.unread} notification(s) non lue(s)` : item.label;
 
                       return (
@@ -468,11 +470,13 @@ import {
           </header>
           <main id="main-content" tabIndex={-1} className="dashboard-content">
             <span className="communication-sr-only" role="status" aria-live="polite" aria-atomic="true">{notificationLabel}</span>
-            <CommunicationMentionNotice />
-            <TaskNotificationToasts />
-            <RoadmapNotificationToasts />
-            <LeaveNotificationToasts />
-            {activeNoticeModule && activeNotices && <WorkspaceNoticePanel key={activeNoticeModule} module={activeNoticeModule} notices={activeNotices} />}
+            {showNotificationPopups && <>
+              <CommunicationMentionNotice />
+              <TaskNotificationToasts />
+              <RoadmapNotificationToasts />
+              <LeaveNotificationToasts />
+              {activeNoticeModule && activeNotices && <WorkspaceNoticePanel key={activeNoticeModule} module={activeNoticeModule} notices={activeNotices} />}
+            </>}
             <Suspense fallback={<span className="ui-sr-only" role="status">Chargement du module…</span>}>
               <Outlet />
             </Suspense>

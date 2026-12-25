@@ -95,6 +95,10 @@ export function assertLeaveDateRange(input: {
 export function calculateWorkingDays(input: {
   startDate: string;
   endDate: string;
+  workingDays?: readonly number[];
+  holidays?: readonly { date: string; recurring: boolean }[];
+  countWeekends?: boolean;
+  countHolidays?: boolean;
 }): number {
   assertLeaveDateRange(input);
 
@@ -102,6 +106,13 @@ export function calculateWorkingDays(input: {
   const end = new Date(`${input.endDate}T00:00:00Z`);
 
   let total = 0;
+  const workingDays = input.workingDays ?? [1, 2, 3, 4, 5];
+  const holidays = new Set<string>();
+  const recurringHolidays = new Set<string>();
+  for (const holiday of input.holidays ?? []) {
+    const key = holiday.date.slice(0, 10);
+    (holiday.recurring ? recurringHolidays : holidays).add(holiday.recurring ? key.slice(5) : key);
+  }
 
   for (
     let cursor = new Date(start);
@@ -110,7 +121,9 @@ export function calculateWorkingDays(input: {
   ) {
     const day = cursor.getUTCDay();
 
-    if (day !== 0 && day !== 6) {
+    const key = cursor.toISOString().slice(0, 10);
+    const holiday = holidays.has(key) || recurringHolidays.has(key.slice(5));
+    if ((input.countWeekends || workingDays.includes(day)) && (input.countHolidays || !holiday)) {
       total += 1;
     }
   }

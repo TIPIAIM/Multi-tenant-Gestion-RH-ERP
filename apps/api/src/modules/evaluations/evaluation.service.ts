@@ -1,3 +1,5 @@
+import { getPublishedModuleSettings } from "../settings/settings.module-runtime.js";
+import type { AttendanceSettings } from "../settings/settings.types.js";
 import { Types } from "mongoose";
 import { TaskModel } from "../tasks/task.models.js";
 import { AttendanceModel } from "../attendance/attendance.models.js";
@@ -212,23 +214,26 @@ function addUtcDays(date: Date, days: number): Date {
   return next;
 }
 
-function getWeekdayKeys(startDate: Date, endDate: Date): string[] {
+type WorkingCalendar = Pick<AttendanceSettings, "workingDays" | "holidays">;
+
+function getWeekdayKeys(startDate: Date, endDate: Date, calendar: WorkingCalendar): string[] {
   const keys: string[] = [];
+  const holidays = new Set<string>();
+  const recurring = new Set<string>();
+  for (const holiday of calendar.holidays) {
+    const key = normalizeDateKey(holiday.date);
+    if (key) (holiday.recurring ? recurring : holidays).add(holiday.recurring ? key.slice(5) : key);
+  }
   let cursor = startOfUtcDayForEvaluation(startDate);
   const end = startOfUtcDayForEvaluation(endDate);
 
   while (cursor.getTime() <= end.getTime()) {
-    const day = cursor.getUTCDay();
-    if (day !== 0 && day !== 6) keys.push(toDateKey(cursor));
+    const key = toDateKey(cursor);
+    if (calendar.workingDays.includes(cursor.getUTCDay()) && !holidays.has(key) && !recurring.has(key.slice(5))) keys.push(key);
     cursor = addUtcDays(cursor, 1);
   }
 
   return keys;
-}
-
-function isWeekdayKey(dateKey: string): boolean {
-  const day = new Date(`${dateKey}T00:00:00.000Z`).getUTCDay();
-  return day !== 0 && day !== 6;
 }
 
 function normalizeDateKey(value: unknown): string | null {
@@ -253,6 +258,7 @@ function roundLeaveDays(value: number): number {
 function getLeaveDaysForEvaluationPeriod(input: {
   leave: Record<string, any>;
   evaluationWeekdayKeys: string[];
+  calendar: WorkingCalendar;
   periodStartKey: string;
   periodEndKey: string;
 }): {
@@ -269,6 +275,7 @@ function getLeaveDaysForEvaluationPeriod(input: {
   const leaveWeekdayKeys = getWeekdayKeys(
     new Date(`${leaveStartKey}T00:00:00.000Z`),
     new Date(`${leaveEndKey}T00:00:00.000Z`),
+    input.calendar,
   );
 
   if (leaveWeekdayKeys.length === 0) {
@@ -1701,6 +1708,7 @@ async function buildPerformanceSnapshot(input: {
   evaluationYear: number;
 }): Promise<EvaluationPerformanceSnapshot> {
   const { tenant, agentId, periodStartDate, periodEndDate, evaluationYear } = input;
+  const calendar = (await getPublishedModuleSettings(tenant._id)).attendance;
 
   const todayUtc = startOfUtcDayForEvaluation(new Date());
   const todayEndUtc = endOfUtcDayForEvaluation(todayUtc);
@@ -1714,8 +1722,9 @@ async function buildPerformanceSnapshot(input: {
   const endDateKey = toDateKey(calculationEndDate);
   const weekdayKeys =
     periodStartDate.getTime() <= calculationEndDate.getTime()
-      ? getWeekdayKeys(periodStartDate, calculationEndDate)
+      ? getWeekdayKeys(periodStartDate, calculationEndDate, calendar)
       : [];
+  const evaluationWorkdays = new Set(weekdayKeys);
   const dataSources: string[] = [];
 
   if (isFuturePeriodEnd) {
@@ -1860,6 +1869,7 @@ async function buildPerformanceSnapshot(input: {
       const periodLeave = getLeaveDaysForEvaluationPeriod({
         leave,
         evaluationWeekdayKeys: weekdayKeys,
+        calendar,
         periodStartKey: startDateKey,
         periodEndKey: endDateKey,
       });
@@ -2015,7 +2025,7 @@ async function buildPerformanceSnapshot(input: {
 
     const weekdayAttendances = attendances.filter((row: any) => {
       const key = normalizeDateKey(row.attendanceDate ?? row.date ?? row.createdAt);
-      return key ? isWeekdayKey(key) : false;
+      return key !== null && evaluationWorkdays.has(key);
     });
 
     const recordedDateKeys = new Set(
@@ -2182,7 +2192,7 @@ function buildDefaultCriteria(snapshot: EvaluationPerformanceSnapshot): Evaluati
   ];
 
   const attendanceDetails = [
-    `Jours ouvrés évaluables : ${snapshot.workingDaysExpected} jour(s), hors samedis et dimanches.`,
+    `Jours ouvrés évaluables : ${snapshot.workingDaysExpected} jour(s) selon le calendrier de pointage.`,
     `Présences ou jours marqués : ${snapshot.attendanceMarkedDays} jour(s).`,
     `Absences non couvertes ou jours ouvrés sans pointage : ${snapshot.absentDays} jour(s).`,
     `Congés approuvés neutralisés dans l'assiduité : ${snapshot.leaveCoveredWorkdays} jour(s).`,

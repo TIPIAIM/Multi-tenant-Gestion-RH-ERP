@@ -1,3 +1,4 @@
+import { getPublishedModuleSettings } from "../settings/settings.module-runtime.js";
 import mongoose, {
   Types,
   type ClientSession,
@@ -649,9 +650,14 @@ export async function createLeaveRequest(
     endDate: input.endDate,
   });
 
+  const published = await getPublishedModuleSettings(tenant._id);
   const requestedDays = calculateWorkingDays({
     startDate: input.startDate,
     endDate: input.endDate,
+    workingDays: published.attendance.workingDays,
+    holidays: published.attendance.holidays,
+    countWeekends: published.leave.countWeekends,
+    countHolidays: published.leave.countHolidays,
   });
 
   const request = await LeaveRequestModel.create({
@@ -705,9 +711,15 @@ export async function updateLeaveRequest(
 
     assertLeaveDateRange({ startDate, endDate });
 
-    const requestedDays = calculateWorkingDays({
+    const published = await getPublishedModuleSettings(tenant._id);
+    const requestedDays = startDate === request.startDate && endDate === request.endDate
+      ? request.requestedDays : calculateWorkingDays({
       startDate,
       endDate,
+      workingDays: published.attendance.workingDays,
+      holidays: published.attendance.holidays,
+      countWeekends: published.leave.countWeekends,
+      countHolidays: published.leave.countHolidays,
     });
 
     const changes: string[] = [];

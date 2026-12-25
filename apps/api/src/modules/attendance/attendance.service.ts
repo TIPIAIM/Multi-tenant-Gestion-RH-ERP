@@ -1,3 +1,4 @@
+import { getPublishedModuleSettings } from "../settings/settings.module-runtime.js";
 import { Types } from "mongoose";
   import { AppError } from "../../core/errors/app-error.js";
   import { AgentModel } from "../agents/agent.model.js";
@@ -25,8 +26,9 @@ import { Types } from "mongoose";
     UpdateAttendanceInput,
   } from "./attendance.schema.js";
   import {
+    ATTENDANCE_TIMEZONE,
     calculateAttendanceMetrics,
-    defaultAttendanceSchedule,
+    isAttendanceTimezone,
     getAttendanceDateKey,
     getCurrentMonthRange,
   } from "./attendance.time.js";
@@ -38,6 +40,25 @@ import { Types } from "mongoose";
     PublicAttendanceEvent,
   } from "./attendance.types.js";
   
+  async function attendancePolicy(tenant: TenantDocument) {
+    const settings = (await getPublishedModuleSettings(tenant._id)).attendance;
+    const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+    return {
+      scheduleStartMinutes: minutes(settings.checkInTime),
+      scheduleEndMinutes: minutes(settings.checkOutTime),
+      graceMinutes: settings.lateToleranceMinutes,
+      timezone: isAttendanceTimezone(settings.timezone) ? settings.timezone : ATTENDANCE_TIMEZONE,
+      earlyDepartureToleranceMinutes: settings.earlyDepartureToleranceMinutes,
+      overtimeEnabled: settings.overtimeEnabled,
+      overtimeThresholdMinutes: settings.overtimeThresholdMinutes,
+      allowManualAttendance: settings.allowManualAttendance,
+    };
+  }
+
+  function assertManualAttendanceAllowed(allowed: boolean): void {
+    if (!allowed) throw new AppError("La saisie manuelle est désactivée dans la configuration publiée.", 403, "ATTENDANCE_MANUAL_DISABLED");
+  }
+
   function cleanOptionalText(
     value?: string,
   ): string | undefined {
@@ -276,8 +297,15 @@ import { Types } from "mongoose";
         attendance.scheduleEndMinutes,
   
       graceMinutes: attendance.graceMinutes,
+      timezone: attendance.timezone,
+      earlyDepartureToleranceMinutes: attendance.earlyDepartureToleranceMinutes,
+      overtimeEnabled: attendance.overtimeEnabled,
+      overtimeThresholdMinutes: attendance.overtimeThresholdMinutes,
     });
   
+    if (attendance.checkInAt && ["PRESENT", "LATE"].includes(attendance.status)) {
+      attendance.status = metrics.lateMinutes > 0 ? "LATE" : "PRESENT";
+    }
     attendance.lateMinutes = metrics.lateMinutes;
     attendance.workedMinutes = metrics.workedMinutes;
     attendance.overtimeMinutes = metrics.overtimeMinutes;
@@ -287,11 +315,12 @@ import { Types } from "mongoose";
   
   function resolveDateRange(
     query: AttendanceStatsQuery,
+    timezone: string,
   ): {
     dateFrom: string;
     dateTo: string;
   } {
-    const monthRange = getCurrentMonthRange();
+    const monthRange = getCurrentMonthRange(timezone);
   
     return {
       dateFrom: query.dateFrom ?? monthRange.dateFrom,
@@ -365,7 +394,8 @@ import { Types } from "mongoose";
     const agentId = ownScope.agentId;
   
     const now = new Date();
-    const attendanceDate = getAttendanceDateKey(now);
+    const { allowManualAttendance: _, ...schedule } = await attendancePolicy(tenant);
+    const attendanceDate = getAttendanceDateKey(now, schedule.timezone);
   
     const existingAttendance =
       await AttendanceModel.findOne({
@@ -429,14 +459,7 @@ import { Types } from "mongoose";
       checkInAt: now,
       checkInSource: "SELF_SERVICE",
   
-      scheduleStartMinutes:
-        defaultAttendanceSchedule.startMinutes,
-  
-      scheduleEndMinutes:
-        defaultAttendanceSchedule.endMinutes,
-  
-      graceMinutes:
-        defaultAttendanceSchedule.graceMinutes,
+      ...schedule,
   
       lateMinutes: 0,
       workedMinutes: 0,
@@ -471,7 +494,8 @@ import { Types } from "mongoose";
   ): Promise<PublicAttendance> {
     const agentId = requireOwnAttendanceAgent(actor);
   
-    const attendanceDate = getAttendanceDateKey();
+    const { timezone } = await attendancePolicy(tenant);
+    const attendanceDate = getAttendanceDateKey(new Date(), timezone);
   
     const attendance = await AttendanceModel.findOne({
       tenantId: tenant._id,
@@ -524,7 +548,8 @@ import { Types } from "mongoose";
   ): Promise<PublicAttendance | null> {
     const agentId = requireOwnAttendanceAgent(actor);
   
-    const attendanceDate = getAttendanceDateKey();
+    const { timezone } = await attendancePolicy(tenant);
+    const attendanceDate = getAttendanceDateKey(new Date(), timezone);
   
     const attendance = await AttendanceModel.findOne({
       tenantId: tenant._id,
@@ -542,6 +567,8 @@ import { Types } from "mongoose";
     actor: AttendanceActor,
     input: CreateManualAttendanceInput,
   ): Promise<PublicAttendance> {
+    const { allowManualAttendance, ...schedule } = await attendancePolicy(tenant);
+    assertManualAttendanceAllowed(allowManualAttendance);
     const agent = await getAgentSnapshotOrThrow(
       tenant,
       input.agentId,
@@ -601,14 +628,7 @@ import { Types } from "mongoose";
         ? "MANUAL"
         : undefined,
   
-      scheduleStartMinutes:
-        defaultAttendanceSchedule.startMinutes,
-  
-      scheduleEndMinutes:
-        defaultAttendanceSchedule.endMinutes,
-  
-      graceMinutes:
-        defaultAttendanceSchedule.graceMinutes,
+      ...schedule,
   
       lateMinutes: 0,
       workedMinutes: 0,
@@ -648,6 +668,7 @@ import { Types } from "mongoose";
     );
   
     assertCanManageAttendance(attendance, actor);
+    assertManualAttendanceAllowed((await attendancePolicy(tenant)).allowManualAttendance);
   
     const nextCheckInAt =
       input.checkInAt !== undefined
@@ -844,7 +865,7 @@ import { Types } from "mongoose";
     overtimeMinutes: number;
     lateMinutes: number;
   }> {
-    const range = resolveDateRange(query);
+    const range = resolveDateRange(query, (await attendancePolicy(tenant)).timezone);
   
     const baseFilter = buildAttendanceFilter({
       tenant,

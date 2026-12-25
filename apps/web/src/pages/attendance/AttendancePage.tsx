@@ -1,3 +1,4 @@
+import { useTenantSettings } from "../../features/settings/settings.context";
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -95,6 +96,8 @@ export default function AttendancePage() {
   );
 
   const currentRole = user?.role ?? "";
+  const { settings } = useTenantSettings();
+  const manualAttendanceAllowed = settings?.attendance?.allowManualAttendance !== false;
 
   const canViewCollectiveAttendance = [
     "TENANT_ADMIN",
@@ -105,9 +108,9 @@ export default function AttendancePage() {
 
   const canCreateManualAttendance = ["TENANT_ADMIN", "RH_MANAGER"].includes(
     currentRole,
-  );
+  ) && manualAttendanceAllowed;
 
-  const canCorrectAttendance = currentRole === "TENANT_ADMIN";
+  const canCorrectAttendance = currentRole === "TENANT_ADMIN" && manualAttendanceAllowed;
   const canDeleteAttendance = currentRole === "TENANT_ADMIN";
 
 

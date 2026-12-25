@@ -59,6 +59,10 @@ import type {
     scheduleStartMinutes: number;
     scheduleEndMinutes: number;
     graceMinutes: number;
+    timezone?: string;
+    earlyDepartureToleranceMinutes?: number;
+    overtimeEnabled?: boolean;
+    overtimeThresholdMinutes?: number;
   
     lateMinutes: number;
     workedMinutes: number;

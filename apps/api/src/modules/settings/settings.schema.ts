@@ -53,7 +53,15 @@ const holidaySchema = z.object({
 });
 
 const attendanceSchema = z.object({
-  timezone: nonEmptyText(80), workingDays: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+  timezone: nonEmptyText(80).refine((value) => {
+    try {
+      new Intl.DateTimeFormat("fr", { timeZone: value });
+      return true;
+    } catch {
+      return false;
+    }
+  }, "Choisissez un fuseau horaire valide, par exemple Africa/Conakry."),
+  workingDays: z.array(z.number().int().min(0).max(6)).min(1).max(7),
   checkInTime: time, checkOutTime: time, lateToleranceMinutes: z.number().int().min(0).max(240),
   earlyDepartureToleranceMinutes: z.number().int().min(0).max(240), minimumDailyMinutes: z.number().int().min(60).max(1440),
   overtimeEnabled: z.boolean(), overtimeThresholdMinutes: z.number().int().min(0).max(600),

@@ -1,12 +1,15 @@
 export const ATTENDANCE_TIMEZONE = "Africa/Conakry";
 
-/**
- * À déplacer plus tard dans le module Paramètres RH.
- * Pour l’instant :
- * arrivée prévue : 08h30
- * départ prévu : 17h30
- * tolérance : 5 minutes
- */
+export function isAttendanceTimezone(timezone: string): boolean {
+  try {
+    new Intl.DateTimeFormat("fr", { timeZone: timezone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Valeurs historiques pour les pointages créés avant la configuration publiée. */
 export const defaultAttendanceSchedule = {
   startMinutes: 8 * 60 + 30,
   endMinutes: 17 * 60 + 30,
@@ -15,9 +18,10 @@ export const defaultAttendanceSchedule = {
 
 function getZonedParts(
   date: Date,
+  timezone = ATTENDANCE_TIMEZONE,
 ): Record<string, string> {
   const formatter = new Intl.DateTimeFormat("en-CA", {
-    timeZone: ATTENDANCE_TIMEZONE,
+    timeZone: timezone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -39,16 +43,18 @@ function getZonedParts(
 
 export function getAttendanceDateKey(
   date = new Date(),
+  timezone = ATTENDANCE_TIMEZONE,
 ): string {
-  const parts = getZonedParts(date);
+  const parts = getZonedParts(date, timezone);
 
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
 export function getTimeInAttendanceTimezone(
   date: Date,
+  timezone = ATTENDANCE_TIMEZONE,
 ): number {
-  const parts = getZonedParts(date);
+  const parts = getZonedParts(date, timezone);
 
   const hour = Number(parts.hour ?? "0");
   const minute = Number(parts.minute ?? "0");
@@ -56,11 +62,11 @@ export function getTimeInAttendanceTimezone(
   return hour * 60 + minute;
 }
 
-export function getCurrentMonthRange(): {
+export function getCurrentMonthRange(timezone = ATTENDANCE_TIMEZONE): {
   dateFrom: string;
   dateTo: string;
 } {
-  const today = getAttendanceDateKey();
+  const today = getAttendanceDateKey(new Date(), timezone);
   const [yearPart, monthPart] = today.split("-");
 
   const year = Number(yearPart);
@@ -87,6 +93,10 @@ export function calculateAttendanceMetrics(input: {
   scheduleStartMinutes?: number;
   scheduleEndMinutes?: number;
   graceMinutes?: number;
+  timezone?: string;
+  earlyDepartureToleranceMinutes?: number;
+  overtimeEnabled?: boolean;
+  overtimeThresholdMinutes?: number;
 }): {
   lateMinutes: number;
   workedMinutes: number;
@@ -106,11 +116,11 @@ export function calculateAttendanceMetrics(input: {
     defaultAttendanceSchedule.graceMinutes;
 
   const checkInMinutes = input.checkInAt
-    ? getTimeInAttendanceTimezone(input.checkInAt)
+    ? getTimeInAttendanceTimezone(input.checkInAt, input.timezone)
     : undefined;
 
   let checkOutMinutes = input.checkOutAt
-    ? getTimeInAttendanceTimezone(input.checkOutAt)
+    ? getTimeInAttendanceTimezone(input.checkOutAt, input.timezone)
     : undefined;
 
   if (
@@ -149,10 +159,10 @@ export function calculateAttendanceMetrics(input: {
       : 0;
 
   const overtimeMinutes =
-    checkOutMinutes !== undefined
+    checkOutMinutes !== undefined && input.overtimeEnabled !== false
       ? Math.max(
           0,
-          checkOutMinutes - normalizedScheduleEnd,
+          checkOutMinutes - normalizedScheduleEnd - (input.overtimeThresholdMinutes ?? 0),
         )
       : 0;
 
@@ -160,7 +170,7 @@ export function calculateAttendanceMetrics(input: {
     checkOutMinutes !== undefined
       ? Math.max(
           0,
-          normalizedScheduleEnd - checkOutMinutes,
+          normalizedScheduleEnd - checkOutMinutes - (input.earlyDepartureToleranceMinutes ?? 0),
         )
       : 0;
 

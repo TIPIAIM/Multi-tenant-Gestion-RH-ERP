@@ -150,6 +150,7 @@ export async function getPublicTenantSettings(tenant: TenantDocument) {
   const active = normalizePayload(record.active as TenantSettingsPayload);
   return {
     training: active.training, recruitment: active.recruitment,
+    attendance: { allowManualAttendance: active.attendance.allowManualAttendance },
     notifications: {enabled:active.notifications.enabled,inAppEnabled:active.notifications.inAppEnabled,trainingPopupEnabled:active.notifications.trainingPopupEnabled,recruitmentPopupEnabled:active.notifications.recruitmentPopupEnabled},
     institution: active.institution,
     branding: active.branding,
@@ -157,6 +158,8 @@ export async function getPublicTenantSettings(tenant: TenantDocument) {
     documents: {
       confidentialLabel: active.documents.confidentialLabel,
       footerText: active.documents.footerText,
+      maximumFileSizeMb: active.documents.maximumFileSizeMb,
+      allowedMimeTypes: active.documents.allowedMimeTypes,
     },
     activeVersion: record.activeVersion,
   };
@@ -183,7 +186,8 @@ export async function getAnonymousTenantAppearance(tenant: TenantDocument) {
     },
     branding: published?.branding ?? brandingSchema.parse({ ...defaults.branding, ...tenant.branding }),
     featureFlags: defaults.featureFlags,
-    documents: { confidentialLabel: defaults.documents.confidentialLabel, footerText: "" },
+    documents: { confidentialLabel: defaults.documents.confidentialLabel, footerText: "",
+      maximumFileSizeMb: defaults.documents.maximumFileSizeMb, allowedMimeTypes: defaults.documents.allowedMimeTypes },
     activeVersion: record?.activeVersion ?? 1,
   };
 }

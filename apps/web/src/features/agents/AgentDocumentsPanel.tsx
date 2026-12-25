@@ -1,3 +1,5 @@
+import { useTenantSettings } from "../settings/settings.context";
+
 const agentDateFormatter0=new Intl.DateTimeFormat("fr-FR", {
     day: "2-digit",
     month: "short",
@@ -67,7 +69,6 @@ type PreviewState = {
   blobUrl: string;
 };
 
-const maximumFileSize = 10 * 1024 * 1024;
 
 const acceptedExtensions = [
   ".pdf",
@@ -178,15 +179,15 @@ function getExpiryMeta(expiresAt?: string): {
   };
 }
 
-function validateSelectedFile(file: File): string | null {
+function validateSelectedFile(file: File, maximumMb: number, allowedMimeTypes?: string[]): string | null {
   const extension = getExtension(file.name);
 
-  if (!acceptedExtensions.includes(extension)) {
-    return "Format non autorisé. Utilisez PDF, image, Word ou Excel.";
+  if (!acceptedExtensions.includes(extension) || (file.type && allowedMimeTypes && !allowedMimeTypes.includes(file.type))) {
+    return "Ce format est refusé par la politique de dépôt des documents agent.";
   }
 
-  if (file.size > maximumFileSize) {
-    return "Le fichier dépasse la taille maximale autorisée de 10 Mo.";
+  if (file.size > maximumMb * 1024 * 1024) {
+    return `Le fichier dépasse la taille maximale autorisée de ${maximumMb} Mo.`;
   }
 
   return null;
@@ -217,6 +218,9 @@ function AgentDocumentsPanel({
   canManageAgents,
 }: AgentDocumentsPanelProps) {
   const queryClient = useQueryClient();
+  const { settings } = useTenantSettings();
+  const policy = settings?.documents;
+  const maximumMb = policy?.maximumFileSizeMb ?? 10;
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -425,7 +429,7 @@ function AgentDocumentsPanel({
       return;
     }
 
-    const fileError = validateSelectedFile(file);
+    const fileError = validateSelectedFile(file, maximumMb, policy?.allowedMimeTypes);
 
     if (fileError) {
       setSelectedFile(null);
@@ -715,7 +719,7 @@ function AgentDocumentsPanel({
                 id={`agent-document-file-${agentId}`}
                 className="agent-document-file-input"
                 type="file"
-                accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx"
+                accept={policy?.allowedMimeTypes?.join(",") || acceptedExtensions.join(",")}
                 onChange={handleFileChange}
                 disabled={uploadMutation.isPending}
               />
@@ -730,7 +734,7 @@ function AgentDocumentsPanel({
                   {selectedFile ? selectedFile.name : "Choisir un fichier"}
                 </span>
 
-                <small>PDF, image, Word ou Excel · 10 Mo maximum</small>
+                <small>Formats autorisés par votre entreprise · {maximumMb} Mo maximum</small>
               </label>
 
               {selectedFile && (

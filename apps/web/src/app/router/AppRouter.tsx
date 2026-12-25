@@ -13,6 +13,7 @@ import { useTenantSettings } from "../../features/settings/settings.context";
 
 // Keep login light: private module code and styles load only when needed.
 const DashboardLayout = lazy(() => import("../../layouts/DashboardLayout"));
+const EmploymentDocumentsPage = lazy(() => import("../../pages/employment-documents/EmploymentDocumentsPage"));
 const DashboardHomePage = lazy(() => import("../../pages/dashboard/DashboardHomePage"));
 const OrganizationPage = lazy(() => import("../../pages/organisation/OrganizationPage"));
 const AgentsPage = lazy(() => import("../../features/agents/AgentsPage"));
@@ -63,6 +64,8 @@ export default function AppRouter() {
             <Route path="/leaves" element={<LeavesPage />} />
             <Route path="/roadmaps" element={<RoadmapsPage />} />
             <Route path="/evaluations" element={<EvaluationsPage />} />
+            <Route path="/attestations" element={<EmploymentDocumentsPage />} />
+            <Route path="/certificats" element={<EmploymentDocumentsPage />} />
             <Route path="/reports" element={<ReportsPage />} />
             <Route path="/payroll" element={<PayrollPage />} />
             <Route path="/settings" element={<SettingsPage />} />

@@ -254,9 +254,7 @@ export default function SettingsPage() {
   async function refreshAll(): Promise<void> {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["tenant-settings"] }),
-      queryClient.invalidateQueries({
-        queryKey: ["tenant-settings", "public"],
-      }),
+      queryClient.invalidateQueries({ queryKey: ["workspace-notices"] }),
     ]);
   }
 
@@ -294,8 +292,9 @@ export default function SettingsPage() {
   const publishMutation = useMutation({
     mutationFn: (reason: string) =>
       publishTenantSettings(reason, settingsQuery.data?.editRevision),
-    onSuccess: async () => {
-      setNotice("Les nouveaux paramètres sont publiés.");
+    onSuccess: async (data) => {
+      queryClient.setQueryData(adminKey, data);
+      setNotice(`Version ${data.activeVersion} publiée.`);
       setPublishOpen(false);
       setImpact(null);
       await refreshAll();
@@ -322,7 +321,9 @@ export default function SettingsPage() {
         reason,
         settingsQuery.data?.editRevision,
       ),
-    onSuccess: async () => {
+    onSuccess: async (data) => {
+      queryClient.setQueryData(adminKey, data);
+      setNotice(`Version ${data.activeVersion} publiée à partir de l’historique.`);
       setRestoreVersion(null);
       setHistoryOpen(false);
       await refreshAll();
@@ -390,6 +391,14 @@ export default function SettingsPage() {
   }
 
   const record = settingsQuery.data;
+  const applicationNotes: Partial<Record<SettingsSectionKey, string>> = {
+    attendance: "Les horaires et tolérances s’appliquent aux nouveaux pointages. Le calendrier est utilisé pour les nouveaux congés et lors du calcul des évaluations.",
+    leave: "Le décompte des nouvelles demandes suit le calendrier et les options publiées pour les week-ends et jours fériés.",
+    documents: "La taille et les formats publiés s’appliquent aux nouveaux dépôts du dossier agent. La durée de conservation ne déclenche aucune suppression automatique.",
+    notifications: "Les interrupteurs généraux pilotent les alertes dans la plateforme. L’activation des SMS ou de WhatsApp ici ne déclenche aucun envoi.",
+    security: "La durée de session saisie ici n’est pas appliquée par le service d’authentification.",
+    numbering: "L’aperçu montre le format saisi. L’application des modèles aux références des nouveaux rapports et évaluations reste à valider.",
+  };
   const activeModules = Object.values(workingSettings.featureFlags).filter(
     Boolean,
   ).length;
@@ -598,6 +607,7 @@ export default function SettingsPage() {
               </span>
             </div>
           )}
+          {applicationNotes[activeSection] && <p className="settings-read-only">{applicationNotes[activeSection]}</p>}
           <SettingsSectionEditor
             section={activeSection}
             settings={workingSettings}

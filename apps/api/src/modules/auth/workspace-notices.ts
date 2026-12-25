@@ -79,6 +79,8 @@ export function recordWorkspaceNotice(module: Module): RequestHandler {
         if (res.statusCode < 200 || res.statusCode >= 300) return;
         void (async () => {
           const agent = await findAgent(tenant._id, auth.userId);
+          const settings = await resolveTenantSettings({ tenantId: tenant._id }) ?? buildDefaultTenantSettings();
+          if (!settings.notifications.enabled || !settings.notifications.inAppEnabled) return;
           await Notice.create({
             tenantId: tenant._id, actorId: auth.userId, actorName: auth.fullName?.slice(0, 200), module, title,
             directionId: agent?.directionId, serviceId: agent?.serviceId,
@@ -115,6 +117,11 @@ workspaceNoticeRouter.get("/", async (req, res) => {
     resolveTenantSettings({ tenantId }),
   ]);
   const flags = settings?.featureFlags ?? buildDefaultTenantSettings().featureFlags;
+  const notifications = settings?.notifications ?? buildDefaultTenantSettings().notifications;
+  if (!notifications.enabled || !notifications.inAppEnabled) {
+    res.json({ data: {} });
+    return;
+  }
   const snapshot = new Date();
   const pairs = await Promise.all(modules.filter(module => flags[features[module]] && hasPermission(auth.role, permissions[module])).map(async module => {
     const seenThrough = markers.find(marker => marker.module === module)?.seenThrough ?? new Date(0);

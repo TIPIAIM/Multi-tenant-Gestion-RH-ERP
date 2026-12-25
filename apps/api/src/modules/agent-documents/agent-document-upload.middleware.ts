@@ -6,8 +6,7 @@ import type {
 } from "express";
 import multer from "multer";
 import { AppError } from "../../core/errors/app-error.js";
-
-const maximumFileSize = 10 * 1024 * 1024;
+import { getPublishedModuleSettings } from "../settings/settings.module-runtime.js";
 
 const allowedMimeTypes = new Set([
   "application/pdf",
@@ -37,52 +36,63 @@ const allowedExtensions = new Set([
   ".xlsx",
 ]);
 
-const multerUpload = multer({
-  storage: multer.memoryStorage(),
+function createUploader(maximumFileSize: number, configuredTypes: string[]) {
+  return multer({
+    storage: multer.memoryStorage(),
 
-  limits: {
-    files: 1,
-    fileSize: maximumFileSize,
-  },
+    limits: {
+      files: 1,
+      fileSize: maximumFileSize,
+    },
 
-  fileFilter: (_request, file, callback) => {
-    const extension = extname(
-      file.originalname,
-    ).toLowerCase();
+    fileFilter: (_request, file, callback) => {
+      const extension = extname(
+        file.originalname,
+      ).toLowerCase();
 
-    const isAuthorizedMimeType = allowedMimeTypes.has(
-      file.mimetype,
-    );
-
-    const isAuthorizedExtension = allowedExtensions.has(
-      extension,
-    );
-
-    if (!isAuthorizedMimeType || !isAuthorizedExtension) {
-      callback(
-        new AppError(
-          "Format de fichier non autorisé. Utilisez PDF, image, Word ou Excel.",
-          400,
-          "AGENT_DOCUMENT_FILE_TYPE_INVALID",
-        ),
+      const isAuthorizedMimeType = allowedMimeTypes.has(
+        file.mimetype,
       );
 
-      return;
-    }
+      const isAuthorizedExtension = allowedExtensions.has(
+        extension,
+      );
 
-    callback(null, true);
-  },
-});
+      if (!isAuthorizedMimeType || !isAuthorizedExtension || !configuredTypes.includes(file.mimetype)) {
+        callback(
+          new AppError(
+            "Ce format est refusé par la politique de dépôt des documents agent.",
+            400,
+            "AGENT_DOCUMENT_FILE_TYPE_INVALID",
+          ),
+        );
 
-export function uploadAgentDocumentMiddleware(
+        return;
+      }
+
+      callback(null, true);
+    },
+  });
+}
+
+export async function uploadAgentDocumentMiddleware(
   request: Request,
   response: Response,
   next: NextFunction,
-): void {
-  multerUpload.single("file")(
+): Promise<void> {
+  if (!request.tenant) {
+    next(new AppError("Organisation introuvable.", 401, "TENANT_REQUIRED"));
+    return;
+  }
+  const { documents } = await getPublishedModuleSettings(request.tenant._id);
+  createUploader(documents.maximumFileSizeMb * 1024 * 1024, documents.allowedMimeTypes).single("file")(
     request,
     response,
     (error: unknown) => {
+      if (error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE") {
+        next(new AppError(`Le fichier dépasse la limite publiée de ${documents.maximumFileSizeMb} Mo.`, 413, "AGENT_DOCUMENT_FILE_TOO_LARGE"));
+        return;
+      }
       if (error) {
         next(error);
 

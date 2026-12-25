@@ -1,7 +1,7 @@
 import type {LucideIcon} from "lucide-react";
 import {Award,Wallet,Send,Building2,CalendarDaysIcon,CheckSquare2,Clock3Icon,FileBarChart2,LayoutDashboard,MapPinned,Settings2,Users,UsersRound,GraduationCap,BriefcaseBusiness,} from "lucide-react";
 import type {UserRole} from "../features/auth/auth.types";
-import { Files, DatabaseBackup } from "lucide-react";
+import { Files, DatabaseBackup, FileBadge, FileCheck2 } from "lucide-react";
 
 export type NavigationItem={label:string;to:string;icon:LucideIcon;roles:readonly UserRole[];available:boolean;badge?:string};
 export type NavigationGroup={label:string;items:NavigationItem[]};
@@ -28,6 +28,8 @@ const navigationGroups:NavigationGroup[]=[
   {label:"Congés & absences",to:"/leaves",icon:CalendarDaysIcon,roles:allRoles,available:true},
   {label:"Rapports",to:"/reports",icon:FileBarChart2,roles:["TENANT_ADMIN","DIRECTION","RH_MANAGER","SERVICE_MANAGER"],available:true},
   {label:"Évaluations",to:"/evaluations",icon:Award,roles:allRoles,available:true},
+  {label:"Attestations",to:"/attestations",icon:FileCheck2,roles:allRoles,available:true},
+  {label:"Certificats",to:"/certificats",icon:FileBadge,roles:allRoles,available:true},
   {label:"Formations",to:"/trainings",icon:GraduationCap,roles:allRoles,available:true},
   {
   label: "Recrutement",

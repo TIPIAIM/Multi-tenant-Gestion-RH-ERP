@@ -171,11 +171,13 @@ export type SettingsRevisionList = {
 };
 
 export type PublicTenantSettings = {
+  attendance?: Pick<AttendanceSettings, "allowManualAttendance">;
   training: TrainingSettings; recruitment: RecruitmentSettings;
   notifications: Pick<NotificationSettings,"enabled"|"inAppEnabled"|"trainingPopupEnabled"|"recruitmentPopupEnabled">;
   institution: InstitutionSettings;
   branding: BrandingSettings;
   featureFlags: FeatureFlagSettings;
-  documents: Pick<DocumentSettings, "confidentialLabel" | "footerText">;
+  documents: Pick<DocumentSettings, "confidentialLabel" | "footerText"> &
+    Partial<Pick<DocumentSettings, "maximumFileSizeMb" | "allowedMimeTypes">>;
   activeVersion: number;
 };

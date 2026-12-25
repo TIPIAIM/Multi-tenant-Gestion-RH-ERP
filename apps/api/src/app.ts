@@ -1,4 +1,5 @@
 import { workspaceNoticeRouter } from "./modules/auth/workspace-notices.js";
+import { employmentDocumentRouter } from "./modules/employment-documents/employment-document.routes.js";
 import { auditRouter } from "./modules/audit/audit.routes.js";
 import { securityAudit } from "./modules/audit/audit.middleware.js";
 import { trainingRouter } from "./modules/trainings/training.routes.js";
@@ -116,6 +117,7 @@ app.use("/api/v1/backups", backupRouter);
 
 app.use("/api/v1/files", filesRouter);
 app.use("/api/v1/audit", auditRouter);
+app.use("/api/v1/employment-documents", employmentDocumentRouter);
 app.use("/api/v1/workspace-notices", workspaceNoticeRouter);
 
 serveFrontend(app);

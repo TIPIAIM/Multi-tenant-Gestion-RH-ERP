@@ -82,6 +82,10 @@ import mongoose, {
         max: 1439,
       },
   
+      timezone: String,
+      earlyDepartureToleranceMinutes: Number,
+      overtimeEnabled: Boolean,
+      overtimeThresholdMinutes: Number,
       graceMinutes: {
         type: Number,
         required: true,
