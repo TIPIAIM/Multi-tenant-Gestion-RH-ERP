@@ -14,12 +14,12 @@
   .dashboard-sidebar-top { display: grid; gap: 10px; flex: 0 0 auto; min-width: 0; width: 100%; padding-bottom: 10px; border-bottom: 1px solid var(--sidebar-line); }
   :root:root .dashboard-sidebar .dashboard-sidebar-toolbar { min-width: 0; width: 100%; gap: 6px; justify-content: space-between; align-items: center; }
   :root:root .dashboard-sidebar .dashboard-brand-shell { min-width: 0; display: flex; }
-  :root:root .dashboard-sidebar .dashboard-logo-wrap { width: 42px; height: 42px; border-radius: var(--ui-radius,8px 0 8px 0); overflow: hidden; }
+  :root:root .dashboard-sidebar .dashboard-logo-wrap { width: 42px; height: 42px; border-radius: var(--ui-radius,6px 0 6px 0); overflow: hidden; }
   :root:root .dashboard-sidebar .dashboard-tenant-logo { max-height: 42px; width: 100%; height: 100%; object-fit: contain; }
   :root:root .dashboard-sidebar :is(.dashboard-sidebar-toggle,.dashboard-sidebar-close,.dashboard-sidebar-search-launch) {
     width: 36px; height: 36px; min-width: 36px; min-height: 36px; flex-basis: 36px; margin: 0; padding: 0;
     color: var(--sidebar-ink); border: 1px solid var(--sidebar-line); background: transparent;
-    border-radius: var(--ui-radius,8px 0 8px 0); cursor: pointer;
+    border-radius: var(--ui-radius,6px 0 6px 0); cursor: pointer;
     transition: background-color 150ms ease,border-color 150ms ease,transform 150ms var(--sidebar-ease);
   }
   :root:root .dashboard-sidebar :is(.dashboard-sidebar-toggle,.dashboard-sidebar-close,.dashboard-sidebar-search-launch):hover { background: var(--sidebar-hover); border-color: var(--sidebar-ink); }
@@ -28,7 +28,7 @@
   .dashboard-sidebar-search-launch { display: none; }
   :root:root .dashboard-sidebar .dashboard-sidebar-search {
     display: flex; align-items: center; gap: 6px; min-height: 38px; min-width: 0; width: 100%; box-sizing: border-box;
-    border: 1px solid var(--sidebar-line); border-radius: var(--ui-radius,8px 0 8px 0); padding: 0 7px; margin: 0;
+    border: 1px solid var(--sidebar-line); border-radius: var(--ui-radius,6px 0 6px 0); padding: 0 7px; margin: 0;
     background: var(--sidebar-hover); color: var(--sidebar-ink); transition: border-color 140ms ease,background-color 140ms ease;
   }
   :root:root .dashboard-sidebar .dashboard-sidebar-search:focus-within { border-color: var(--tenant-accent,#e9b521); outline: 1px solid var(--tenant-accent,#e9b521); }
@@ -40,7 +40,7 @@
   :root:root .dashboard-sidebar .dashboard-sidebar-search input::placeholder { color: var(--sidebar-ink); opacity: .78; }
   :root:root .dashboard-sidebar .dashboard-sidebar-search input:focus-visible { outline: none; }
   .dashboard-sidebar-search kbd { flex: 0 0 auto; color: var(--sidebar-ink); font-family: inherit; font-size: 10px; line-height: 1.3; padding: 3px 4px; border: 1px solid var(--sidebar-line); border-radius: 4px; white-space: nowrap; opacity: .82; }
-  :root:root .dashboard-sidebar .dashboard-sidebar-search button { display: grid; place-items: center; width: 28px; min-width: 28px; height: 30px; min-height: 30px; padding: 0; border: 0; background: transparent; color: var(--sidebar-ink); border-radius: var(--ui-radius,8px 0 8px 0); cursor: pointer; }
+  :root:root .dashboard-sidebar .dashboard-sidebar-search button { display: grid; place-items: center; width: 28px; min-width: 28px; height: 30px; min-height: 30px; padding: 0; border: 0; background: transparent; color: var(--sidebar-ink); border-radius: var(--ui-radius,6px 0 6px 0); cursor: pointer; }
   :root:root .dashboard-sidebar .dashboard-sidebar-search button:hover { background: var(--sidebar-hover); }
   :root:root .dashboard-sidebar :is(.dashboard-sidebar-search button,.dashboard-sidebar-search-launch,.dashboard-sidebar-toggle,.dashboard-sidebar-close,.dashboard-sidebar-empty button):focus-visible { outline: 2px solid var(--tenant-accent,#e9b521); outline-offset: -2px; }
   :root:root .dashboard-sidebar .dashboard-navigation {
@@ -50,7 +50,7 @@
   }
   :root:root .dashboard-sidebar .dashboard-nav-group-title { font-size: 10px; letter-spacing: .065em; font-weight: 600; margin: 0 0 4px; padding-inline: 8px; opacity: .84; }
   :root:root .dashboard-sidebar .dashboard-nav-list { gap: 2px; }
-  :root:root .dashboard-sidebar .dashboard-nav-link { position: relative; width: 100%; min-width: 0; box-sizing: border-box; padding: 7px 8px; min-height: 37px; font-size: 12.5px; font-weight: 550; gap: 5px; border-radius: var(--ui-radius,8px 0 8px 0); transition: background-color 150ms ease,color 150ms ease,box-shadow 150ms ease; }
+  :root:root .dashboard-sidebar .dashboard-nav-link { position: relative; width: 100%; min-width: 0; box-sizing: border-box; padding: 7px 8px; min-height: 37px; font-size: 12.5px; font-weight: 550; gap: 5px; border-radius: var(--ui-radius,6px 0 6px 0); transition: background-color 150ms ease,color 150ms ease,box-shadow 150ms ease; }
   :root:root .dashboard-sidebar .dashboard-nav-item-main { min-width: 0; gap: 8px; }
   :root:root .dashboard-sidebar .dashboard-nav-item-main > svg { flex: 0 0 16px; width: 16px; height: 16px; transition: transform 160ms var(--sidebar-ease); }
   :root:root .dashboard-sidebar .dashboard-nav-item-main > span:not(.dashboard-task-count) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -60,7 +60,7 @@
   :root:root .dashboard-sidebar .dashboard-nav-link:focus-visible { outline: 2px solid var(--tenant-accent,#e9b521); outline-offset: -2px; }
   .dashboard-sidebar-search-count { display: block; color: var(--sidebar-ink); font-size: 10.5px; opacity: .84; padding-inline: 8px; }
   .dashboard-sidebar-empty { display: grid; justify-items: center; gap: 7px; text-align: center; padding: 18px 4px; color: var(--sidebar-ink); font-size: 12px; }
-  :root:root .dashboard-sidebar .dashboard-sidebar-empty button { border: 1px solid var(--sidebar-line); background: var(--sidebar-hover); color: var(--sidebar-ink); font: inherit; min-height: 34px; padding: 5px 8px; border-radius: var(--ui-radius,8px 0 8px 0); cursor: pointer; }
+  :root:root .dashboard-sidebar .dashboard-sidebar-empty button { border: 1px solid var(--sidebar-line); background: var(--sidebar-hover); color: var(--sidebar-ink); font: inherit; min-height: 34px; padding: 5px 8px; border-radius: var(--ui-radius,6px 0 6px 0); cursor: pointer; }
   :root:root .dashboard-sidebar .dashboard-sidebar-footer { flex: 0 0 auto; width: 100%; margin: 0; padding: 9px 0 0; border-top: 1px solid var(--sidebar-line); min-width: 0; }
   :root:root .dashboard-sidebar .dashboard-security-status { padding: 4px 8px; font-size: 11px; gap: 6px; color: var(--sidebar-ink); }
   :root:root .dashboard-sidebar .dashboard-security-status svg { flex: 0 0 15px; height: 15px; width: 15px; }

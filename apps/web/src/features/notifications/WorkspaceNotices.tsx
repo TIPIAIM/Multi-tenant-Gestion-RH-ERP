@@ -1,37 +1,16 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Award, CalendarDays, ClipboardCheck, Clock3, GraduationCap, MapPinned } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
+import { useAuth } from "../auth/auth.context";
+import { workspaceNoticeIcons, type NoticeModule, type Notices } from "./workspace-notices";
 import "./workspace-notices.css";
 
-type Module = "tasks" | "attendance" | "leaves" | "evaluations" | "trainings" | "roadmaps";
-export const workspaceNoticeIcons = {
-  tasks: ClipboardCheck, attendance: Clock3, leaves: CalendarDays,
-  evaluations: Award, trainings: GraduationCap, roadmaps: MapPinned,
-};
-type Notices = { unread: number; snapshot: string; items: { _id: string; actorName?: string; title: string; createdAt: string }[] };
-const modulePaths: Record<string, Module> = {
-  "/tasks": "tasks", "/attendance": "attendance", "/leaves": "leaves",
-  "/evaluations": "evaluations", "/trainings": "trainings",
-  "/roadmaps": "roadmaps",
-};
-export const noticeModule = (path: string) => modulePaths[path];
-
-export function useWorkspaceNotices(user?: { id: string; tenantId?: string | null; role: string } | null) {
-  return useQuery({
-    queryKey: ["workspace-notices", user?.tenantId, user?.id],
-    enabled: Boolean(user && ["RH_MANAGER", "TENANT_ADMIN", "DIRECTION", "SERVICE_MANAGER"].includes(user.role)),
-    queryFn: async ({ signal }) => (await api.get<{ data: Partial<Record<Module, Notices>> }>("/workspace-notices", { signal })).data.data,
-    refetchInterval: 15_000,
-    refetchOnWindowFocus: true,
-  });
-}
-
-export function WorkspaceNoticePanel({ module, notices }: { module: Module; notices: Notices }) {
+export function WorkspaceNoticePanel({ module, notices }: { module: NoticeModule; notices: Notices }) {
   const Icon = workspaceNoticeIcons[module];
   const client = useQueryClient();
+  const { user } = useAuth();
   const markRead = useMutation({
     mutationFn: () => api.put(`/workspace-notices/${module}/read`, { through: notices.snapshot }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["workspace-notices"] }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["workspace-notices", user?.tenantId, user?.id, user?.role], exact: true }),
   });
   return (
     <details className="workspace-notice-panel">
@@ -47,6 +26,7 @@ export function WorkspaceNoticePanel({ module, notices }: { module: Module; noti
             <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</time>
           </li>
         ))}</ul>
+        {notices.unread > notices.items.length && <p>{notices.items.length} dernières notifications sur {notices.unread} non lues.</p>}
         <button type="button" disabled={markRead.isPending} onClick={() => markRead.mutate()}>
           {markRead.isPending ? "Enregistrement…" : "Tout marquer comme lu"}
         </button>

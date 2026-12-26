@@ -11,19 +11,19 @@
     --ui-font-title: 1.25rem;      /* 20px */
     --ui-font-value: 1.375rem;     /* 22px */
     --ui-icon: 16px;
-    --ui-icon-nav: 18px;
-    --ui-icon-stat: 18px;
+    --ui-icon-nav: 16px;
+    --ui-icon-stat: 16px;
     --ui-control-height: 44px;
     --ui-icon-target: 44px;
     --ui-field-font: 1rem;         /* Avoid automatic zoom on iOS. */
-    --ui-radius: 8px 0 8px 0;
+    --ui-radius: 6px 0 6px 0;
     --ui-space-1: 4px;
     --ui-space-2: 8px;
     --ui-space-3: 12px;
     --ui-space-4: 16px;
     --ui-space-5: 20px;
     --ui-gutter: 12px;
-    --ui-panel-padding: 14px;
+    --ui-panel-padding: 12px;
     --ui-page-gap: 12px;
     --ui-shadow: 0 2px 12px rgb(11 37 54 / 4%);
     --ui-focus: #367ba4;
@@ -104,7 +104,7 @@
     display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--ui-space-2); min-width: 0;
   }
   :root:root :is(.db-metrics,.dashboard-metrics-grid,.agents-metrics-grid,.organization-metrics-grid,.tasks-metrics-grid,.tasks-stats-grid,.attendance-stats-grid,.leave-kpis,.leave-metrics-grid,.roadmap-stats-grid,.evaluations-metrics-grid,.reports-metrics-grid,.users-stats-grid,.settings-overview-grid,.payroll-stats-grid,.fl-stats,.tr-stats,.rc-stats,.bk-stats) > * {
-    min-width: 0; min-height: 86px; padding: var(--ui-space-3); gap: var(--ui-space-2); border-radius: var(--ui-radius); border-color: var(--ui-border); background-color: var(--ui-surface); box-shadow: var(--ui-shadow);
+    min-width: 0; min-height: 78px; padding: var(--ui-space-3); gap: var(--ui-space-2); border-radius: var(--ui-radius); border-color: var(--ui-border); background-color: var(--ui-surface); box-shadow: var(--ui-shadow);
   }
   :root:root :is(.db-metrics,.dashboard-metrics-grid,.agents-metrics-grid,.organization-metrics-grid,.tasks-metrics-grid,.tasks-stats-grid,.attendance-stats-grid,.leave-kpis,.leave-metrics-grid,.roadmap-stats-grid,.evaluations-metrics-grid,.reports-metrics-grid,.users-stats-grid,.settings-overview-grid,.payroll-stats-grid,.fl-stats,.tr-stats,.rc-stats,.bk-stats) > * :is(strong,h2,h3) { font-size: var(--ui-font-value); line-height: 1.2; font-weight: 700; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
   :root:root :is(.db-metrics,.dashboard-metrics-grid,.agents-metrics-grid,.organization-metrics-grid,.tasks-metrics-grid,.tasks-stats-grid,.attendance-stats-grid,.leave-kpis,.leave-metrics-grid,.roadmap-stats-grid,.evaluations-metrics-grid,.reports-metrics-grid,.users-stats-grid,.settings-overview-grid,.payroll-stats-grid,.fl-stats,.tr-stats,.rc-stats,.bk-stats) > * :is(small,p) { font-size: var(--ui-font-meta); line-height: 1.4; }
@@ -191,7 +191,7 @@
   :root:root :is(.agent-form-grid,.attendance-form-grid,.leave-form-grid,.roadmap-form-grid,.roadmap-line-grid,.task-form-grid,.users-form-grid,.organization-form-grid,.evaluation-form-grid,.report-form-grid,.settings-form-grid,.workspace-form-grid.two-columns,.tr-fields,.rc-fields,.agent-document-form-grid) > * { min-width: 0; grid-column: 1 / -1; }
   :root:root :is(.tr-filters,.rc-filters,.agents-filters,.roadmap-filters,.reports-filters,.evaluations-filters,.tasks-filters,.attendance-filters-grid,.leave-filter-grid,.users-filters-panel) { grid-template-columns: repeat(auto-fit,minmax(min(100%,150px),1fr)); gap: var(--ui-space-2); }
   :root:root :is(.db-metric,.agents-metric-card,.organization-metric-card,.tasks-metric-card,.attendance-stat-card,.evaluation-metric-card,.reports-metric-card,.roadmap-stat-card,.payroll-stat-card,.tr-stat-card,.rc-stat-card,.bk-stats > article) { gap: 8px; }
-  :root:root .db-metric { min-height: 94px; }
+  :root:root .db-metric { min-height: 80px; }
   :root:root .db-metric-copy { min-width: 0; }
   :root:root .db-metric-arrow { display: none; }
   :root:root .db-metric-copy > span { font-size: var(--ui-font-label); }
@@ -199,7 +199,7 @@
   :root:root .dashboard-page-heading h1 { font-size: .9375rem; }
 }
 @media screen and (min-width: 768px) {
-  :root:root { --ui-gutter: 20px; --ui-panel-padding: 18px; --ui-page-gap: 16px; --ui-font-title: 1.375rem; --ui-font-value: 1.5rem; --ui-control-height: 38px; --ui-icon-target: 38px; --ui-field-font: .875rem; }
+  :root:root { --ui-gutter: 16px; --ui-panel-padding: 14px; --ui-page-gap: 12px; --ui-font-title: 1.25rem; --ui-font-value: 1.375rem; --ui-control-height: 38px; --ui-icon-target: 38px; --ui-field-font: .875rem; }
   :root:root .dashboard-topbar { min-height: 60px; }
   :root:root :is(.dashboard-nav-link,.dashboard-nav-disabled) { min-height: 36px; }
   :root:root :is(.db-metrics,.dashboard-metrics-grid,.agents-metrics-grid,.organization-metrics-grid,.tasks-metrics-grid,.tasks-stats-grid,.attendance-stats-grid,.leave-kpis,.leave-metrics-grid,.roadmap-stats-grid,.evaluations-metrics-grid,.reports-metrics-grid,.users-stats-grid,.settings-overview-grid,.payroll-stats-grid,.fl-stats,.tr-stats,.rc-stats,.bk-stats) { grid-template-columns: repeat(auto-fit,minmax(min(100%,165px),1fr)); gap: var(--ui-space-3); }

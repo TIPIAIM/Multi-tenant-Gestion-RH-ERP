@@ -4,15 +4,14 @@ import { getNotificationPopupPortal } from "../notifications/notification-popup-
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { useTaskNoticePopups } from "./task-popup-query";
 import { BellPlus, CheckCircle2, X } from "lucide-react";
 import { api } from "../../lib/api";
 import { useAuth } from "../auth/auth.context";
 import { useTaskNotificationEvents } from "./use-task-notification-events";
 import { isTaskPopup, mergeTaskPopups, taskPopupKey, type TaskPopup } from "./task-popup-state";
 import "./task-notification-toasts.css";
-
-type PopupPage = { items: TaskPopup[]; page: number; total: number; limit: number; asOf: string };
 
 function readArray(key: string, session: boolean): unknown[] {
   try {
@@ -24,22 +23,6 @@ function writeArray(key: string, value: unknown[], session: boolean): void {
   try { (session ? sessionStorage : localStorage).setItem(key, JSON.stringify(value)); }
   catch { /* Le stockage désactivé ne doit pas empêcher l'affichage en mémoire. */ }
 }
-async function getPopups(signal: AbortSignal): Promise<TaskPopup[]> {
-  const items: TaskPopup[] = [];
-  let page = 1;
-  let asOf: string | undefined;
-  for (;;) {
-    const response = await api.get<{ data: PopupPage }>("/tasks/notifications/popups", {
-      params: { page, asOf }, signal,
-    });
-    const result = response.data.data;
-    items.push(...result.items.filter(isTaskPopup));
-    asOf = result.asOf;
-    if (page * result.limit >= result.total || result.items.length === 0) return items;
-    page += 1;
-  }
-}
-
 function TaskPopupSession({ tenantId, userId }: { tenantId: string; userId: string }) {
   const prefix = `fades:task-popups:${tenantId}:${userId}`;
   const dismissedKey = `${prefix}:dismissed`;
@@ -51,17 +34,7 @@ function TaskPopupSession({ tenantId, userId }: { tenantId: string; userId: stri
   ));
   const client = useQueryClient();
   const closeFocus = useRef(new Map<string, HTMLButtonElement>());
-  const query = useQuery({
-    queryKey: ["tasks", "notifications", tenantId, userId, "popups"],
-    queryFn: ({ signal }) => getPopups(signal),
-    retry: false,
-    staleTime: 1000,
-    refetchInterval: (current) => {
-      const status = (current.state.error as { response?: { status?: number } } | null)?.response?.status;
-      return status === 401 || status === 403 ? false : 5000;
-    },
-    refetchOnWindowFocus: "always",
-  });
+  const query = useTaskNoticePopups(tenantId, userId);
   const status = (query.error as { response?: { status?: number } } | null)?.response?.status;
   const denied = status === 401 || status === 403;
   useTaskNotificationEvents(!denied);

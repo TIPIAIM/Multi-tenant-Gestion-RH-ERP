@@ -38,10 +38,12 @@ export default function CommunicationAudioAttachment({ transferId, messageId, in
   }
   useEffect(() => {
     wantedRef.current = false;
-    return () => { controllerRef.current?.abort(); audioRef.current?.pause(); if (urlRef.current) URL.revokeObjectURL(urlRef.current); urlRef.current = null; };
+    return () => { controllerRef.current?.abort(); if (urlRef.current) URL.revokeObjectURL(urlRef.current); urlRef.current = null; };
   }, [transferId, messageId, index, user?.id, allowed]);
   useEffect(() => {
-    if (url && allowed && wantedRef.current) void audioRef.current?.play()?.catch(() => { wantedRef.current = false; setPlaying(false); setError(true); });
+    const audio = audioRef.current;
+    if (url && allowed && wantedRef.current) void audio?.play()?.catch(() => { wantedRef.current = false; setPlaying(false); setError(true); });
+    return () => audio?.pause();
   }, [url, allowed]);
   async function load() {
     if (!allowed || loading) return;

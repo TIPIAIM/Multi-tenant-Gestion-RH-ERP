@@ -4,54 +4,28 @@ import { requireAuth } from "../../middlewares/auth.middleware.js";
 import { tenantContextMiddleware } from "../../middlewares/tenant-context.middleware.js";
 import { AgentModel } from "../agents/agent.model.js";
 import { UserModel } from "../users/user.model.js";
+import { OrganizationUnitModel } from "../organisation/organization.model.js";
+import type { UserRole } from "../users/user.types.js";
 import { resolveTenantSettings } from "../settings/settings.resolver.js";
 import { buildDefaultTenantSettings } from "../settings/settings.defaults.js";
-import { hasPermission, type Permission } from "./permissions.js";
+import { globalRole, hierarchicalRole, isModuleEnabled, isNoticeResource, matchNoticeAction, noticeAudience, noticeModules, noticeTarget, resolveNoticeModule, type NoticeModule, type NoticeTarget, type NoticeProfile } from "./workspace-notice-policy.js";
 
-const actions = {
-  tasks: [
-    ["PATCH", /^\/[^/]+\/progress$/i, "Progression d’une tâche mise à jour"],
-    ["(?:PATCH|POST)", /^\/[^/]+\/kpis\/[^/]+\/(?:value|file)$/i, "Indicateur de tâche renseigné"],
-    ["POST", /^\/[^/]+\/comments$/i, "Nouveau commentaire sur une tâche"],
-  ],
-  attendance: [
-    ["POST", /^\/check-in$/i, "Arrivée enregistrée"],
-    ["POST", /^\/check-out$/i, "Départ enregistré"],
-  ],
-  leaves: [
-    ["POST", /^\/requests\/[^/]+\/submit$/i, "Demande de congé ou d’absence soumise"],
-    ["POST", /^\/requests\/[^/]+\/cancel$/i, "Demande de congé ou d’absence annulée"],
-  ],
-  evaluations: [["POST", /^\/[^/]+\/self-review$/i, "Autoévaluation soumise"]],
-  roadmaps: [
-    ["POST", /^\/[^/]+\/submit$/i, "Feuille de route soumise"],
-    ["POST", /^\/[^/]+\/items\/[^/]+\/kpi$/i, "Réalisation d’un indicateur de feuille de route soumise"],
-  ],
-  trainings: [
-    ["POST", /^\/sessions\/[^/]+\/enrollments$/i, "Demande d’inscription à une formation"],
-    ["POST", /^\/needs$/i, "Besoin de formation déclaré"],
-    ["PUT", /^\/enrollments\/[^/]+\/feedback$/i, "Retour sur une formation enregistré"],
-  ],
-} as const;
-
-type Module = keyof typeof actions;
-const permissions: Record<Module, Permission> = {
-  tasks: "TASK_VIEW", attendance: "ATTENDANCE_VIEW", leaves: "LEAVE_VIEW",
-  evaluations: "EVALUATION_VIEW", trainings: "TRAINING_VIEW", roadmaps: "ROADMAP_VIEW",
-};
-const modules = Object.keys(actions) as Module[];
-const features = { tasks: "tasks", attendance: "attendance", leaves: "leave", evaluations: "evaluations", trainings: "training", roadmaps: "roadmaps" } as const;
+const modules = Object.keys(noticeModules) as NoticeModule[];
+const retention = 90 * 86400;
 const noticeSchema = new Schema({
   tenantId: { type: Schema.Types.ObjectId, required: true },
   actorId: { type: Schema.Types.ObjectId, required: true },
   actorName: { type: String, maxlength: 200 },
   directionId: Schema.Types.ObjectId,
   serviceId: Schema.Types.ObjectId,
+  recipientAgentId: Schema.Types.ObjectId,
   module: { type: String, required: true },
   title: { type: String, required: true },
-  createdAt: { type: Date, default: Date.now, expires: 90 * 86400 },
+  createdAt: { type: Date, default: Date.now, expires: retention },
 });
 noticeSchema.index({ tenantId: 1, module: 1, createdAt: -1 });
+noticeSchema.index({ tenantId: 1, module: 1, directionId: 1, serviceId: 1, createdAt: -1 });
+noticeSchema.index({ tenantId: 1, module: 1, recipientAgentId: 1, createdAt: -1 });
 const Notice = mongoose.model("WorkspaceNotice", noticeSchema);
 const readSchema = new Schema({
   tenantId: Schema.Types.ObjectId, userId: Schema.Types.ObjectId, module: String, seenThrough: Date,
@@ -59,35 +33,81 @@ const readSchema = new Schema({
 readSchema.index({ tenantId: 1, userId: 1, module: 1 }, { unique: true });
 const Read = mongoose.model("WorkspaceNoticeRead", readSchema);
 
-async function findAgent(tenantId: Types.ObjectId, userId: string) {
-  const account = await UserModel.findOne({ _id: userId, tenantId, isActive: true }).select("agentId").lean().exec();
-  if (!account) return null;
-  return AgentModel.findOne({
-    tenantId, employmentStatus: "ACTIVE",
-    ...(account.agentId ? { _id: account.agentId } : { userId }),
-  }).select("directionId serviceId").lean().exec();
+export async function ensureWorkspaceNoticeIndexes() {
+  await Promise.all([Notice.createIndexes(), Read.createIndexes()]);
 }
 
-export function recordWorkspaceNotice(module: Module): RequestHandler {
+async function findProfile(tenantId: Types.ObjectId, userId: string, role: UserRole): Promise<NoticeProfile | null> {
+  const account = await UserModel.findOne({ _id: userId, tenantId, isActive: true }).select("agentId").lean().exec();
+  if (!account) return null;
+  const [agent, managed] = await Promise.all([
+    AgentModel.findOne({
+      tenantId, ...(account.agentId ? { _id: account.agentId } : { userId }),
+    }).select("_id directionId serviceId employmentStatus").lean().exec(),
+    hierarchicalRole(role) ? OrganizationUnitModel.findOne({
+      tenantId, status: "ACTIVE", managerUserId: userId, type: role === "DIRECTION" ? "DIRECTION" : "SERVICE",
+    }).select("_id parentId").lean().exec() : null,
+  ]);
+  return {
+    _id: agent?._id, directionId: agent?.directionId, serviceId: agent?.serviceId,
+    employmentStatus: agent?.employmentStatus,
+    managedDirectionId: role === "DIRECTION" ? managed?._id : managed?.parentId ?? undefined,
+    managedServiceId: role === "SERVICE_MANAGER" && managed?.parentId ? managed._id : undefined,
+  };
+}
+
+async function getSettings(tenantId: Types.ObjectId) {
+  return await resolveTenantSettings({ tenantId }) ?? buildDefaultTenantSettings();
+}
+
+type NoticeEvent = Omit<NoticeTarget, "kind"> & {
+  tenantId: Types.ObjectId; actorId: string; actorName?: string; module: NoticeModule; title: string;
+};
+const pendingWrites = new Set<Promise<void>>();
+function saveNotice(event: NoticeEvent): Promise<void> {
+  // Do not block successful business operations or queue indefinitely in a DB outage.
+  if (pendingWrites.size >= 100 || mongoose.connection.readyState !== 1) {
+    console.warn("[Notifications RH] Événement non enregistré : stockage indisponible.");
+    return Promise.resolve();
+  }
+  const pending = (async () => {
+    const settings = await getSettings(event.tenantId);
+    if (!isModuleEnabled(event.module, settings)) return;
+    await Notice.create(event);
+  })().finally(() => { pendingWrites.delete(pending); });
+  pendingWrites.add(pending);
+  return pending;
+}
+export async function drainWorkspaceNotices() {
+  await Promise.allSettled([...pendingWrites]);
+}
+
+/** Central, explicit allowlist of successful business actions. No request data, previews or reads are recorded. */
+export function createWorkspaceNoticeMiddleware(write: (event: NoticeEvent) => Promise<unknown> = saveNotice): RequestHandler {
   return (req, res, next) => {
-    const title = actions[module].find(([method, path]) =>
-      new RegExp(`^${method}$`).test(req.method) && path.test(req.path.replace(/\/$/, "")))?.[2];
-    const auth = req.auth;
-    const tenant = req.tenant;
-    if (title && auth?.role === "AGENT" && tenant) {
-      res.once("finish", () => {
-        if (res.statusCode < 200 || res.statusCode >= 300) return;
-        void (async () => {
-          const agent = await findAgent(tenant._id, auth.userId);
-          const settings = await resolveTenantSettings({ tenantId: tenant._id }) ?? buildDefaultTenantSettings();
-          if (!settings.notifications.enabled || !settings.notifications.inAppEnabled) return;
-          await Notice.create({
-            tenantId: tenant._id, actorId: auth.userId, actorName: auth.fullName?.slice(0, 200), module, title,
-            directionId: agent?.directionId, serviceId: agent?.serviceId,
-          });
-        })().catch(() => console.warn("[Notifications RH] Événement non enregistré."));
-      });
-    }
+    const segment = /^\/api\/v1\/([^/?]+)/.exec(req.originalUrl)?.[1] ?? "";
+    const resource = segment === "admin-users" ? "users" : segment;
+    if (!isNoticeResource(resource) || !["POST", "PUT", "PATCH", "DELETE"].includes(req.method)) return next();
+    let target: NoticeTarget = {};
+    let failed = false;
+    const json = res.json;
+    res.json = function (payload: unknown) {
+      failed = Boolean(payload && typeof payload === "object" && "success" in payload && payload.success === false);
+      target = noticeTarget(resource, payload, res.locals.workspaceNoticeTarget);
+      return json.call(this, payload);
+    };
+    res.once("finish", () => {
+      const auth = req.auth;
+      const tenant = req.tenant;
+      const action = matchNoticeAction(resource, req.method, req.route?.path);
+      const module = resolveNoticeModule(resource, target);
+      if (!action || !module || !auth || !tenant || failed || res.statusCode < 200 || res.statusCode >= 300) return;
+      const { kind: _kind, ...scope } = target;
+      void write({
+        tenantId: tenant._id, actorId: auth.userId, actorName: auth.fullName?.slice(0, 200),
+        module, title: action[2], ...scope,
+      }).catch(() => console.warn("[Notifications RH] Événement non enregistré."));
+    });
     next();
   };
 }
@@ -99,51 +119,58 @@ workspaceNoticeRouter.get("/", async (req, res) => {
   const auth = req.auth!;
   const tenantId = req.tenant!._id;
   const userId = new Types.ObjectId(auth.userId);
-  const filter = { tenantId, actorId: { $ne: userId } };
-  const global = auth.role === "RH_MANAGER" || auth.role === "TENANT_ADMIN";
-  const hierarchical = auth.role === "DIRECTION" || auth.role === "SERVICE_MANAGER";
-  const agent = hierarchical ? await findAgent(tenantId, auth.userId) : null;
-  const scope = global ? filter : {
-    ...filter,
-    directionId: agent?.directionId,
-    ...(auth.role === "SERVICE_MANAGER" ? { serviceId: agent?.serviceId } : {}),
-  };
-  if (!global && (!agent?.directionId || (auth.role === "SERVICE_MANAGER" && !agent.serviceId))) {
-    res.json({ data: {} });
-    return;
-  }
-  const [markers, settings] = await Promise.all([
+  const [markers, settings, profile] = await Promise.all([
     Read.find({ tenantId, userId }).lean(),
-    resolveTenantSettings({ tenantId }),
+    getSettings(tenantId),
+    globalRole(auth.role) ? null : findProfile(tenantId, auth.userId, auth.role),
   ]);
-  const flags = settings?.featureFlags ?? buildDefaultTenantSettings().featureFlags;
-  const notifications = settings?.notifications ?? buildDefaultTenantSettings().notifications;
-  if (!notifications.enabled || !notifications.inAppEnabled) {
-    res.json({ data: {} });
-    return;
-  }
-  const snapshot = new Date();
-  const pairs = await Promise.all(modules.filter(module => flags[features[module]] && hasPermission(auth.role, permissions[module])).map(async module => {
-    const seenThrough = markers.find(marker => marker.module === module)?.seenThrough ?? new Date(0);
-    const query = { ...scope, module, createdAt: { $gt: seenThrough, $lte: snapshot } };
-    const [unread, items] = await Promise.all([
-      Notice.countDocuments(query),
-      Notice.find(query).sort({ createdAt: -1, _id: -1 }).limit(8).select("actorName title createdAt").lean(),
-    ]);
-    return [module, { unread, items, snapshot }];
-  }));
-  res.json({ data: Object.fromEntries(pairs) });
+  // Leave the current millisecond open for concurrent inserts.
+  const snapshot = new Date(Date.now() - 1);
+  const queries = modules.flatMap(module => {
+    const scope = noticeAudience(module, auth.role, profile);
+    if (!scope || !isModuleEnabled(module, settings)) return [];
+    const seen = markers.find(marker => marker.module === module)?.seenThrough ?? new Date(0);
+    const seenThrough = new Date(Math.max(+seen, +snapshot - retention * 1000));
+    return [{ module, ...scope, createdAt: { $gt: seenThrough, $lte: snapshot } }];
+  });
+  if (!queries.length) return res.json({ data: {} });
+  // One indexed aggregation rather than two database operations per sidebar module.
+  const rows = await Notice.aggregate<{ _id: NoticeModule; unread: number; items: unknown[] }>([
+    { $match: { tenantId, actorId: { $ne: userId }, $or: queries } },
+    { $group: { _id: "$module", unread: { $sum: 1 }, items: { $topN: {
+      n: 8, sortBy: { createdAt: -1, _id: -1 },
+      output: { _id: "$_id", actorName: "$actorName", title: "$title", createdAt: "$createdAt" },
+    } } } },
+  ]);
+  const result = new Map(rows.map(row => [row._id, row]));
+  return res.json({ data: Object.fromEntries(queries.map(({ module }) => {
+    const row = result.get(module);
+    return [module, { unread: row?.unread ?? 0, items: row?.items ?? [], snapshot }];
+  })) });
 });
+
 workspaceNoticeRouter.put("/:module/read", async (req, res) => {
   const module = modules.find(key => key === req.params.module);
+  const auth = req.auth!;
+  const tenantId = req.tenant!._id;
   const through = typeof req.body?.through === "string" ? new Date(req.body.through) : null;
-  if (!module || !hasPermission(req.auth!.role, permissions[module]) || !through || !Number.isFinite(+through) || +through > Date.now()) {
-    res.sendStatus(400);
-    return;
+  if (!module || !through || !Number.isFinite(+through) || +through > Date.now()) {
+    return res.sendStatus(400);
   }
-  await Read.updateOne(
-    { tenantId: req.tenant!._id, userId: new Types.ObjectId(req.auth!.userId), module },
-    { $max: { seenThrough: through } }, { upsert: true },
-  );
-  res.sendStatus(204);
+  const [settings, profile] = await Promise.all([
+    getSettings(tenantId),
+    globalRole(auth.role) ? null : findProfile(tenantId, auth.userId, auth.role),
+  ]);
+  if (!noticeAudience(module, auth.role, profile) || !isModuleEnabled(module, settings)) return res.sendStatus(403);
+  // Monotonic, per-user marker: a stale tab cannot hide an event created after its snapshot.
+  const filter = { tenantId, userId: new Types.ObjectId(auth.userId), module };
+  const update = { $max: { seenThrough: through } };
+  try {
+    await Read.updateOne(filter, update, { upsert: true });
+  } catch (error) {
+    // Two tabs may create the first marker simultaneously; the unique index is authoritative.
+    if ((error as { code?: number }).code !== 11000) throw error;
+    await Read.updateOne(filter, update);
+  }
+  return res.sendStatus(204);
 });

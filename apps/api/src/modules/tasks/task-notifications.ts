@@ -371,13 +371,15 @@ export const taskNotificationRouter = Router();
 // Flux des pop-up, distinct de la pagination du panneau de notifications.
 taskNotificationRouter.get("/popups", handle(async (request, response) => {
   const { filter, agent, tenantId } = await resolveNotificationScope(request);
-  if (agent) await syncAssignedTaskNotices(tenantId, agent._id);
+  const keys = agent ? await syncAssignedTaskNotices(tenantId, agent._id) : [];
   const page = Math.max(1, Math.min(10000, Math.floor(Number(request.query.page)) || 1));
   const asOf = request.query.asOf ? new Date(String(request.query.asOf)) : new Date();
   if (!Number.isFinite(asOf.getTime()) || asOf.getTime() > Date.now() + 1000) {
     throw new AppError("Date de consultation invalide.", 400, "TASK_NOTICE_DATE_INVALID");
   }
-  const where: QueryFilter<TaskNotice> = { $and: [filter, { readAt: null }, occurredBefore(asOf)] };
+  const where: QueryFilter<TaskNotice> = { $and: [filter, { readAt: null }, occurredBefore(asOf), { $or: [
+    { kind: "COMPLETED" }, { kind: "ASSIGNED", assignmentKey: { $in: keys } },
+  ] }] };
   const [items, total] = await Promise.all([
     TaskNoticeModel.find(where).sort({ occurredAt: 1, createdAt: 1, _id: 1 })
       .skip((page - 1) * 100).limit(100).lean().exec(),

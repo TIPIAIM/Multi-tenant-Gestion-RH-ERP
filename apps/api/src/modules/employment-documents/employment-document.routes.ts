@@ -131,7 +131,7 @@ export async function renderPdf(data: Awaited<ReturnType<typeof prepare>>, value
   const relation = data.internship ? "un stage" : "une activité professionnelle";
   const period = data.certificate && data.end
     ? `a effectué ${relation} du ${date(data.start)} au ${date(data.end)}`
-    : `effectue ${relation} depuis le ${date(data.start)}`;
+    : `effectue ${relation} au sein de notre entreprise depuis le ${date(data.start)}`;
   doc.font("Helvetica").fontSize(15).text(
     `Je soussigné, ${values.director}, directeur général de ${data.company}, atteste que ${data.agentName} ${period}, en qualité de ${data.jobTitle}.` +
       (!data.certificate && data.end ? ` La date de fin prévue est le ${date(data.end)}.` : ""),
@@ -200,6 +200,7 @@ employmentDocumentRouter.post("/", async (req, res) => {
     tenantId: tenant._id, agentId: values.agentId, kind: values.kind, title: data.title,
     agentName: data.agentName, issuedAt: data.issuedAt, issuedBy: auth.userId, storageId: uploaded.publicId,
   });
+  res.locals.workspaceNoticeTarget = { agentId: row.agentId, kind: row.kind };
   res.status(201).json({ data: { id: row.id } });
 });
 
@@ -255,6 +256,7 @@ employmentDocumentRouter.post("/:id/share", async (req, res) => {
     await Document.updateOne({ _id: row._id, tenantId: tenant._id }, {
       $set: { communicationId: communication.id }, $unset: { shareState: "" },
     });
+    res.locals.workspaceNoticeTarget = { agentId: row.agentId, kind: row.kind };
     res.json({ data: { id: communication.id } });
   } finally {
     if (!sent) await Document.updateOne({ _id: row._id, tenantId: tenant._id }, { $unset: { shareState: "" } });

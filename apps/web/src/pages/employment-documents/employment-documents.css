@@ -30,3 +30,8 @@
 .employment-register small { display: block; margin-top: 3px; }
 .employment-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .employment-documents [role="alert"] { color: var(--ui-danger, #9c2929); }
+
+@media screen and (max-width: 767px) {
+  .employment-document-fields :is(input,select,textarea) { min-height:44px; font-size:16px; }
+  .employment-documents form button { min-height:44px; }
+}

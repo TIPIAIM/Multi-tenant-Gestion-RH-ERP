@@ -2,13 +2,13 @@
 @media screen {
   :root:root {
     --ui-control-height: 36px;
-    --ui-icon-target: 28px;
-    --ui-icon: 12px;
-    --ui-action-glyph: 12px;
+    --ui-icon-target: 34px;
+    --ui-icon: 14px;
+    --ui-action-glyph: 14px;
     --ui-form-gap: 10px;
-    --ui-panel-inset: clamp(12px, 2vw, 18px);
-    --ui-header-inset: 12px 16px;
-    --ui-action-radius: 6px 0 6px 0;
+    --ui-panel-inset: clamp(10px, 1.4vw, 14px);
+    --ui-header-inset: 10px 12px;
+    --ui-action-radius: var(--ui-radius);
     --ui-action-muted: color-mix(in srgb, var(--ui-primary) 9%, var(--ui-surface));
   }
 
@@ -139,7 +139,7 @@
 
   :root:root :is(
     .agent-details-drawer, .attendance-drawer, .leave-drawer, .roadmap-details-drawer,
-    .task-drawer, .users-drawer, .evaluation-drawer, .report-drawer,
+    .task-drawer, .task-details-drawer, .users-drawer, .evaluation-drawer, .report-drawer,
     .settings-history-drawer, .settings-history-dialog, .piece-transfer-drawer
   ) {
     border-radius: 0;
@@ -150,7 +150,7 @@
 
   :root:root :is(
     .agent-details-drawer, .attendance-drawer, .leave-drawer,
-    .roadmap-details-drawer, .task-drawer, .users-drawer
+    .roadmap-details-drawer, .task-drawer, .task-details-drawer, .users-drawer
   ) {
     inline-size: min(100%, 37rem);
     width: min(100%, 37rem);
@@ -219,7 +219,7 @@
     .task-drawer-section, .users-drawer-section, .leave-drawer-intro,
     .task-drawer-identity, .roadmap-drawer-identity, .agent-drawer-identity
   ) {
-    border-radius: 0;
+    border-radius: var(--ui-radius);
     padding: var(--ui-panel-inset);
     gap: var(--ui-form-gap);
   }
@@ -319,6 +319,8 @@
 @media screen and (max-width: 767px), screen and (pointer: coarse) {
   :root:root {
     --ui-control-height: 44px;
+    --ui-icon-target: 44px;
+    --ui-action-glyph: 16px;
     --ui-field-font: 1rem;
   }
 }
@@ -326,6 +328,7 @@
 @media screen and (pointer: coarse) {
   :root:root {
     --ui-icon-target: 44px;
+    --ui-action-glyph: 16px;
   }
 }
 
@@ -336,7 +339,7 @@
 
   :root:root :is(
     .agent-details-drawer, .attendance-drawer, .leave-drawer, .roadmap-details-drawer,
-    .task-drawer, .users-drawer, .evaluation-drawer, .report-drawer,
+    .task-drawer, .task-details-drawer, .users-drawer, .evaluation-drawer, .report-drawer,
     .piece-transfer-drawer.piece-transfer-drawer-wide
   ) {
     inline-size: 100%;
@@ -346,4 +349,110 @@
 
 @media screen and (prefers-reduced-motion: reduce) {
   :root:root [data-ui-action="compact"][aria-label] { transition: none; }
+}
+
+/* Workspace surfaces share the six-pixel diagonal radius. No universal
+   selector: preserve circles, badges, switch tracks, emoji and print layouts. */
+@media screen {
+  :root:root :is(.dashboard-content, [role="dialog"], dialog, .auth-page, .workspace-registration-page, .rh-password-page)
+  :is(.agents-metric-card,.organization-metric-card,.tasks-metric-card,.attendance-stat-card,
+      .attendance-record-metric,.attendance-today-card,.evaluations-metric-card,.evaluation-metric-card,
+      .reports-metric-card,.roadmap-stat-card,.payroll-stat-card,.tr-stat-card,.rc-stat-card,
+      .piece-transfer-mini-stat,.communication-stat-row,.db-metric,.settings-overview-card,
+      .agent-form-section,.attendance-form-section,.evaluation-form-section,.report-form-section,
+      .roadmap-form-section,.task-form-section,.workspace-form-section,.users-form-section,
+      .organization-form-section,.leave-form-section,.agent-drawer-section,.attendance-drawer-section,
+      .leave-drawer-section,.roadmap-drawer-section,.task-drawer-section,.users-drawer-section,
+      .agent-document-card,.evaluation-selected-agent-card,.leave-balance-card,.organization-direction-card,
+      .task-item-card,.task-kanban-card,.roadmap-card,.roadmap-line-card,.roadmap-item-card,
+      .evaluation-card,.report-card,.users-linked-agent-card,.users-table-card,.payroll-card,
+      .settings-numbering-card,.settings-criteria-editor,.settings-list-editor,.settings-history-list,
+      .settings-appearance-card,.fl-job,.fl-detail,.bk-operations,.bk-copy-summary,.bk-schedule,
+      .bk-module-grid,.tr-enroll-form,.tr-detail-grid,.rc-detail-grid,.rc-enroll-form,.rc-interview,
+      .communication-stats-popover,.communication-attachment-card,.communication-image-draft-card,
+      .discussion-gallery-record,.discussion-result,.discussion-link-list,.discussion-members,
+      .workspace-preview-card,.workspace-registration-card,.workspace-review-card,.workspace-security-card,
+      .auth-success-card,.rh-password-card,.employment-register,.audit-register-panel,
+      .audit-filter-panel,.audit-hero,.db-panel,.attendance-filters-panel,.attendance-list-panel,
+      .attendance-today-metrics article,.evaluations-filter-panel,.evaluations-list-panel,
+      .reports-filter-panel,.reports-list-panel,.tasks-filter-panel,.tasks-list-panel,
+      .roadmap-filters-panel,.roadmap-list-panel,.organization-tree-panel,.organization-guide-panel,
+      .leave-panel,.leave-balance-cards>article,.leave-calendar-list>article,.leave-review-cards article,
+      .users-filters-panel,.users-stats-grid article,.users-agent-preview,.users-reset-panel,.users-detail-grid article,
+      .users-session-list article,.users-activity-list article,.settings-sidebar,.settings-editor-shell,
+      .settings-preview-panel,.settings-recommendations,.settings-history-list article,.fl-panel,.fl-stats button,
+      .tr-panel,.rc-panel,.bk-panel,.bk-stats article,.piece-transfer-chat-shell,.piece-transfer-composer,
+      .piece-transfer-conversation-search,.piece-transfer-message-input-shell,.fl-search,
+      form):not(:where(.report-printable-document *, .evaluation-printable-document *, .payslip-document *)) {
+    border-radius: var(--ui-radius);
+    min-inline-size: 0;
+  }
+
+  :root:root :is(.dashboard-content,[role="dialog"],dialog,.auth-page,.workspace-registration-page,.rh-password-page)
+    :is(.agent-form-grid,.attendance-form-grid,.leave-form-grid,.roadmap-form-grid,.roadmap-line-grid,
+      .task-form-grid,.users-form-grid,.organization-form-grid,.evaluation-form-grid,.report-form-grid,
+      .settings-form-grid,.workspace-form-grid,.tr-fields,.rc-fields,.agent-document-form-grid,
+      .employment-document-fields) > * { min-width:0; }
+
+  :root:root :is(.dashboard-content,[role="dialog"],dialog,.auth-page,.workspace-registration-page,.rh-password-page)
+    :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=hidden],[type=file]),
+        select, textarea) {
+    border-radius: var(--ui-radius); max-inline-size:100%; box-sizing:border-box;
+  }
+
+  :root:root :is(.dashboard-content,[role="dialog"],dialog,.auth-page,.workspace-registration-page,.rh-password-page)
+    :is(.agent-icon-button,.agents-icon-button,.attendance-icon-button,.leave-icon-button,.roadmap-icon-button,
+      .task-icon-button,.users-icon-button,.evaluation-icon-button,.report-icon-button,.settings-icon-button,
+      .tr-button,.tr-icon,.rc-button,.rc-icon,.fl-button,.fl-icon,.bk-button,.bk-icon,.audit-icon-button,
+      .communication-tool-button,.communication-attachment-download,.discussion-primary-action,
+      .piece-transfer-chat-attach,.piece-transfer-chat-send,.communication-voice-start,
+      .employment-documents button,.db-button,.piece-transfer-icon-button,.piece-transfer-secondary-button,
+      .users-pagination button,.users-modal-actions button,.leave-balance-cards button,
+      button[class*="-primary-button"],button[class*="-secondary-button"],button[class*="-secondary-action"],
+      button[class*="-cancel-button"],button[class*="-danger-button"],button[class*="-clear-button"],
+      button.primary-button,button.secondary-button) {
+    border-radius: var(--ui-radius);
+  }
+
+  :root:root :is(.agent-modal,.agent-delete-modal,.agent-preview-modal,.attendance-modal,.attendance-delete-dialog,
+    .leave-modal,.leave-decision-modal,.users-modal,.users-delete-modal,.organization-modal,.organization-delete-modal,
+    .evaluation-modal,.evaluation-delete-modal,.report-modal,.report-delete-modal,.report-validation-modal,
+    .roadmap-modal,.task-modal,.payroll-dialog,.payroll-share-dialog,.training-dialog,.recruitment-dialog,
+    .backup-dialog,.settings-native-dialog,.settings-publish-modal,.settings-restore-modal,.fl-dialog) {
+    border-radius:var(--ui-radius);
+  }
+
+  :root:root :is(.report-drawer-body,.evaluation-drawer-body) {
+    padding: 10px var(--ui-panel-inset) 14px;
+    min-inline-size:0;
+  }
+
+  :root:root .dashboard-content :is(.users-table-wrap,.fl-table-wrap,.tr-table-scroll,.rc-table-scroll,
+    .bk-table-wrap,.payroll-table-scroll,.roadmap-register-scroll,.agents-list-panel,
+    .tasks-list-panel,.attendance-list-panel,.reports-list-panel,.evaluations-list-panel,.audit-table-scroll)
+    :is(th,td):not(:where(.report-printable-document *, .evaluation-printable-document *, .audit-table-scroll *)) {
+    padding-block:8px;
+    padding-inline:10px;
+    font-size:var(--ui-font-label);
+    line-height:1.45;
+  }
+  :root:root .dashboard-content :is(.users-table-wrap,.fl-table-wrap,.tr-table-scroll,.rc-table-scroll,
+    .bk-table-wrap,.payroll-table-scroll,.roadmap-register-scroll) {
+    max-inline-size:100%; min-inline-size:0; overflow-x:auto; overscroll-behavior-inline:contain;
+  }
+
+  :root:root .employment-documents { min-width:0; max-width:1600px; width:100%; margin-inline:auto; gap:var(--ui-page-gap); }
+  :root:root .employment-documents > header { padding:var(--ui-header-inset); border:1px solid var(--ui-border); border-radius:var(--ui-radius); background:var(--ui-surface); }
+  :root:root .employment-documents > header h1 { font-size:var(--ui-font-title); }
+  :root:root .employment-documents :is(form,.employment-register) { padding:var(--ui-panel-padding); }
+  :root:root .employment-documents :is(legend,h2) { font-size:var(--ui-font-section); }
+  :root:root .employment-documents .employment-document-fields { gap:var(--ui-form-gap); }
+  :root:root .employment-documents button { min-height:var(--ui-control-height); }
+  :root:root .employment-documents .employment-register li { min-width:0; gap:8px; }
+  :root:root .employment-documents .employment-register li > div:first-child { min-width:0; overflow-wrap:anywhere; }
+}
+@media screen and (max-width:767px) {
+  :root:root .employment-documents .employment-document-fields { grid-template-columns:minmax(0,1fr); }
+  :root:root .dashboard-content :is(.audit-page,.employment-documents) { max-width:100%; }
+  :root:root :is(.report-drawer-body,.evaluation-drawer-body) { padding:8px 10px 12px; }
 }

@@ -41,6 +41,8 @@ const { RecruitmentApplicationModel } = await import("../src/modules/recruitment
 const { TenantSettingsRevisionModel } = await import("../src/modules/settings/settings.model.js");
 const { seal, unseal } = await import("../src/modules/backups/backup.crypto.js");
 const { cloudOwned } = await import("../src/modules/files/files.rules.js");
+const { SecurityAuditModel } = await import("../src/modules/audit/audit.model.js");
+const EmploymentDocumentModel = mongoose.model("EmploymentDocument");
 
 const id = (value: string) => new Types.ObjectId(value.repeat(24));
 const tenant = (value: string, slug: string) => ({ _id: id(value), id: String(id(value)), slug, name: slug, legalName: slug, status: "ACTIVE" });
@@ -61,10 +63,13 @@ function query<T>(value: T, onPopulate?: (options: unknown) => void) {
   return {
     select: () => query(value, onPopulate),
     sort: () => query(value, onPopulate),
+    skip: () => query(value, onPopulate),
+    limit: () => query(value, onPopulate),
     session: () => query(value, onPopulate),
     lean: () => query(value, onPopulate),
     populate: (options: unknown) => { onPopulate?.(options); return query(value, onPopulate); },
     exec: async () => value,
+    then: <R>(resolve: (result: T) => R) => Promise.resolve(value).then(resolve),
   };
 }
 
@@ -139,6 +144,7 @@ test("two-tenant HTTP isolation: middleware, directory, cross-tenant IDs and fil
   });
   const agentDetail = t.mock.method(AgentModel, "findOne", (filter: Record<string, unknown>) => {
     assert.equal(String(filter.tenantId), a.id);
+    if (String(filter.userId) === String(employee._id)) return query({ _id: id("c"), tenantId: a._id, directionId: id("3"), serviceId: id("4"), employmentStatus: "ACTIVE" });
     if (String(filter._id) === ownId) return query({ _id: id("b"), directionId: id("1"), serviceId: id("2"), tenantId: a._id });
     if (String(filter._id) === String(id("c"))) return query({ _id: id("c"), directionId: id("3"), serviceId: id("4"), tenantId: a._id });
     if (String(filter._id) === String(id("d"))) return query({ _id: id("d"), directionId: id("1"), serviceId: id("4"), tenantId: a._id });
@@ -158,7 +164,11 @@ test("two-tenant HTTP isolation: middleware, directory, cross-tenant IDs and fil
     Origin: "http://localhost:5173",
   });
   const headers = headersFor(admin);
-  const routes = ["/organisation", "/agents", "/tasks", "/attendance", "/admin-users", "/leaves/requests", "/roadmaps", "/evaluations", "/reports", "/settings", "/piece-transfers/recipients", "/payroll", "/trainings/dashboard", "/recruitment/dashboard", "/backups", "/files", "/admin-users/options/agents", "/admin-users/agent-options"];
+  const auditList = t.mock.method(SecurityAuditModel, "find", (filter: Record<string, unknown>) => {
+    assert.ok([a.id, b.id].includes(String(filter.tenantId)));
+    return query([]);
+  });
+  const routes = ["/organisation", "/agents", "/tasks", "/attendance", "/admin-users", "/leaves/requests", "/roadmaps", "/evaluations", "/reports", "/settings", "/piece-transfers/recipients", "/payroll", "/trainings/dashboard", "/recruitment/dashboard", "/backups", "/files", "/admin-users/options/agents", "/admin-users/agent-options", "/workspace-notices"];
 
   // Every private route must reject anonymous access before tenant lookup.
   for (const route of routes) {
@@ -219,6 +229,89 @@ test("two-tenant HTTP isolation: middleware, directory, cross-tenant IDs and fil
   assert.equal(listB.status, 200);
   assert.deepEqual((await listB.json()).data.units.map((u: { name: string }) => u.name), ["Direction B"]);
   assert.equal(orgList.mock.callCount(), 2);
+
+  for (const [account, own, foreign] of [[admin, a, b], [otherAdmin, b, a]] as const) {
+    const response = await fetch(`${base}/audit?tenantId=${foreign.id}&module=payroll&outcome=DENIED`, { headers: headersFor(account, foreign.slug) });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const result = (await response.json()).data;
+    assert.deepEqual(result.items, []);
+    assert.ok(result.until);
+    const filter = auditList.mock.calls.at(-1)?.arguments[0];
+    assert.equal(String(filter?.tenantId), own.id);
+    assert.equal(filter?.module, "payroll");
+    assert.equal(filter?.outcome, "DENIED");
+  }
+  for (const account of [employee, hr, direction, service]) {
+    const response = await fetch(`${base}/audit`, { headers: headersFor(account) });
+    assert.equal(response.status, 403);
+    await response.text();
+  }
+  const invalidPeriod = await fetch(`${base}/audit?since=2025-02-01T00:00:00.000Z&until=2025-01-01T00:00:00.000Z`, { headers });
+  assert.equal(invalidPeriod.status, 400);
+  await invalidPeriod.text();
+  assert.equal(auditList.mock.callCount(), 2);
+
+  // Attestations and certificates: the registry uses the session tenant and
+  // a personal personnel link for users who are not allowed to issue documents.
+  const employmentRows = [
+    { _id: ownId, tenantId: a._id, agentId: id("c"), kind: "attestation-travail", title: "Attestation personnelle A" },
+    { _id: String(id("e")), tenantId: a._id, agentId: id("d"), kind: "attestation-stage", title: "Attestation collègue A" },
+    { _id: foreignId, tenantId: b._id, agentId: id("d"), kind: "attestation-travail", title: "Attestation confidentielle B" },
+    { _id: String(id("f")), tenantId: a._id, agentId: id("c"), kind: "certificat-travail", title: "Certificat personnel A" },
+  ];
+  const matchEmployment = (filter: Record<string, unknown>) => {
+    const kinds = (filter.kind as { $in: string[] }).$in;
+    return employmentRows.filter(row => String(row.tenantId) === String(filter.tenantId)
+      && (!Object.hasOwn(filter, "agentId") || String(row.agentId) === String(filter.agentId))
+      && kinds.includes(row.kind));
+  };
+  const employmentList = t.mock.method(EmploymentDocumentModel, "find", (filter: Record<string, unknown>) => query(matchEmployment(filter)));
+  t.mock.method(EmploymentDocumentModel, "countDocuments", (filter: Record<string, unknown>) => query(matchEmployment(filter).length));
+  const employmentDetail = t.mock.method(EmploymentDocumentModel, "findOne", (filter: Record<string, unknown>) => {
+    assert.equal(String(filter.tenantId), a.id);
+    return query(employmentRows.find(row => String(row.tenantId) === String(filter.tenantId) && row._id === String(filter._id)) ?? null);
+  });
+  const employmentShare = t.mock.method(EmploymentDocumentModel, "findOneAndUpdate", (filter: Record<string, unknown>) => {
+    assert.equal(String(filter.tenantId), a.id);
+    assert.equal(String(filter._id), foreignId);
+    assert.equal(filter.shareState, null);
+    return query(null);
+  });
+  for (const [account, expected] of [
+    [admin, ["Attestation personnelle A", "Attestation collègue A"]],
+    [hr, ["Attestation personnelle A", "Attestation collègue A"]],
+    [employee, ["Attestation personnelle A"]],
+    [direction, []],
+    [service, []],
+    [otherAdmin, ["Attestation confidentielle B"]],
+  ] as const) {
+    const response = await fetch(`${base}/employment-documents?category=attestation&tenantId=${account === otherAdmin ? a.id : b.id}&agentId=${id("d")}`, { headers: headersFor(account) });
+    assert.equal(response.status, 200, account.role);
+    assert.match(response.headers.get("cache-control") ?? "", /no-store/);
+    assert.deepEqual((await response.json()).data.items.map((item: { title: string }) => item.title), expected, account.role);
+    assert.equal(String(employmentList.mock.calls.at(-1)?.arguments[0]?.tenantId), String(account.tenantId));
+  }
+  const certificate = await fetch(`${base}/employment-documents?category=certificat`, { headers: headersFor(employee) });
+  assert.equal(certificate.status, 200);
+  assert.deepEqual((await certificate.json()).data.items.map((item: { title: string }) => item.title), ["Certificat personnel A"]);
+  for (const account of [employee, direction, service]) {
+    for (const route of ["/employment-documents/preview", "/employment-documents", `/employment-documents/${foreignId}/share`]) {
+      const denied = await fetch(`${base}${route}`, { method: "POST", headers: { ...headersFor(account), "Content-Type": "application/json" }, body: "{}" });
+      assert.equal(denied.status, 403, `${account.role} ${route}`);
+      await denied.text();
+    }
+  }
+  assert.equal(employmentShare.mock.callCount(), 0);
+  const foreignDownload = await fetch(`${base}/employment-documents/${foreignId}/file`, { headers });
+  assert.equal(foreignDownload.status, 404);
+  await foreignDownload.text();
+  assert.equal(employmentDetail.mock.callCount(), 1);
+  // Attempt to share a document from another company: no storage or communication call.
+  const foreignShare = await fetch(`${base}/employment-documents/${foreignId}/share`, { method: "POST", headers });
+  assert.equal(foreignShare.status, 409);
+  await foreignShare.text();
+  assert.equal(employmentShare.mock.callCount(), 1);
 
   for (const route of ["/admin-users/options/agents", "/admin-users/agent-options"]) {
     const response = await fetch(`${base}${route}`, { headers });
@@ -281,6 +374,61 @@ test("two-tenant HTTP isolation: middleware, directory, cross-tenant IDs and fil
     assert.equal(denied.status, 403, route);
     await denied.text();
   }
+
+  // The sidebar endpoint must use the authenticated tenant and an independent per-user read marker.
+  const noticeModel = mongoose.model("WorkspaceNotice");
+  const readModel = mongoose.model("WorkspaceNoticeRead");
+  const reads = new Map<string, Date>();
+  t.mock.method(readModel, "find", (filter: { tenantId: unknown; userId: unknown }) => {
+    assert.equal(String(filter.tenantId), a.id);
+    return query([...reads.entries()].filter(([key]) => key.startsWith(String(filter.userId) + ":"))
+      .map(([key, seenThrough]) => ({ module: key.split(":")[1], seenThrough })));
+  });
+  const written = t.mock.method(readModel, "updateOne", async (filter: { tenantId: unknown; userId: unknown; module: string }, update: { $max: { seenThrough: Date } }) => {
+    assert.equal(String(filter.tenantId), a.id);
+    const key = String(filter.userId) + ":" + filter.module;
+    const current = reads.get(key);
+    if (!current || current < update.$max.seenThrough) reads.set(key, update.$max.seenThrough);
+    return { acknowledged: true };
+  });
+  const firstEvent = new Date(Date.now() - 1000);
+  let secondEvent: Date | undefined;
+  const noticeAggregate = t.mock.method(noticeModel, "aggregate", async (pipeline: any[]) => {
+    const match = pipeline[0].$match;
+    assert.equal(String(match.tenantId), a.id);
+    assert.ok(match.actorId.$ne);
+    assert.ok(Array.isArray(match.$or));
+    const module = match.$or.find((scope: any) => scope.module === "attestations");
+    if (!module) return [];
+    if (String(match.actorId.$ne) === String(employee._id)) assert.equal(String(module.recipientAgentId), String(id("c")));
+    const times = [firstEvent, secondEvent].filter((date): date is Date => Boolean(date && date > module.createdAt.$gt && date <= module.createdAt.$lte));
+    return times.length ? [{ _id: "attestations", unread: times.length, items: times.map((createdAt, index) => ({ _id: index, title: "Document RH délivré", createdAt })) }] : [];
+  });
+  const noticesFor = async (account: typeof accounts[number]) => {
+    const response = await fetch(`${base}/workspace-notices`, { headers: headersFor(account) });
+    assert.equal(response.status, 200);
+    return (await response.json()).data;
+  };
+  const adminNotices = await noticesFor(admin);
+  assert.equal(adminNotices.attestations.unread, 1);
+  const personalNotices = await noticesFor(employee);
+  assert.equal(personalNotices.attestations.unread, 1);
+  assert.equal(personalNotices.users, undefined);
+  assert.equal(personalNotices.tasks, undefined);
+  const mark = (account: typeof accounts[number], module: string, through: string) => fetch(`${base}/workspace-notices/${module}/read`, {
+    method: "PUT", headers: { ...headersFor(account), "Content-Type": "application/json" }, body: JSON.stringify({ through }),
+  });
+  assert.equal((await mark(admin, "attestations", adminNotices.attestations.snapshot)).status, 204);
+  assert.equal((await noticesFor(admin)).attestations.unread, 0);
+  assert.equal((await noticesFor(employee)).attestations.unread, 1);
+  secondEvent = new Date(Date.now());
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal((await mark(admin, "attestations", adminNotices.attestations.snapshot)).status, 204);
+  assert.equal((await noticesFor(admin)).attestations.unread, 1, "newer events must survive a stale read marker");
+  assert.equal((await mark(employee, "users", new Date().toISOString())).status, 403);
+  assert.equal((await mark(admin, "attestations", new Date(Date.now() + 60000).toISOString())).status, 400);
+  assert.equal(written.mock.callCount(), 2);
+  assert.ok(noticeAggregate.mock.callCount() >= 5);
 });
 
 test("encrypted backup and Cloudinary storage identifiers are company-bound", async () => {

@@ -1,8 +1,12 @@
 import { useChangedInputs } from "../lib/use-changed-inputs";
-import { noticeModule, useWorkspaceNotices, WorkspaceNoticePanel, workspaceNoticeIcons } from "../features/notifications/WorkspaceNotices";
+import { WorkspaceNoticePanel } from "../features/notifications/WorkspaceNotices";
+import { noticeModule, useWorkspaceNotices } from "../features/notifications/workspace-notices";
+import { modulePath } from "../config/module-path";
 import LeaveNotificationToasts from "../features/leaves/LeaveNotificationToasts";
 import RoadmapNotificationToasts from "../features/roadmaps/RoadmapNotificationToasts";
 import TaskNotificationToasts from "../features/tasks/TaskNotificationToasts";
+import { useTaskNoticePopups } from "../features/tasks/task-popup-query";
+import { unreadTaskCount } from "../features/tasks/task-popup-state";
 import ConnectedUserAvatar from "../features/auth/ConnectedUserAvatar";
 import { featureForPath } from "../features/settings/module-access";
 import { useTenantSettings } from "../features/settings/settings.context";
@@ -44,13 +48,15 @@ import {
     const { user, logout } = useAuth();
     const location = useLocation();
     const [closedGroups, setClosedGroups] = useState<Record<string, boolean>>({});
-    const workspaceNotices = useWorkspaceNotices(user);
-    const activeNoticeModule = noticeModule(location.pathname);
-    const activeNotices = activeNoticeModule ? workspaceNotices.data?.[activeNoticeModule] : undefined;
     const navigate = useNavigate();
     const { settings: publishedSettings } = useTenantSettings();
     const showNotificationPopups = publishedSettings?.notifications.enabled !== false &&
       publishedSettings?.notifications.inAppEnabled !== false;
+    const workspaceNotices = useWorkspaceNotices(user, Boolean(publishedSettings && showNotificationPopups));
+    const taskPopups = useTaskNoticePopups(user?.tenantId, user?.id, Boolean(user?.role === "AGENT" && showNotificationPopups && publishedSettings?.featureFlags.tasks));
+    const activeNoticeModule = noticeModule(location.pathname);
+    const noticeData = showNotificationPopups && !workspaceNotices.isError ? workspaceNotices.data : undefined;
+    const activeNotices = activeNoticeModule ? noticeData?.[activeNoticeModule] : undefined;
     const notificationsQuery = usePieceTransferNotifications();
     const unreadMessages = notificationsQuery.data?.unreadMessages ?? 0;
     const unreadCommunications = notificationsQuery.data?.unreadCommunications ?? 0;
@@ -108,6 +114,7 @@ import {
     useEffect(() => {
       if (!isSidebarOpen) return;
       const sidebar = sidebarRef.current;
+      const menuButton = menuButtonRef.current;
       const focusables = () => Array.from(sidebar?.querySelectorAll<HTMLElement>(
         'a[href], button:not([disabled]), input:not([disabled]), [tabindex="0"]',
       ) ?? []).filter((element) => element.tabIndex >= 0 && element.getClientRects().length > 0);
@@ -127,7 +134,7 @@ import {
       return () => {
         window.clearTimeout(focusTimer);
         document.removeEventListener("keydown", onKeyDown);
-        if (document.activeElement && sidebar?.contains(document.activeElement)) menuButtonRef.current?.focus();
+        if (document.activeElement && sidebar?.contains(document.activeElement)) menuButton?.focus();
       };
     }, [isSidebarOpen]);
     useEffect(() => {
@@ -202,8 +209,7 @@ import {
       .find(
         (item) =>
           item.available &&
-          (location.pathname === item.to ||
-            location.pathname.startsWith(`${item.to}/`)),
+          modulePath(location.pathname) === item.to,
       );
     const pageTitle = activeNavigationItem?.label ?? "Tableau de bord";
     const organizationName = publishedSettings?.institution.shortName ?? tenantQuery.data?.name ?? "Mon organisation";
@@ -261,11 +267,6 @@ import {
         <a className="ui-skip-link" href="#main-content">Aller au contenu</a>
         <button className={`dashboard-sidebar-backdrop ${isSidebarOpen ? "is-visible" : ""}`} type="button" tabIndex={-1} aria-hidden={!isSidebarOpen} aria-label="Fermer le menu" onClick={closeMobileSidebar}/>
         <aside ref={sidebarRef} id="dashboard-sidebar" className={sidebarClassName} aria-label="Navigation principale" role={isSidebarOpen ? "dialog" : undefined} aria-modal={isSidebarOpen || undefined}
-          onPointerEnter={(event) => {
-            if (event.pointerType === "mouse" && window.matchMedia("(min-width: 1024px) and (hover: hover) and (pointer: fine)").matches) {
-              setIsPreviewSuppressed(false); setIsSidebarHovered(true);
-            }
-          }}
           onPointerLeave={() => { setIsSidebarHovered(false); setIsPreviewSuppressed(false); }}
           onPointerCancel={() => setIsSidebarHovered(false)}
           onFocusCapture={(event) => {
@@ -285,7 +286,14 @@ import {
           <div className="dashboard-sidebar-content">
             <div className="dashboard-sidebar-top">
             <div className="dashboard-sidebar-toolbar">
-              <div className="dashboard-brand-shell" title={`${organizationName} — Organisation active`}>
+              <div className="dashboard-brand-shell" title={`${organizationName} - Organisation active`}
+                onPointerEnter={event => {
+                  // Expand from the brand, not a navigation row: moving the
+                  // rows under the pointer can otherwise open a different module.
+                  if (event.pointerType === "mouse" && window.matchMedia("(min-width: 1024px) and (hover: hover) and (pointer: fine)").matches) {
+                    setIsPreviewSuppressed(false); setIsSidebarHovered(true);
+                  }
+                }}>
                 <div className="dashboard-logo-wrap">
                   {logoUrl ? <img src={logoUrl} alt={`Logo de ${organizationName}`} className="dashboard-tenant-logo" /> : <span className="dashboard-brand-name">RH</span>}
                 </div>
@@ -343,9 +351,12 @@ import {
                       const Icon = item.icon;
                       const isCommunications = item.to === "/piece-transfers";
                       const module = noticeModule(item.to);
-                      const NoticeIcon = module ? workspaceNoticeIcons[module] : undefined;
-                      const notices = module && showNotificationPopups ? workspaceNotices.data?.[module] : undefined;
-                      const moduleLabel = notices ? `${item.label} · ${notices.unread} notification(s) non lue(s)` : item.label;
+                      const notices = module ? noticeData?.[module] : undefined;
+                      // For agents, use the existing personal-task unread source, not a duplicate activity counter.
+                      const count = module === "tasks" && user.role === "AGENT"
+                        ? (showNotificationPopups && publishedSettings?.featureFlags.tasks && !taskPopups.isError ? unreadTaskCount(taskPopups.data) : 0)
+                        : notices?.unread ?? 0;
+                      const moduleLabel = count > 0 ? `${item.label} · ${count} notification${count > 1 ? "s" : ""} non lue${count > 1 ? "s" : ""}` : item.label;
 
                       return (
                         <NavLink
@@ -354,9 +365,9 @@ import {
                           onClick={event => { if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) resetModuleSearch(); }}
                           data-tooltip={isCommunications ? `${item.label} · ${notificationLabel}` : moduleLabel}
                           aria-label={isCommunications ? `${item.label} · ${notificationLabel}` : moduleLabel}
-                          title={isCommunications ? notificationLabel : item.label}
+                          title={isCommunications ? notificationLabel : moduleLabel}
                           className={({ isActive }) =>
-                            `dashboard-nav-link ${isCommunications || notices ? "dashboard-communications-link" : ""} ${
+                            `dashboard-nav-link ${isCommunications || count > 0 ? "dashboard-communications-link" : ""} ${
                               isActive ? "is-active" : ""
                             }`
                           }
@@ -372,10 +383,9 @@ import {
                               {unreadMessages > 0 ? <span className="dashboard-communication-count">{unreadMessages > 99 ? "99+" : unreadMessages}</span> : <span className="dashboard-communication-dot" />}
                             </span>
                           )}
-                          {notices && NoticeIcon && (
-                            <span className={`dashboard-communication-status ${notices.unread > 0 ? "has-unread" : "is-clear"}`} aria-hidden="true">
-                              <NoticeIcon size={14} />
-                              {notices.unread > 0 ? <span className="dashboard-communication-count">{notices.unread > 99 ? "99+" : notices.unread}</span> : <span className="dashboard-communication-dot" />}
+                          {count > 0 && (
+                            <span className="dashboard-communication-status dashboard-module-notice has-unread" aria-hidden="true">
+                              <span className="dashboard-communication-count">{count > 99 ? "99+" : count}</span>
                             </span>
                           )}
                         </NavLink>
@@ -472,10 +482,10 @@ import {
             <span className="communication-sr-only" role="status" aria-live="polite" aria-atomic="true">{notificationLabel}</span>
             {showNotificationPopups && <>
               <CommunicationMentionNotice />
-              <TaskNotificationToasts />
+              {publishedSettings?.featureFlags.tasks !== false && <TaskNotificationToasts />}
               <RoadmapNotificationToasts />
               <LeaveNotificationToasts />
-              {activeNoticeModule && activeNotices && <WorkspaceNoticePanel key={activeNoticeModule} module={activeNoticeModule} notices={activeNotices} />}
+              {activeNoticeModule && activeNotices && activeNotices.unread > 0 && <WorkspaceNoticePanel key={activeNoticeModule} module={activeNoticeModule} notices={activeNotices} />}
             </>}
             <Suspense fallback={<span className="ui-sr-only" role="status">Chargement du module…</span>}>
               <Outlet />

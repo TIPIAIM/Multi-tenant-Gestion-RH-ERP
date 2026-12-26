@@ -37,3 +37,11 @@
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
+
+/* A single compact number, identical in expanded and collapsed sidebars. */
+.dashboard-module-notice.has-unread { padding: 0; background: transparent; }
+.dashboard-module-notice .dashboard-communication-count {
+  min-width: 18px; height: 18px; font-size: 10px; font-weight: 700;
+  padding-inline: 4px; border-radius: 6px 0 6px 0;
+}
+.dashboard-sidebar.is-collapsed .dashboard-module-notice.has-unread { background: transparent; padding: 0; }

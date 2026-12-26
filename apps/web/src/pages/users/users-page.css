@@ -9,8 +9,8 @@
   --users-border: rgba(4, 98, 66, 0.14);
   --users-soft: #f4f8f5;
   --users-card: rgba(255, 255, 255, 0.96);
-  --users-radius: 18px 0 18px 0;
-  --users-radius-lg: 26px 0 26px 0;
+  --users-radius: var(--ui-radius);
+  --users-radius-lg: var(--ui-radius);
   --users-shadow: 0 22px 48px rgba(11, 37, 54, 0.1);
   --users-shadow-soft: 0 12px 28px rgba(11, 37, 54, 0.07);
 
@@ -1014,8 +1014,8 @@
     --users-text: var(--users-navy);
     --users-muted: rgba(11, 37, 54, 0.73);
     --users-border: rgba(11, 37, 54, 0.14);
-    --users-radius: 14px;
-    --users-radius-lg: 14px;
+    --users-radius: var(--ui-radius);
+    --users-radius-lg: var(--ui-radius);
     --users-shadow: none;
     color: var(--users-text);
   }

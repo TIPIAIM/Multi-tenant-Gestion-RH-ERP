@@ -3,11 +3,6 @@ import { ImageOff } from "lucide-react";
 import { useObjectUrl } from "../../lib/use-object-url";
 import "./communication-image-draft.css";
 
-export function isCommunicationImage(file: File): boolean {
-  return /^(image\/(jpeg|png|webp))$/i.test(file.type) ||
-    ((!file.type || file.type === "application/octet-stream") && /\.(jpe?g|png|webp)$/i.test(file.name));
-}
-
 export default function CommunicationImageDraft({ file }: { file: File }) {
   const url = useObjectUrl(file);
   const [failedUrl, setFailedUrl] = useState("");

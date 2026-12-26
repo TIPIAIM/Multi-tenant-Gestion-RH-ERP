@@ -3,7 +3,7 @@
 @media screen {
   :is(.reports-page,.report-modal,.report-drawer,.report-delete-modal,
       .evaluations-page,.evaluation-modal,.evaluation-drawer,.evaluation-delete-modal) {
-    --rh-doc-radius: 8px 0 8px 0;
+    --rh-doc-radius: 6px 0 6px 0;
     --rh-doc-space-1: 4px;
     --rh-doc-space-2: 8px;
     --rh-doc-space-3: 12px;

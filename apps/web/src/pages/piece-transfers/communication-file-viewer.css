@@ -1,7 +1,7 @@
 /* Standalone, accessible attachment reader. Native dialog preserves the conversation below. */
 .comm-file-viewer {
   --reader-ink: #18332b; --reader-muted: #61756d; --reader-accent: #086247;
-  --reader-line: #dce7e2; --reader-canvas: #f1f6f3; --reader-radius: 8px 0 8px 0;
+  --reader-line: #dce7e2; --reader-canvas: #f1f6f3; --reader-radius: 6px 0 6px 0;
   box-sizing: border-box; padding: 0; margin: auto; border: 1px solid var(--reader-line);
   border-radius: var(--reader-radius); width: min(1000px, calc(100vw - 32px));
   height: min(850px, calc(100dvh - 32px)); max-width: none; max-height: none;

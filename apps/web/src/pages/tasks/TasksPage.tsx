@@ -444,12 +444,9 @@ export default function TasksPage() {
     retry: false,
   });
 
-  const directions =
-    organizationQuery.data ?? [];
+  const directions = useMemo(() => organizationQuery.data ?? [], [organizationQuery.data]);
 
-  const agents =
-    (agentsQuery.data?.items ??
-      []) as AgentForTask[];
+  const agents = useMemo(() => (agentsQuery.data?.items ?? []) as AgentForTask[], [agentsQuery.data?.items]);
 
   if (useChangedInputs([
     role,

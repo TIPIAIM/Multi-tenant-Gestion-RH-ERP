@@ -8,7 +8,7 @@
   --ui-primary: #046242; --ui-primary-soft: #edf7f2;
   --ui-navy: #0b2536; --ui-muted: #526774; --ui-border: #dce5e9;
   --ui-surface: #ffffff; --ui-background: #f5f7fa;
-  --ui-danger: #bd3027; --ui-radius: 12px;
+  --ui-danger: #bd3027; --ui-radius: 6px 0 6px 0;
   --ui-shadow: 0 4px 20px rgb(11 37 54 / 5%);
 }
 *, *::before, *::after { box-sizing: border-box; }

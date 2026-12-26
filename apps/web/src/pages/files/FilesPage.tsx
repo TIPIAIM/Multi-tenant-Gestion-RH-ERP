@@ -64,9 +64,10 @@ function Dialog({
     id = useId();
   useEffect(() => {
     const old = document.activeElement as HTMLElement | null;
-    ref.current?.showModal();
+    const dialog = ref.current;
+    dialog?.showModal();
     return () => {
-      ref.current?.close();
+      dialog?.close();
       old?.focus();
     };
   }, []);

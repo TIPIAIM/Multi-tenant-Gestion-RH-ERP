@@ -4,7 +4,13 @@ import { canAccessModulePath, getNavigationGroups } from "../src/config/navigati
 import type { UserRole } from "../src/features/auth/auth.types";
 
 const roles: UserRole[] = ["TENANT_ADMIN", "RH_MANAGER", "DIRECTION", "SERVICE_MANAGER", "AGENT"];
-const paths = ["/dashboard", "/reports", "/organisation", "/agents", "/users", "/files", "/piece-transfers", "/tasks", "/roadmaps", "/payroll", "/attendance", "/leaves", "/evaluations", "/trainings", "/recruitment", "/settings", "/backups"];
+test("security journal is available only to company administrators", () => {
+  for (const role of roles) {
+    assert.equal(canAccessModulePath(role, "/audit"), role === "TENANT_ADMIN");
+    assert.equal(getNavigationGroups(role).some(group => group.items.some(item => item.to === "/audit")), role === "TENANT_ADMIN");
+  }
+});
+const paths = ["/dashboard", "/reports", "/organisation", "/agents", "/users", "/files", "/piece-transfers", "/tasks", "/roadmaps", "/payroll", "/attendance", "/leaves", "/evaluations", "/attestations", "/certificats", "/trainings", "/recruitment", "/settings", "/backups", "/audit"];
 test("all module URLs follow the exact sidebar role policy", () => {
   for (const role of roles) {
     const visible = new Set(getNavigationGroups(role).flatMap(g => g.items.map(i => i.to)));
@@ -28,8 +34,13 @@ test("individual permissions remain usable while administrative URLs are blocked
 });
 
 import { featureForPath } from "../src/features/settings/module-access";
+import { modulePath } from "../src/config/module-path";
 test("case-insensitive route aliases still enforce feature flags", () => {
   assert.equal(featureForPath("/REPORTS?x=1"), "reports");
   assert.equal(featureForPath("/PayRoll"), "payroll");
   assert.equal(featureForPath("/__proto__"), undefined);
+  assert.equal(modulePath("/CERTIFICATS/"), "/certificats");
+  assert.equal(modulePath("/ATTENDANCE/history?year=2026"), "/attendance");
+  assert.equal(canAccessModulePath("AGENT", "/CERTIFICATS/"), true);
+  assert.equal(canAccessModulePath("AGENT", "/AUDIT/"), false);
 });

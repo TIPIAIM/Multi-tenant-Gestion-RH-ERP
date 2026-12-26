@@ -1,4 +1,4 @@
-import { workspaceNoticeRouter } from "./modules/auth/workspace-notices.js";
+import { createWorkspaceNoticeMiddleware, workspaceNoticeRouter } from "./modules/auth/workspace-notices.js";
 import { employmentDocumentRouter } from "./modules/employment-documents/employment-document.routes.js";
 import { auditRouter } from "./modules/audit/audit.routes.js";
 import { securityAudit } from "./modules/audit/audit.middleware.js";
@@ -94,6 +94,7 @@ app.get("/api/v1/ready", async (_request, response) => {
   });
 });
 
+app.use("/api/v1", createWorkspaceNoticeMiddleware());
 app.use("/api/v1/auth", authRouter);
 app.use("/api/v1/tenants", tenantRouter);
 app.use("/api/v1/organisation", organizationRouter);

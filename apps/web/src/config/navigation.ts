@@ -1,7 +1,8 @@
 import type {LucideIcon} from "lucide-react";
 import {Award,Wallet,Send,Building2,CalendarDaysIcon,CheckSquare2,Clock3Icon,FileBarChart2,LayoutDashboard,MapPinned,Settings2,Users,UsersRound,GraduationCap,BriefcaseBusiness,} from "lucide-react";
 import type {UserRole} from "../features/auth/auth.types";
-import { Files, DatabaseBackup, FileBadge, FileCheck2 } from "lucide-react";
+import { modulePath } from "./module-path";
+import { Files, DatabaseBackup, FileBadge, FileCheck2, ShieldCheck } from "lucide-react";
 
 export type NavigationItem={label:string;to:string;icon:LucideIcon;roles:readonly UserRole[];available:boolean;badge?:string};
 export type NavigationGroup={label:string;items:NavigationItem[]};
@@ -42,6 +43,12 @@ const navigationGroups:NavigationGroup[]=[
  {label:"Paramètres",items:[{
   label:"Configuration",to:"/settings",icon:Settings2,roles:["TENANT_ADMIN","RH_MANAGER","DIRECTION","SERVICE_MANAGER"],available:true},
   {
+  label: "Journal de sécurité",
+  to: "/audit",
+  icon: ShieldCheck,
+  roles: ["TENANT_ADMIN"],
+  available: true,
+}, {
   label: "Sauvegardes",
   to: "/backups",
   icon: DatabaseBackup,
@@ -54,7 +61,7 @@ const navigationGroups:NavigationGroup[]=[
 export function getNavigationGroups(role:UserRole):NavigationGroup[]{return navigationGroups.map(group=>({...group,items:group.items.filter(item=>item.roles.includes(role))})).filter(group=>group.items.length>0);}
 
 export function canAccessModulePath(role: UserRole, pathname: string): boolean {
-  const path = "/" + pathname.split(/[?#]/, 1)[0].split("/").filter(Boolean).slice(0, 1).join("/").toLowerCase();
+  const path = modulePath(pathname);
   if (path === "/") return allRoles.includes(role);
   return navigationGroups.some(group => group.items.some(item => item.available && item.to === path && item.roles.includes(role)));
 }

@@ -140,7 +140,7 @@ function Records({ transfer, mode, onOpenFile }: Omit<Props, "onClose">) {
     if (anchor && query.data) contextRef.current?.scrollIntoView({ block: "center" });
     else scrollRef.current?.scrollTo({ top: 0 });
   }, [anchor, query.data, page, kind, term]);
-  const messages = query.data?.items ?? [];
+  const messages = useMemo(() => query.data?.items ?? [], [query.data?.items]);
   const rootAttachment: Attachment | null = transfer.originalFileName && transfer.fileStatus === "AVAILABLE" ?
     { index: 0, originalFileName: transfer.originalFileName, mimeType: transfer.mimeType ?? "", bytes: transfer.bytes ?? 0, status: transfer.fileStatus, canView: transfer.permissions.canView, canDownload: transfer.permissions.canDownload } : null;
   const lastPage = Math.max(1, query.data?.pagination.pages ?? 1);

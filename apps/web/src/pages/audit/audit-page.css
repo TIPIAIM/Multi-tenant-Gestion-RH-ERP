@@ -1,0 +1,43 @@
+@media screen {
+  .audit-page { display:grid; gap:var(--ui-page-gap,12px); min-width:0; margin:auto; max-width:1600px; }
+  .audit-hero,.audit-filter-panel,.audit-register-panel { background:var(--ui-surface,#fff); border:1px solid var(--ui-border,#dce5e9); border-radius:var(--ui-radius); min-width:0; }
+  .audit-hero { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:var(--ui-panel-padding); }
+  .audit-heading { display:flex; align-items:center; gap:10px; min-width:0; }
+  .audit-title-icon { display:grid; place-items:center; flex:0 0 36px; height:36px; background:var(--ui-subtle); color:var(--ui-primary); border-radius:var(--ui-radius); }
+  .audit-heading h2 { font-size:var(--ui-font-title); margin:0; line-height:1.3; }
+  .audit-heading p { font-size:var(--ui-font-meta); color:var(--ui-muted); margin:4px 0 0; }
+  .audit-icon-button { display:inline-flex; align-items:center; justify-content:center; width:var(--ui-icon-target); height:var(--ui-icon-target); flex-shrink:0; background:var(--ui-surface); color:var(--ui-navy); border:1px solid var(--ui-border); border-radius:var(--ui-radius); cursor:pointer; }
+  .audit-icon-button:disabled { opacity:.45; cursor:not-allowed; }
+  .audit-filter-panel { display:flex; flex-wrap:wrap; align-items:end; gap:10px; padding:var(--ui-panel-padding); }
+  .audit-filter-panel label { display:grid; gap:4px; flex:1 1 144px; max-width:280px; color:var(--ui-muted); min-width:0; }
+  .audit-filter-panel :is(select,input) { background:var(--ui-surface); color:var(--ui-navy); border:1px solid var(--ui-border); padding:6px 9px; width:100%; box-sizing:border-box; }
+  .audit-table-scroll { overflow:auto; max-width:100%; overscroll-behavior-inline:contain; border-radius:var(--ui-radius); }
+  .audit-table-scroll table { width:100%; border-collapse:collapse; min-width:730px; text-align:left; }
+  .audit-table-scroll th { background:var(--ui-subtle); font-size:var(--ui-font-meta); font-weight:650; white-space:nowrap; }
+  .audit-table-scroll :is(th,td) { padding:9px 12px; border-bottom:1px solid var(--ui-border); vertical-align:top; font-size:var(--ui-font-label); }
+  .audit-table-scroll td small,.audit-table-scroll td code { display:block; font-size:var(--ui-font-meta); color:var(--ui-muted); overflow-wrap:anywhere; }
+  .audit-table-scroll td code { max-width:180px; }
+  .audit-table-scroll tr:last-child td { border-bottom:0; }
+  .audit-result { display:inline-flex; align-items:center; gap:5px; border-radius:var(--ui-radius); padding:4px 7px; white-space:nowrap; font-size:var(--ui-font-meta); }
+  .audit-success { background:#e8f5ed; color:#185b36; }
+  .audit-denied { background:#fff1d9; color:#805200; }
+  .audit-error { background:#fce9e7; color:#9b3028; }
+  .audit-pagination { display:flex; align-items:center; justify-content:space-between; padding:8px 12px; border-top:1px solid var(--ui-border); }
+  .audit-pagination>div { display:flex; gap:6px; }
+  .audit-empty { padding:24px; text-align:center; color:var(--ui-muted); }
+}
+@media screen and (max-width:767px) {
+  .audit-filter-panel label { max-width:none; }
+  .audit-table-scroll table,.audit-table-scroll tbody { display:block; min-width:0; width:100%; }
+  .audit-table-scroll thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .audit-table-scroll tbody { display:grid; gap:8px; padding:8px; box-sizing:border-box; background:var(--tenant-page-bg,#f5f7fa); }
+  .audit-table-scroll tr { display:grid; gap:0; border:1px solid var(--ui-border); border-radius:var(--ui-radius); background:var(--ui-surface); padding:8px 10px; }
+  .audit-table-scroll td { display:grid; grid-template-columns:minmax(90px,36%) minmax(0,1fr); gap:8px; border:0; padding:5px 0; overflow-wrap:anywhere; }
+  .audit-table-scroll td::before { content:attr(data-label); font-size:var(--ui-font-meta); color:var(--ui-muted); font-weight:550; }
+  .audit-table-scroll td code { max-width:100%; }
+}
+@media screen and (max-width:420px) { .audit-title-icon { display:none; } }
+@media screen and (prefers-reduced-motion:no-preference) {
+  .audit-spin { animation:audit-spin .9s linear infinite; }
+  @keyframes audit-spin { to { transform:rotate(360deg); } }
+}

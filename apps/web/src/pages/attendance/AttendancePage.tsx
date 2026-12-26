@@ -175,7 +175,7 @@ export default function AttendancePage() {
   });
 
   const directions = organizationQuery.data ?? [];
-  const agents = agentsQuery.data?.items ?? [];
+  const agents = useMemo(() => agentsQuery.data?.items ?? [], [agentsQuery.data?.items]);
 
   const selectedDirection = directions.find(
     (direction) => direction.id === filters.directionId,

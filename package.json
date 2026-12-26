@@ -11,7 +11,10 @@
         "dev:web": "npm run dev --workspace=@fades/web",
         "dev:api": "npm run dev --workspace=@fades/api",
         "build": "npm run build --workspaces --if-present",
-        "typecheck": "npm run typecheck --workspaces --if-present"
+        "typecheck": "npm run typecheck --workspaces --if-present",
+        "test": "tsx --test apps/api/test/*.test.ts apps/web/test/*.test.ts",
+        "recette:ui": "tsx apps/web/test/recette-fixture.ts",
+        "check": "npm run typecheck && npm run lint --workspace=@fades/web && npm test && npm run build"
     },
     "engines": {
         "node": ">=20.19.0"

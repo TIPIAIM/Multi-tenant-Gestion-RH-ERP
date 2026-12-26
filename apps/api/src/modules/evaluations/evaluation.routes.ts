@@ -1,4 +1,3 @@
-import { recordWorkspaceNotice } from "../auth/workspace-notices.js";
 import { requireTenantFeature } from "../../middlewares/feature.middleware.js";
 import { Router } from "express";
 import { requireAuth, requirePermissions } from "../../middlewares/auth.middleware.js";
@@ -22,7 +21,6 @@ export const evaluationRouter = Router();
 evaluationRouter.use(requireAuth);
 evaluationRouter.use(tenantContextMiddleware);
 evaluationRouter.use(requireTenantFeature("evaluations"));
-evaluationRouter.use(recordWorkspaceNotice("evaluations"));
 evaluationRouter.use(requirePermissions("EVALUATION_VIEW"));
 
 /**

@@ -3,8 +3,8 @@
     --users-navy: #0b2536;
     --users-text: #0b2536;
     --users-border: rgba(11, 37, 54, 0.14);
-    --users-radius: 12px;
-    --users-radius-lg: 14px;
+    --users-radius: var(--ui-radius);
+    --users-radius-lg: var(--ui-radius);
     --users-shadow: none;
     --users-shadow-soft: none;
     --users-red: #b33428;

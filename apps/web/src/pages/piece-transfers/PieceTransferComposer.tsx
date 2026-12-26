@@ -1,5 +1,6 @@
 import { useChangedInputs } from "../../lib/use-changed-inputs";
-import CommunicationImageDraft, { isCommunicationImage } from "./CommunicationImageDraft";
+import CommunicationImageDraft from "./CommunicationImageDraft";
+import { isCommunicationImage } from "./communication-image-utils";
 import { useLayoutEffect,
   useEffect,
   useMemo,

@@ -1,4 +1,5 @@
 import type { FeatureFlagSettings } from "./settings.types";
+import { modulePath } from "../../config/module-path";
 export const routeFeatures: Record<string, keyof FeatureFlagSettings> = {
   agents: "agents",
   tasks: "tasks",
@@ -12,6 +13,6 @@ export const routeFeatures: Record<string, keyof FeatureFlagSettings> = {
   recruitment: "recruitment",
 };
 export function featureForPath(path: string) {
-  const segment = (path.split(/[?#]/)[0]!.split("/").filter(Boolean)[0] ?? "").toLowerCase();
+  const segment = modulePath(path).slice(1);
   return Object.hasOwn(routeFeatures, segment) ? routeFeatures[segment] : undefined;
 }

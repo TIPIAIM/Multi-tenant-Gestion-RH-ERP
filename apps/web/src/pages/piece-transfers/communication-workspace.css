@@ -16,7 +16,7 @@
     --comm-border: var(--tenant-border,#e1e8e9);
     --comm-soft: color-mix(in srgb,var(--comm-accent) 8%,var(--comm-surface));
     --comm-canvas: color-mix(in srgb,var(--comm-accent) 3%,var(--comm-surface));
-    --comm-radius: 8px 0 8px 0;
+    --comm-radius: 6px 0 6px 0;
     --comm-target: 34px;
   }
   :root:root .communication-workspace {

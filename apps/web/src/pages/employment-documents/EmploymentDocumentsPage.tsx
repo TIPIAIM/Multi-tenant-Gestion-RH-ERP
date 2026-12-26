@@ -2,7 +2,7 @@ import { useState } from "react";
 import { isAxiosError } from "axios";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Eye, FileCheck2, Search, Send } from "lucide-react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useMatch } from "react-router-dom";
 import { getAgents } from "../../features/agents/agent.api";
 import { useAuth } from "../../features/auth/auth.context";
 import { getApiErrorMessage } from "../../features/auth/auth.api";
@@ -156,6 +156,6 @@ function EmploymentDocuments({ certificate }: { certificate: boolean }) {
 }
 
 export default function EmploymentDocumentsPage() {
-  const certificate = useLocation().pathname === "/certificats";
+  const certificate = Boolean(useMatch("/certificats"));
   return <EmploymentDocuments key={String(certificate)} certificate={certificate} />;
 }

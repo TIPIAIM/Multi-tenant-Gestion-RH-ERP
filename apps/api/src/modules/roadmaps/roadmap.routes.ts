@@ -1,5 +1,4 @@
 import { roadmapNotificationRouter } from "./roadmap-notifications.js";
-import { recordWorkspaceNotice } from "../auth/workspace-notices.js";
 import { requireTenantFeature } from "../../middlewares/feature.middleware.js";
 import { Router } from "express";
 import { requireAuth, requirePermissions } from "../../middlewares/auth.middleware.js";
@@ -29,7 +28,6 @@ roadmapRouter.use(requireAuth);
 roadmapRouter.use(tenantContextMiddleware);
 roadmapRouter.use(requireTenantFeature("roadmaps"));
 roadmapRouter.use(requirePermissions("ROADMAP_VIEW"));
-roadmapRouter.use(recordWorkspaceNotice("roadmaps"));
 
 /**
  * Routes fixes AVANT les routes dynamiques /:id.

@@ -652,6 +652,7 @@ export async function updateManagedUser(
       : "Compte utilisateur mis à jour.",
     metadata: {
       changedFields: Object.keys(input),
+      ...(current.role !== updated.role ? { previousRole: current.role, newRole: updated.role } : {}),
       agentId: toId(updated.agentId),
     },
   });

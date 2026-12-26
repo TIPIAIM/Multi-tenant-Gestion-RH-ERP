@@ -8,7 +8,8 @@ import CommunicationAvatar from "./CommunicationAvatar";
 import MessageReceipt from "./MessageReceipt";
 import CommunicationVoiceRecorder from "./CommunicationVoiceRecorder";
 import CommunicationAttachmentCard from "./CommunicationAttachmentCard";
-import CommunicationImageDraft, { isCommunicationImage } from "./CommunicationImageDraft";
+import CommunicationImageDraft from "./CommunicationImageDraft";
+import { isCommunicationImage } from "./communication-image-utils";
 import CommunicationEmojiPicker from "./CommunicationEmojiPicker";
 import { insertCommunicationEmoji } from "./communication-emoji-data";
 import type { CommunicationFileSource } from "./communication-document-utils";
@@ -573,7 +574,7 @@ export default function PieceTransferDetailsDrawer({
   }, [transferId]);
 
   useEffect(() => {
-    if (explorerMode || !transferId || messages.length === 0) return;
+    if (explorerMode || !transferId || !latestMessageId) return;
     if (!nearBottomRef.current) { setHasNewMessages(true); return; }
     const timer = window.setTimeout(() => {
       endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });

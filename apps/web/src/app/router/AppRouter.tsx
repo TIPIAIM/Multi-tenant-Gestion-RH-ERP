@@ -26,6 +26,7 @@ const EvaluationsPage = lazy(() => import("../../pages/evaluations/EvaluationsPa
 const ReportsPage = lazy(() => import("../../pages/reports/ReportsPage"));
 const PayrollPage = lazy(() => import("../../features/payroll/PayrollPage"));
 const SettingsPage = lazy(() => import("../../pages/settings/SettingsPage"));
+const AuditPage = lazy(() => import("../../pages/audit/AuditPage"));
 const PieceTransfersPage = lazy(() => import("../../pages/piece-transfers/PieceTransfersPage"));
 const CreateWorkspacePage = lazy(() => import("../../pages/public/CreateWorkspacePage"));
 const ChangePasswordPage = lazy(() => import("../../pages/auth/ChangePasswordPage"));
@@ -69,6 +70,7 @@ export default function AppRouter() {
             <Route path="/reports" element={<ReportsPage />} />
             <Route path="/payroll" element={<PayrollPage />} />
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/audit" element={<AuditPage />} />
             <Route path="piece-transfers" element={<PieceTransfersPage />} />
             <Route path="trainings" element={<TrainingRoute />} />
             <Route path="recruitment" element={<RecruitmentRoute />} />

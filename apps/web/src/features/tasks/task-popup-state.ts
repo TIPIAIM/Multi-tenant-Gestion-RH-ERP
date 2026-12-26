@@ -31,3 +31,8 @@ export function mergeTaskPopups(current: TaskPopup[], incoming: TaskPopup[], dis
   return [...items.values()].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
     || taskPopupKey(b).localeCompare(taskPopupKey(a)));
 }
+
+// Match the task notification center: several unread events on one task count once.
+export function unreadTaskCount(items: readonly TaskPopup[] = []): number {
+  return new Set(items.map(item => item.taskId)).size;
+}

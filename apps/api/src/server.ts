@@ -1,3 +1,4 @@
+import { drainWorkspaceNotices, ensureWorkspaceNoticeIndexes } from "./modules/auth/workspace-notices.js";
 import { SecurityAuditModel } from "./modules/audit/audit.model.js";
 import { drainSecurityAudit } from "./modules/audit/audit.middleware.js";
 import { ensureFileIndexes } from "./modules/files/files.model.js";
@@ -46,6 +47,7 @@ async function bootstrap(): Promise<void> {
   await ensureRecruitmentIndexes();
   await ensureTrainingIndexes();
   await TaskNoticeModel.createIndexes();
+  await ensureWorkspaceNoticeIndexes();
   // Ensure uniqueness before accepting concurrent payroll writes.
   await PayrollModel.createIndexes();
   await PayrollDeliveryModel.createIndexes();
@@ -80,6 +82,7 @@ async function shutdown(signal: string): Promise<void> {
     await exportCleanup;
     await drainFileExports();
     await drainSecurityAudit();
+    await drainWorkspaceNotices();
     await disconnectDatabase();
     console.log("Serveur HTTP arrêté.");
     process.exit(0);
