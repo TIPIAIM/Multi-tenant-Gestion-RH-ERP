@@ -83,6 +83,22 @@ import mongoose, {
         type: brandingSchema,
         required: true,
       },
+      // Only the server-side owner bootstrap assigns this marker.
+      saasInternal: { type: Boolean, default: false, immutable: true },
+      saasLicense: {
+        type: new Schema({
+          kind: { type: String, enum: ["TRIAL", "PAID"], required: true },
+          planId: String,
+          planName: { type: String, required: true },
+          maxUsers: { type: Number, required: true, min: 1 },
+          startsAt: { type: Date, required: true },
+          endsAt: { type: Date, required: true },
+          graceDays: { type: Number, required: true, min: 0 },
+          suspended: { type: Boolean, default: false },
+        }, { _id: false }),
+        default: undefined,
+      },
+      saasRevision: { type: Number, default: 0 },
     },
     {
       timestamps: true,

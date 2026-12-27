@@ -18,7 +18,18 @@ export function useTaskNotificationEvents(enabled: boolean): void {
     const key = JSON.stringify([tenantId, userId]);
     let subscription = accounts.get(key);
     if (!subscription) {
-      const refresh = () => { void client.invalidateQueries({ queryKey: ["tasks", "notifications", tenantId, userId] }); };
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      // Coalesce bursts of tenant events; do not abort an in-flight request
+      // or wake background tabs. The regular poll recovers any missed update.
+      const refresh = () => {
+        if (document.visibilityState !== "visible" || timer !== undefined) return;
+        timer = setTimeout(() => {
+          timer = undefined;
+          if (document.visibilityState === "visible") void client.invalidateQueries(
+            { queryKey: ["tasks", "notifications", tenantId, userId] }, { cancelRefetch: false },
+          );
+        }, 250);
+      };
       const stream = typeof EventSource === "undefined" ? null : new EventSource(
         api.getUri({ url: "/tasks/notifications/events" }), { withCredentials: true },
       );
@@ -30,6 +41,7 @@ export function useTaskNotificationEvents(enabled: boolean): void {
       stream?.addEventListener("error", failed);
       document.addEventListener("visibilitychange", visible);
       subscription = { count: 0, dispose: () => {
+        if (timer !== undefined) clearTimeout(timer);
         stream?.removeEventListener("tasks-changed", refresh);
         stream?.removeEventListener("error", failed);
         stream?.close(); document.removeEventListener("visibilitychange", visible);

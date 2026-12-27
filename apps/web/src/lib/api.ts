@@ -69,6 +69,9 @@ api.interceptors.response.use(response => response, error => {
   const url = String(error?.config?.url ?? "");
   const isAuthEndpoint = /^\/auth\/(?:login|logout|session|refresh|me|change-password)(?:[/?]|$)/.test(url);
   const requiresChange = error?.response?.data?.error?.code === "AUTH_PASSWORD_CHANGE_REQUIRED";
+  if (typeof window !== "undefined" && error?.response?.data?.error?.code === "SAAS_LICENSE_REQUIRED") {
+    window.dispatchEvent(new Event("rh:saas-access-check"));
+  }
   if (typeof window !== "undefined" && (requiresChange || (error?.response?.status === 401 && !isAuthEndpoint))) {
     window.dispatchEvent(new Event(AUTH_STATE_CHECK_EVENT));
   }

@@ -31,6 +31,7 @@ const { PayrollModel } = await import("../src/modules/payroll/payroll.model.js")
 const { BackupArchive } = await import("../src/modules/backups/backup.model.js");
 const { FileExport } = await import("../src/modules/files/files.model.js");
 const { TaskModel } = await import("../src/modules/tasks/task.models.js");
+const { TaskNoticeModel } = await import("../src/modules/tasks/task-notifications.js");
 const { AttendanceModel } = await import("../src/modules/attendance/attendance.models.js");
 const { LeaveRequestModel } = await import("../src/modules/leaves/leave.model.js");
 const { EvaluationModel } = await import("../src/modules/evaluations/evaluation.model.js");
@@ -429,6 +430,53 @@ test("two-tenant HTTP isolation: middleware, directory, cross-tenant IDs and fil
   assert.equal((await mark(admin, "attestations", new Date(Date.now() + 60000).toISOString())).status, 400);
   assert.equal(written.mock.callCount(), 2);
   assert.ok(noticeAggregate.mock.callCount() >= 5);
+
+  // The new notification query starts with personal notices and intersects
+  // current task scope: a deleted or foreign task must never become visible.
+  const visibleNotice = { _id: id("7"), taskId: id("b"), kind: "COMPLETED",
+    title: "Own task", message: "Own notice", createdAt: new Date(0) };
+  t.mock.method(TaskNoticeModel, "distinct", (field: string, filter: any) => {
+    assert.equal(field, "taskId");
+    assert.equal(String(filter.$and[0].tenantId), a.id);
+    assert.equal(String(filter.$and[0].$or[0].recipientUserId), String(admin._id));
+    assert.equal(filter.$and[1].readAt, null);
+    return query([id("b"), id("a")]);
+  });
+  t.mock.method(TaskModel, "distinct", (field: string, filter: any) => {
+    assert.equal(field, "_id");
+    assert.equal(String(filter.tenantId), a.id);
+    assert.deepEqual(filter.$and[1]._id.$in.map(String), [ownId, foreignId]);
+    return query([id("b")]);
+  });
+  const checkNoticeScope = (filter: any) => {
+    assert.equal(String(filter.$and[0].tenantId), a.id);
+    assert.deepEqual(filter.$and[0].taskId.$in.map(String), [ownId]);
+  };
+  t.mock.method(TaskNoticeModel, "find", (filter: any) => { checkNoticeScope(filter); return query([visibleNotice]); });
+  t.mock.method(TaskNoticeModel, "countDocuments", (filter: any) => { checkNoticeScope(filter); return query(1); });
+  const population = await fetch(`${base}/tasks/notifications/popups`, { headers });
+  assert.equal(population.status, 200);
+  assert.equal((await population.json()).data.items[0].taskId, ownId);
+
+  // Controlled loopback-only load: true application routes and JWT/session
+  // middleware, mocked database, two companies, no external network or writes.
+  const headersA = headersFor(admin, b.slug);
+  const headersB = headersFor(otherAdmin, a.slug);
+  for (const concurrent of [10, 25, 50, 100]) {
+    const started = performance.now();
+    const timings = await Promise.all(Array.from({ length: concurrent }, async (_, index) => {
+      const begin = performance.now();
+      const isA = index % 2 === 0;
+      const resp = await fetch(`${base}/organisation`, { headers: isA ? headersA : headersB });
+      assert.equal(resp.status, 200);
+      assert.deepEqual((await resp.json()).data.units.map((unit: { name: string }) => unit.name), [isA ? "Direction A" : "Direction B"]);
+      return performance.now() - begin;
+    }));
+    timings.sort((x, y) => x - y);
+    const p95 = timings[Math.ceil(timings.length * 0.95) - 1]!;
+    t.diagnostic(JSON.stringify({ scenario: "loopback-mock-db", concurrent, companies: 2,
+      errors: 0, p95Ms: Math.round(p95), totalMs: Math.round(performance.now() - started) }));
+  }
 });
 
 test("encrypted backup and Cloudinary storage identifiers are company-bound", async () => {

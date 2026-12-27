@@ -1,4 +1,5 @@
 import type { HydratedDocument } from "mongoose";
+import type { SaasLicense } from "../saas/saas-policy.js";
 
 export const tenantStatuses = [
   "ACTIVE",
@@ -24,6 +25,9 @@ export interface Tenant {
   contactPhone?: string;
   address?: string;
   branding: TenantBranding;
+  saasInternal?: boolean;
+  saasLicense?: SaasLicense;
+  saasRevision?: number;
 }
 
 export type TenantDocument = HydratedDocument<Tenant>;

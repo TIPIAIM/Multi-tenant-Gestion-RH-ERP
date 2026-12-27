@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { isTaskPopup, type TaskPopup } from "./task-popup-state";
+import { notificationPollingInterval } from "../notifications/polling-interval";
 
 type PopupPage = { items: TaskPopup[]; page: number; total: number; limit: number; asOf: string };
 
@@ -27,10 +28,8 @@ export function useTaskNoticePopups(tenantId?: string | null, userId?: string, e
     queryFn: ({ signal }) => getPopups(signal),
     retry: false,
     staleTime: 1000,
-    refetchInterval: (current) => {
-      const status = (current.state.error as { response?: { status?: number } } | null)?.response?.status;
-      return status === 401 || status === 403 ? false : 5000;
-    },
+    refetchInterval: current => notificationPollingInterval(current.state, 5000),
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: "always",
   });
 }

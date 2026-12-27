@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { test } from "node:test";
+import mongoose, { Types } from "mongoose";
+import type { ClientSession } from "mongoose";
+import type { TenantDocument } from "../src/modules/tenants/tenant.types.js";
+import { licenseStatus, trialLicense } from "../src/modules/saas/saas-policy.js";
+
+Object.assign(process.env, {
+  NODE_ENV: "development", WEB_URL: "http://localhost:5173",
+  MONGODB_URI: "mongodb://127.0.0.1:27017/saas_test_mock_only",
+  JWT_ACCESS_SECRET: "saas-isolation-test-access-key-only", JWT_REFRESH_SECRET: "saas-isolation-test-refresh-key-only",
+  JWT_ACCESS_EXPIRES_IN: "1h", JWT_REFRESH_EXPIRES_IN: "1h", AGENT_CONTRACT_ALERT_SCHEDULER: "false",
+});
+mongoose.set("bufferCommands", false);
+const { app } = await import("../src/app.js");
+const { TenantModel } = await import("../src/modules/tenants/tenant.model.js");
+const { UserModel } = await import("../src/modules/users/user.model.js");
+const { AuthSessionModel } = await import("../src/modules/auth/auth-session.model.js");
+const { issueAuthTokens } = await import("../src/modules/auth/auth.tokens.js");
+const { SaasPlanModel, SaasBillingModel, SaasEventModel } = await import("../src/modules/saas/saas.models.js");
+const { withLicensedSeat } = await import("../src/modules/saas/saas-seats.js");
+const oid = (value: string) => new Types.ObjectId(value.repeat(24));
+function query<T>(value: T) {
+  return { select: () => query(value), lean: () => query(value), sort: () => query(value), limit: () => query(value),
+    skip: () => query(value), session: () => query(value), exec: async () => value,
+    then: <R>(resolve: (result: T) => R) => Promise.resolve(value).then(resolve) };
+}
+
+test("SaaS HTTP: tenant isolation, restricted owner, declaration does not renew, confirmation once, expired recovery, seat limit", async t => {
+  const a = { _id: oid("1"), id: String(oid("1")), slug: "owner", name: "Owner", status: "ACTIVE", saasInternal: true };
+  const b = { _id: oid("2"), id: String(oid("2")), slug: "customer", name: "Customer", status: "ACTIVE",
+    saasLicense: trialLicense(30, 1, new Date("2024-01-01T00:00:00Z")), saasRevision: 0, save: async () => {} };
+  const internal = { _id: oid("e"), slug: "saas-proprietaire", name: "Internal owner workspace", status: "ACTIVE", saasInternal: true };
+  const adminA = { _id: oid("3"), tenantId: a._id, role: "TENANT_ADMIN" as const, isActive: true, fullName: "Owner admin" };
+  const adminB = { _id: oid("4"), tenantId: b._id, role: "TENANT_ADMIN" as const, isActive: true, fullName: "Customer admin" };
+  const agentB = { _id: oid("5"), tenantId: b._id, role: "AGENT" as const, isActive: true, fullName: "Customer agent" };
+  const accounts = [adminA, adminB, agentB];
+  const sessions = accounts.map((account, index) => ({ _id: oid(String(6 + index)), tenantId: account.tenantId, userId: account._id }));
+  const oldOperators = process.env.SAAS_OPERATOR_ACCOUNTS;
+  process.env.SAAS_OPERATOR_ACCOUNTS = `${a._id}:${adminA._id}`;
+  t.after(() => { if (oldOperators === undefined) delete process.env.SAAS_OPERATOR_ACCOUNTS; else process.env.SAAS_OPERATOR_ACCOUNTS = oldOperators; });
+  t.mock.method(TenantModel, "findOne", (filter: Record<string, unknown>) => query([a, b].find(item => String(item._id) === String(filter._id)) ?? null));
+  t.mock.method(TenantModel, "findById", (value: string) => query(String(value) === String(internal._id) ? internal : null));
+  t.mock.method(UserModel, "findOne", (filter: Record<string, unknown>) => query(accounts.find(item => String(item._id) === String(filter._id) && String(item.tenantId) === String(filter.tenantId)) ?? null));
+  t.mock.method(UserModel, "countDocuments", (filter: Record<string, unknown>) => { assert.equal(filter.isActive, true); return query(1); });
+  t.mock.method(AuthSessionModel, "exists", async (filter: Record<string, unknown>) => sessions.find(item => String(item._id) === String(filter._id) && String(item.tenantId) === String(filter.tenantId) && String(item.userId) === String(filter.userId)) ?? null);
+  t.mock.method(SaasPlanModel, "find", () => query([]));
+  t.mock.method(TenantModel, "aggregate", (pipeline: unknown[]) => {
+    assert.deepEqual(pipeline[0], { $match: { _id: { $nin: [a._id] }, saasInternal: { $ne: true } } });
+    return query([{ _id: "EXPIRED", count: 1 }]);
+  });
+  t.mock.method(SaasBillingModel, "aggregate", (pipeline: unknown[]) => {
+    assert.ok(JSON.stringify(pipeline[0]).includes(String(a._id)));
+    return query([{ _id: "DECLARED", count: 1, amount: 500000 }, { _id: "PAID", count: 1, amount: 1000000 }]);
+  });
+  t.mock.method(mongoose.connection, "transaction", async (callback: (session: ClientSession) => Promise<unknown>) => callback({} as ClientSession));
+  const row = {
+    _id: oid("9"), tenantId: b._id, reference: "RH-TEST", planId: String(oid("a")), planName: "Essentiel",
+    months: 1, amountGnf: 500000, maxUsers: 1, status: "PENDING", open: true, revision: 0,
+    paymentMethod: undefined as string | undefined, paymentProvider: undefined as string | undefined,
+    paymentReference: undefined as string | undefined, paymentDate: undefined as Date | undefined,
+    save: async () => {},
+  };
+  t.mock.method(SaasBillingModel, "find", (filter: Record<string, unknown>) => {
+    assert.equal(String(filter.tenantId), b.id);
+    return query([row]);
+  });
+  t.mock.method(SaasBillingModel, "findOne", (filter: Record<string, unknown>) => query(
+    String(filter._id) === String(row._id) && (filter.tenantId === undefined || String(filter.tenantId) === b.id) ? row : null));
+  t.mock.method(SaasBillingModel, "findById", (value: string) => query(value === String(row._id) ? row : null));
+  t.mock.method(SaasBillingModel, "exists", () => query(null));
+  t.mock.method(SaasEventModel, "create", async () => []);
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise<void>((resolve, reject) => server.close(err => err ? reject(err) : resolve())));
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const base = `http://127.0.0.1:${address.port}/api/v1`;
+  const headersFor = (account: typeof accounts[number], slug: string) => ({
+    Authorization: `Bearer ${issueAuthTokens({ userId: String(account._id), tenantId: String(account.tenantId), sessionId: String(sessions[accounts.indexOf(account)]!._id), role: account.role }).accessToken}`,
+    "x-tenant-slug": slug, Origin: "http://localhost:5173", "Content-Type": "application/json",
+  });
+  const get = (path: string, account: typeof accounts[number], slug = "owner") => fetch(base + path, { headers: headersFor(account, slug) });
+  const post = (path: string, account: typeof accounts[number], body: unknown) => fetch(base + path, { method: "POST", headers: headersFor(account, "owner"), body: JSON.stringify(body) });
+  let response = await get("/saas/platform/plans", adminB);
+  assert.equal(response.status, 403); await response.text();
+  response = await get("/saas/platform/plans", adminA, "customer");
+  assert.equal(response.status, 200); await response.text();
+  response = await get("/saas/me", adminA);
+  assert.equal(response.status, 200); assert.equal((await response.json()).data.owner, true);
+  response = await get("/saas/platform/overview", adminB);
+  assert.equal(response.status, 403); await response.text();
+  response = await get("/saas/platform/overview", adminA);
+  assert.equal(response.status, 200);
+  const overview = (await response.json()).data;
+  assert.equal(overview.total, 1); assert.equal(overview.counts.EXPIRED, 1);
+  assert.equal(overview.declaredCount, 1); assert.equal(overview.openAmountGnf, 500000); assert.equal(overview.confirmedMonthGnf, 1000000);
+  response = await get(`/saas/platform/clients/${internal._id}`, adminA);
+  assert.equal(response.status, 403); await response.text();
+  response = await post(`/saas/platform/clients/${internal._id}/license`, adminA, { action: "trial", days: 30, maxUsers: 10 });
+  assert.equal(response.status, 403); await response.text();
+  response = await get("/organisation", adminB);
+  assert.equal(response.status, 402); assert.equal((await response.json()).error.code, "SAAS_LICENSE_REQUIRED");
+  response = await get("/saas/me", adminB);
+  assert.equal(response.status, 200); assert.equal((await response.json()).data.license.status, "EXPIRED");
+  response = await get("/saas/invoices", adminB);
+  assert.equal(response.status, 200); assert.equal((await response.json()).data[0].reference, "RH-TEST");
+  response = await get("/saas/invoices", agentB);
+  assert.equal(response.status, 403); await response.text();
+  const declaration = { revision: 0, method: "MOBILE_MONEY", provider: "Test provider", reference: "TEST-2026", amountGnf: 500000, paymentDate: "2026-01-01" };
+  response = await post(`/saas/invoices/${row._id}/declare`, adminA, declaration);
+  assert.equal(response.status, 404); await response.text();
+  response = await post(`/saas/invoices/${row._id}/declare`, adminB, { ...declaration, amountGnf: 1 });
+  assert.equal(response.status, 409); await response.text();
+  response = await post(`/saas/invoices/${row._id}/declare`, adminB, declaration);
+  assert.equal(response.status, 200); await response.text();
+  assert.equal(row.status, "DECLARED");
+  assert.equal(licenseStatus(b.saasLicense), "EXPIRED");
+  response = await post(`/saas/platform/invoices/${row._id}/confirm`, adminB, { revision: 1 });
+  assert.equal(response.status, 403); await response.text();
+  response = await post(`/saas/platform/invoices/${row._id}/confirm`, adminA, { revision: 1 });
+  assert.equal(response.status, 200); await response.text();
+  assert.equal(row.status, "PAID");
+  assert.equal(licenseStatus(b.saasLicense), "ACTIVE");
+  const expiry = new Date(b.saasLicense.endsAt).getTime();
+  response = await post(`/saas/platform/invoices/${row._id}/confirm`, adminA, { revision: 1 });
+  assert.equal(response.status, 409); await response.text();
+  assert.equal(new Date(b.saasLicense.endsAt).getTime(), expiry);
+  t.mock.method(TenantModel, "findOneAndUpdate", () => query(b));
+  let operationCalled = false;
+  await assert.rejects(withLicensedSeat(b as unknown as TenantDocument, true, null, async () => { operationCalled = true; }),
+    (error: unknown) => (error as { code?: string }).code === "SAAS_SEAT_LIMIT");
+  assert.equal(operationCalled, false);
+});

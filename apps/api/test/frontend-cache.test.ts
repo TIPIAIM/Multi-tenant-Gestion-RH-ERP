@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, writeFile, unlink, rmdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { brotliCompressSync, gzipSync } from "node:zlib";
 import express from "express";
 import { serveFrontend } from "../src/core/serve-frontend.js";
 
@@ -16,9 +17,11 @@ test("production serves fingerprinted resources with long cache and revalidates 
   await mkdir(assets);
   await writeFile(index, "<!doctype html><title>RH</title>");
   await writeFile(fingerprinted, "export {};");
+  await writeFile(fingerprinted + ".br", brotliCompressSync("export {};"));
+  await writeFile(fingerprinted + ".gz", gzipSync("export {};"));
   await writeFile(publicAsset, "export {};");
   t.after(async () => {
-    await Promise.all([index, fingerprinted, publicAsset].map((file) => unlink(file)));
+    await Promise.all([index, fingerprinted, fingerprinted + ".br", fingerprinted + ".gz", publicAsset].map((file) => unlink(file)));
     await rmdir(assets);
     await rmdir(directory);
   });
@@ -47,6 +50,17 @@ test("production serves fingerprinted resources with long cache and revalidates 
   assert.equal(hashed.status, 200);
   assert.equal(hashed.headers.get("cache-control"), "public, max-age=31536000, immutable");
   await hashed.text();
+  for (const encoding of ["br", "gzip", "identity"]) {
+    const asset = await fetch(`${base}/assets/index-AbCd1234.js`, { headers: { "Accept-Encoding": encoding } });
+    assert.equal(asset.status, 200);
+    assert.equal(asset.headers.get("content-encoding"), encoding === "identity" ? null : encoding);
+    assert.match(asset.headers.get("vary") ?? "", /Accept-Encoding/i);
+    assert.match(asset.headers.get("content-type") ?? "", /javascript/);
+    assert.equal(await asset.text(), "export {};");
+  }
+  const direct = await fetch(`${base}/assets/index-AbCd1234.js.br`);
+  assert.equal(direct.status, 404);
+  await direct.text();
   for (const path of ["/", "/dashboard", "/index.html"]) {
     const html = await fetch(`${base}${path}`, { headers: { Accept: "text/html" } });
     assert.equal(html.status, 200);

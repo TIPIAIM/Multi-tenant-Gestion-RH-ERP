@@ -1,3 +1,5 @@
+import { SAAS_OWNER_SLUG } from "../saas/saas-policy.js";
+
 export const reservedTenantSlugs = new Set([
   "admin",
   "api",
@@ -12,6 +14,7 @@ export const reservedTenantSlugs = new Set([
   "public",
   "register",
   "root",
+  SAAS_OWNER_SLUG,
   "settings",
   "signup",
   "support",

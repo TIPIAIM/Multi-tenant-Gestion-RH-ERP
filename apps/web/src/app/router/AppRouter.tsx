@@ -30,6 +30,8 @@ const AuditPage = lazy(() => import("../../pages/audit/AuditPage"));
 const PieceTransfersPage = lazy(() => import("../../pages/piece-transfers/PieceTransfersPage"));
 const CreateWorkspacePage = lazy(() => import("../../pages/public/CreateWorkspacePage"));
 const ChangePasswordPage = lazy(() => import("../../pages/auth/ChangePasswordPage"));
+const SaasPage = lazy(() => import("../../pages/saas/SaasPage"));
+const SaasAccessGate = lazy(() => import("../../features/saas/SaasAccessGate"));
 
 export default function AppRouter() {
   const { user, isBootstrapping } = useAuth();
@@ -51,7 +53,9 @@ export default function AppRouter() {
       <Route path="/change-password" element={user ? <ChangePasswordPage /> : <Navigate to="/login" replace />} />
 
       <Route element={<ProtectedRoute />}>
+        <Route element={<SaasAccessGate />}>
         <Route element={<DashboardLayout />}>
+          <Route path="/abonnement" element={<SaasPage />} />
           <Route element={<ModuleRoute />}>
             <Route path="backups" element={<BackupsRoute />} />
             <Route path="/files" element={<FilesRoute />} />
@@ -75,6 +79,7 @@ export default function AppRouter() {
             <Route path="trainings" element={<TrainingRoute />} />
             <Route path="recruitment" element={<RecruitmentRoute />} />
           </Route>
+        </Route>
         </Route>
       </Route>
 

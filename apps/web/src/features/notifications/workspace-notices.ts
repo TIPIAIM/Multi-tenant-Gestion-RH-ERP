@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Award, CalendarDays, ClipboardCheck, Clock3, GraduationCap, MapPinned, FileBarChart2, Users, UsersRound, Building2, Wallet, BriefcaseBusiness, FileCheck2, FileBadge, Settings2, Files, DatabaseBackup } from "lucide-react";
 import { api } from "../../lib/api";
 import type { NoticeModule } from "./workspace-notice-state";
+import { notificationPollingInterval } from "./polling-interval";
 export { noticeModule, type NoticeModule } from "./workspace-notice-state";
 
 export type Notices = { unread: number; snapshot: string; items: { _id: string; actorName?: string; title: string; createdAt: string }[] };
@@ -19,10 +20,8 @@ export function useWorkspaceNotices(user?: { id: string; tenantId?: string | nul
     enabled: Boolean(user && enabled),
     queryFn: async ({ signal }) => (await api.get<{ data: Partial<Record<NoticeModule, Notices>> }>("/workspace-notices", { signal })).data.data,
     retry: false,
-    refetchInterval: current => {
-      const status = (current.state.error as { response?: { status?: number } } | null)?.response?.status;
-      return status === 401 || status === 403 ? false : 10_000;
-    },
+    refetchInterval: current => notificationPollingInterval(current.state, 10_000),
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: "always",
     refetchOnReconnect: "always",
   });

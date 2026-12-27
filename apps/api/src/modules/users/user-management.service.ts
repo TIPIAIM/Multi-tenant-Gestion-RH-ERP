@@ -13,6 +13,7 @@ import type {
   UserAdminActivityAction,
 } from "./user-admin-activity.types.js";
 import { UserModel } from "./user.model.js";
+import { withLicensedSeat } from "../saas/saas-seats.js";
 import type {
   PublicLinkedAgent,
   PublicManagedUser,
@@ -519,7 +520,7 @@ export async function createManagedUser(
   const temporaryPassword = input.password || generateTemporaryPassword();
   const passwordHash = await bcrypt.hash(temporaryPassword, Math.max(12, env.passwordSaltRounds));
 
-  const createdDocument = await (UserModel as any).create({
+  const payload = {
     tenantId,
     agentId: linkedAgent?._id ?? null,
     fullName: input.fullName,
@@ -528,7 +529,9 @@ export async function createManagedUser(
     role: input.role,
     isActive: input.isActive ?? true,
     mustChangePassword: input.mustChangePassword ?? true,
-  });
+  };
+  const createdDocument = await withLicensedSeat(tenant, payload.isActive, null, async session =>
+    session ? (await (UserModel as any).create([payload], { session }))[0] : (UserModel as any).create(payload));
 
   if (!createdDocument) {
     throw new AppError("Impossible de créer le compte utilisateur.", 500, "USER_CREATE_FAILED");
@@ -618,13 +621,13 @@ export async function updateManagedUser(
     nextIsActive: input.isActive,
   });
 
-  const updated = (await (UserModel as any).findOneAndUpdate(
+  const updated = (await withLicensedSeat(tenant, input.isActive === true, id, session => (UserModel as any).findOneAndUpdate(
     { _id: id, tenantId, ...protectedRoleFilter(actor) },
     { $set: update, ...(input.isActive === false ? { $inc: { authVersion: 1 } } : {}) },
-    { returnDocument: "after" },
+    { returnDocument: "after", ...(session ? { session } : {}) },
   )
     .lean()
-    .exec()) as LeanUser | null;
+    .exec())) as LeanUser | null;
 
   if (!updated) {
     throw new AppError("Utilisateur introuvable.", 404, "USER_NOT_FOUND");
@@ -699,13 +702,13 @@ export async function setUserActiveStatus(
     nextIsActive: isActive,
   });
 
-  const updated = (await (UserModel as any).findOneAndUpdate(
+  const updated = (await withLicensedSeat(tenant, isActive, id, session => (UserModel as any).findOneAndUpdate(
     { _id: id, tenantId: tenant._id, ...protectedRoleFilter(actor) },
     { $set: { isActive }, ...(!isActive ? { $inc: { authVersion: 1 } } : {}) },
-    { returnDocument: "after" },
+    { returnDocument: "after", ...(session ? { session } : {}) },
   )
     .lean()
-    .exec()) as LeanUser | null;
+    .exec())) as LeanUser | null;
 
   if (!updated) {
     throw new AppError("Utilisateur introuvable.", 404, "USER_NOT_FOUND");

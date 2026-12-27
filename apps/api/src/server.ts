@@ -22,6 +22,9 @@ import { ensureRecruitmentIndexes } from "./modules/recruitment/recruitment.boot
 import { ensureBackupIndexes } from "./modules/backups/backup.model.js";
 import { drainBackupOperations } from "./modules/backups/backup.service.js";
 import { startAutomaticBackupScheduler } from "./modules/backups/backup.scheduler.js";
+import { startPerformanceMonitoring } from "./core/performance-metrics.js";
+import { ensureSaasIndexes } from "./modules/saas/saas.models.js";
+import { initializeSaasOwner } from "./modules/saas/saas-owner-bootstrap.js";
 
 
 let stopFiles: (() => Promise<void>) | undefined;
@@ -31,6 +34,7 @@ let stopPhotoCleanup: (() => void) | undefined;
 let stopLogoCleanup: (() => Promise<void>) | undefined;
 let stopAutomaticBackups: (() => Promise<void>) | undefined;
 let httpServer: Server | undefined;
+let stopPerformanceMonitoring: (() => void) | undefined;
 
 async function bootstrap(): Promise<void> {
   console.log("🚀 Initialisation de  API...");
@@ -38,6 +42,8 @@ async function bootstrap(): Promise<void> {
 
   await connectDatabase();
   await ensureBackupIndexes();
+  await ensureSaasIndexes();
+  await initializeSaasOwner();
   await ensureFileIndexes();
   await SecurityAuditModel.createIndexes();
   stopFiles = startFileCleanup();
@@ -56,6 +62,7 @@ async function bootstrap(): Promise<void> {
   stopLogoCleanup = startSettingsLogoCleanupWorker();
 //await drainBackupOperations(); disconnectDatabase
   httpServer = app.listen(env.port, () => {
+    stopPerformanceMonitoring = startPerformanceMonitoring();
     stopAutomaticBackups = startAutomaticBackupScheduler();
     console.log(`✅ API disponible sur http://localhost:${env.port}`);
   });
@@ -69,6 +76,7 @@ async function shutdown(signal: string): Promise<void> {
   try {
     const automaticBackups = stopAutomaticBackups?.();
     closeTaskNotificationStreams();
+    stopPerformanceMonitoring?.();
     if (httpServer)
       await new Promise<void>((resolve, reject) =>
         httpServer!.close((error) => (error ? reject(error) : resolve())),

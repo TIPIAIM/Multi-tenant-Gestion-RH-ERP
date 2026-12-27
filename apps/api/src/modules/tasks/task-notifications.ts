@@ -102,6 +102,9 @@ taskNoticeSchema.index({ assignmentKey: 1 }, {
   partialFilterExpression: { assignmentKey: { $type: "string" } },
 });
 
+// Assignment synchronization reads only notices for one agent and task set.
+taskNoticeSchema.index({ tenantId: 1, recipientAgentId: 1, kind: 1, taskId: 1, createdAt: -1, _id: -1 });
+
 export const TaskNoticeModel: Model<TaskNotice> =
   (mongoose.models.TaskNotice as
     | Model<TaskNotice>
@@ -255,13 +258,18 @@ export async function syncAssignedTaskNotices(tenantId: Types.ObjectId, agentId:
   if (!tasks.length) return [];
   const existing = await TaskNoticeModel.find({ tenantId, recipientAgentId: agentId,
     taskId: { $in: tasks.map(task => task._id) }, kind: "ASSIGNED",
-  }).sort({ createdAt: -1, _id: -1 }).lean().exec();
+  }).select("_id taskId assignmentKey createdAt").sort({ createdAt: -1, _id: -1 }).lean().exec();
   const canonical = new Set(existing.map(notice => notice.assignmentKey).filter(Boolean));
+  const latestLegacy = new Map<string, (typeof existing)[number]>();
+  for (const notice of existing) {
+    const id = String(notice.taskId);
+    if (!notice.assignmentKey && !latestLegacy.has(id)) latestLegacy.set(id, notice);
+  }
   const keys = tasks.map(task => assignmentKey(tenantId, task._id, agentId));
   const operations = tasks.flatMap<AnyBulkWriteOperation<TaskNotice>>(task => {
     const key = assignmentKey(tenantId, task._id, agentId);
     if (canonical.has(key)) return [];
-    const legacy = existing.find(notice => !notice.assignmentKey && String(notice.taskId) === String(task._id));
+    const legacy = latestLegacy.get(String(task._id));
     if (legacy) return [{ updateOne: { filter: { _id: legacy._id, assignmentKey: { $exists: false } },
       update: { $set: { assignmentKey: key, occurredAt: legacy.createdAt } },
     } }];
@@ -328,14 +336,8 @@ async function resolveNotificationScope(
         ...(user.agentId ? { _id: user.agentId } : { userId: user._id }),
       }).select("_id").lean().exec();
   // Les anciens avis ne doivent pas révéler une tâche réattribuée à autrui.
-  const visibleTaskIds = await TaskModel.distinct("_id", {
-    tenantId: request.tenant._id,
-    ...getTaskScopeFilter(actor),
-  }).exec();
-
   const filter: QueryFilter<TaskNotice> = {
     tenantId: request.tenant._id,
-    ...(visibleTaskIds ? { taskId: { $in: visibleTaskIds as Types.ObjectId[] } } : {}),
     $or: [
       { recipientUserId: user._id },
       ...(agent
@@ -348,7 +350,27 @@ async function resolveNotificationScope(
     filter,
     agent,
     tenantId: request.tenant._id,
+    actor,
   };
+}
+
+/** Resolve only tasks referenced by personal notices, not every task in the company.
+ * Always intersect current task permissions, even for historical / reassigned tasks.
+ */
+async function restrictToVisibleTasks(
+  scope: Awaited<ReturnType<typeof resolveNotificationScope>>,
+  extra: QueryFilter<TaskNotice> = {},
+): Promise<QueryFilter<TaskNotice>> {
+  const candidates = await TaskNoticeModel.distinct("taskId", { $and: [scope.filter, extra] }).exec();
+  const visible: Types.ObjectId[] = [];
+  for (let offset = 0; offset < candidates.length; offset += 500) {
+    const ids = await TaskModel.distinct("_id", {
+      tenantId: scope.tenantId,
+      $and: [getTaskScopeFilter(scope.actor), { _id: { $in: candidates.slice(offset, offset + 500) } }],
+    }).exec();
+    visible.push(...ids as Types.ObjectId[]);
+  }
+  return { ...scope.filter, taskId: { $in: visible } };
 }
 
 const handle = (
@@ -370,13 +392,15 @@ export const taskNotificationRouter = Router();
 
 // Flux des pop-up, distinct de la pagination du panneau de notifications.
 taskNotificationRouter.get("/popups", handle(async (request, response) => {
-  const { filter, agent, tenantId } = await resolveNotificationScope(request);
+  const scope = await resolveNotificationScope(request);
+  const { agent, tenantId } = scope;
   const keys = agent ? await syncAssignedTaskNotices(tenantId, agent._id) : [];
   const page = Math.max(1, Math.min(10000, Math.floor(Number(request.query.page)) || 1));
   const asOf = request.query.asOf ? new Date(String(request.query.asOf)) : new Date();
   if (!Number.isFinite(asOf.getTime()) || asOf.getTime() > Date.now() + 1000) {
     throw new AppError("Date de consultation invalide.", 400, "TASK_NOTICE_DATE_INVALID");
   }
+  const filter = await restrictToVisibleTasks(scope, { readAt: null });
   const where: QueryFilter<TaskNotice> = { $and: [filter, { readAt: null }, occurredBefore(asOf), { $or: [
     { kind: "COMPLETED" }, { kind: "ASSIGNED", assignmentKey: { $in: keys } },
   ] }] };
@@ -395,20 +419,21 @@ taskNotificationRouter.get("/popups", handle(async (request, response) => {
 
 taskNotificationRouter.get("/events", handle(async (request, response) => {
   const { tenantId } = await resolveNotificationScope(request);
-  openTaskNotificationStream(String(tenantId), response);
+  openTaskNotificationStream(String(tenantId), request.auth!.userId, response);
 }));
 
 taskNotificationRouter.post("/task/:taskId/read", handle(async (request, response) => {
   const before = new Date();
   const taskId = String(request.params.taskId ?? "");
   if (!/^[a-f\d]{24}$/i.test(taskId)) throw new AppError("Identifiant invalide.", 400, "TASK_NOTICE_ID_INVALID");
-  const { filter, agent, tenantId } = await resolveNotificationScope(request);
-  const actor = await resolveTaskActor(request.tenant!, request.auth!.userId);
+  const scope = await resolveNotificationScope(request);
+  const { agent, tenantId, actor } = scope;
   const task = await getTaskById(request.tenant!, actor, taskId);
   if (request.body?.updatedAt && task.updatedAt !== request.body.updatedAt) {
     throw new AppError("La tâche a été actualisée. Rouvrez-la pour consulter sa dernière version.", 409, "TASK_NOTICE_STALE_VIEW");
   }
   if (agent && task.assignedToAgentId === String(agent._id)) await syncAssignedTaskNotices(tenantId, agent._id);
+  const filter = await restrictToVisibleTasks(scope, { taskId });
   await TaskNoticeModel.updateMany({ $and: [filter, { taskId, readAt: null }, occurredBefore(before)] },
     { $set: { readAt: new Date() } }).exec();
   publishTaskNotificationChange(String(tenantId));
@@ -418,13 +443,11 @@ taskNotificationRouter.post("/task/:taskId/read", handle(async (request, respons
 taskNotificationRouter.get(
   "/",
   handle(async (request, response) => {
-    const {
-      filter,
-      agent,
-      tenantId,
-    } = await resolveNotificationScope(request);
+    const scope = await resolveNotificationScope(request);
+    const { agent, tenantId } = scope;
 
     const keys = agent ? await syncAssignedTaskNotices(tenantId, agent._id) : [];
+    const filter = await restrictToVisibleTasks(scope);
     const page = Math.max(
       1,
       Math.min(
@@ -512,8 +535,7 @@ taskNotificationRouter.get(
 taskNotificationRouter.patch(
   "/read-all",
   handle(async (request, response) => {
-    const { filter } =
-      await resolveNotificationScope(request);
+    const scope = await resolveNotificationScope(request);
 
     const before = new Date(
       String(request.body?.before ?? ""),
@@ -534,6 +556,7 @@ taskNotificationRouter.patch(
      * Une notification arrivée après l'affichage de la liste
      * ne doit pas être marquée comme lue involontairement.
      */
+    const filter = await restrictToVisibleTasks(scope, { readAt: null });
     await TaskNoticeModel.updateMany(
       {
         ...filter,
@@ -558,8 +581,7 @@ taskNotificationRouter.patch(
 taskNotificationRouter.patch(
   "/:id/read",
   handle(async (request, response) => {
-    const { filter } =
-      await resolveNotificationScope(request);
+    const scope = await resolveNotificationScope(request);
 
     const id = String(
       request.params.id ?? "",
@@ -573,6 +595,7 @@ taskNotificationRouter.patch(
       );
     }
 
+    const filter = await restrictToVisibleTasks(scope, { _id: id });
     const notification =
       await TaskNoticeModel.findOne({
         ...filter,

@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { env } from "./env.js";
 import { createReadinessCheck } from "../core/readiness.js";
+import { performanceConfig } from "./performance.js";
 
 const databaseStates: Record<number, string> = {
   0: "disconnected",
@@ -37,9 +38,15 @@ export async function connectDatabase(): Promise<void> {
 
   console.log("⏳ Connexion à MongoDB Atlas en cours...");
 
+  const config = performanceConfig();
   await mongoose.connect(env.mongoUri, {
     serverSelectionTimeoutMS: 10_000,
     connectTimeoutMS: 10_000,
+    maxPoolSize: config.mongoPoolSize,
+    minPoolSize: 0,
+    maxConnecting: 2,
+    maxIdleTimeMS: 60_000,
+    waitQueueTimeoutMS: config.mongoWaitMs,
   });
 }
 

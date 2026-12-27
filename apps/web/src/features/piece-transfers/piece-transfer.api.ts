@@ -386,8 +386,8 @@ export type PieceTransferNotifications = PieceTransferListResult & {
   unreadCommunications: number;
 };
 
-export async function getPieceTransferNotifications(params: PieceTransferListParams = {}): Promise<PieceTransferNotifications> {
-  const response = await api.get<ApiSuccess<PieceTransferNotifications>>(`${BASE}/notifications`, { params });
+export async function getPieceTransferNotifications(params: PieceTransferListParams = {}, signal?: AbortSignal): Promise<PieceTransferNotifications> {
+  const response = await api.get<ApiSuccess<PieceTransferNotifications>>(`${BASE}/notifications`, { params, signal });
   return response.data.data;
 }
 

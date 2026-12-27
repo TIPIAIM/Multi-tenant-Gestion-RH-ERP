@@ -13,6 +13,7 @@ import { isTrustedWebOrigin } from "./config/web-origin.js";
 
 import { getDatabaseStatus, checkDatabaseReadiness } from "./config/database.js";
 import { requestMonitoring } from "./middlewares/request-monitoring.middleware.js";
+import { saasRouter } from "./modules/saas/saas.routes.js";
 import { requireTrustedMutationOrigin } from "./middlewares/mutation-origin.middleware.js";
 import {
   errorMiddleware,
@@ -97,6 +98,7 @@ app.get("/api/v1/ready", async (_request, response) => {
 app.use("/api/v1", createWorkspaceNoticeMiddleware());
 app.use("/api/v1/auth", authRouter);
 app.use("/api/v1/tenants", tenantRouter);
+app.use("/api/v1/saas", saasRouter);
 app.use("/api/v1/organisation", organizationRouter);
 app.use("/api/v1/agents", agentRouter);
 app.use("/api/v1/tasks", taskRouter);

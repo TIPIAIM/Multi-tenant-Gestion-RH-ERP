@@ -1,4 +1,5 @@
 import { useChangedInputs } from "../../lib/use-changed-inputs";
+import { notificationPollingInterval } from "../notifications/polling-interval";
 import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CheckCheck, ChevronDown, ChevronUp } from "lucide-react";
@@ -46,18 +47,20 @@ export default function TaskNotificationsPanel() {
 
   const query = useQuery({
     queryKey: [...key, "list", page, onlyUnread],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const response = await api.get<{ data: NoticePage }>(
         "/tasks/notifications",
         {
-          params: { page, ...(onlyUnread ? { unread: "1" } : {}) },
+          params: { page, ...(onlyUnread ? { unread: "1" } : {}) }, signal,
         },
       );
       return response.data.data;
     },
     enabled: Boolean(user),
     staleTime: 10_000,
-    refetchInterval: 15_000,
+    retry: false,
+    refetchInterval: current => notificationPollingInterval(current.state, 15_000),
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: "always",
   });
 

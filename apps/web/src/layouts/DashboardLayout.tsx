@@ -12,6 +12,7 @@ import { featureForPath } from "../features/settings/module-access";
 import { useTenantSettings } from "../features/settings/settings.context";
 import { appearanceVariables } from "../features/settings/settings.appearance";
 import CommunicationMentionNotice from "../features/piece-transfers/CommunicationMentionNotice";
+import { useSaasAccount } from "../features/saas/saas-api";
 //FADES-RH-COM
 import { 
     useEffect,
@@ -27,6 +28,7 @@ import {
     ChevronDown,
     LogOut,
     KeyRound,
+    CreditCard,
     Menu,
     PanelLeftClose,
     PanelLeftOpen,
@@ -46,6 +48,7 @@ import {
   import { usePieceTransferNotifications } from "../features/piece-transfers/use-piece-transfer-notifications";
   export default function DashboardLayout() {
     const { user, logout } = useAuth();
+    const saasAccount = useSaasAccount();
     const location = useLocation();
     const [closedGroups, setClosedGroups] = useState<Record<string, boolean>>({});
     const navigate = useNavigate();
@@ -198,9 +201,17 @@ import {
     if (!user) {
       return null;
     }
+    const accountRoleLabel = saasAccount.data?.owner ? "Propriétaire SaaS" : roleLabels[user.role];
     const navigationGroups = getNavigationGroups(user.role).map(group => ({ ...group,
       items: group.items.filter(item => { const feature = featureForPath(item.to); return item.available && (!feature || publishedSettings?.featureFlags[feature] === true); })
     })).filter(group => group.items.length > 0);
+    if (user.role === "TENANT_ADMIN" && saasAccount.data) {
+      navigationGroups.push({ label: "Commercial", items: [{
+        label: saasAccount.data.operator ? "Administration SaaS" : "Abonnement",
+        to: "/abonnement", icon: CreditCard, roles: ["TENANT_ADMIN"], available: true,
+        ...(saasAccount.data.license.status === "GRACE" ? { badge: "!" } : {}),
+      }] });
+    }
     const visibleNavigationGroups = searchNavigationGroups(navigationGroups, moduleQuery);
     const visibleModules = visibleNavigationGroups.flatMap(group => group.items);
     const searchingModules = Boolean(moduleQuery.trim());
@@ -211,7 +222,7 @@ import {
           item.available &&
           modulePath(location.pathname) === item.to,
       );
-    const pageTitle = activeNavigationItem?.label ?? "Tableau de bord";
+    const pageTitle = activeNavigationItem?.label ?? (modulePath(location.pathname) === "/abonnement" ? "Abonnement" : "Tableau de bord");
     const organizationName = publishedSettings?.institution.shortName ?? tenantQuery.data?.name ?? "Mon organisation";
     const logoUrl = publishedSettings?.branding.logoUrl || tenantQuery.data?.branding.logoUrl;
     const tenantTheme = appearanceVariables(publishedSettings?.branding ?? tenantQuery.data?.branding);
@@ -398,9 +409,9 @@ import {
               })}
             </nav>
             <div className="dashboard-sidebar-footer">
-              <div className="dashboard-security-status" title={`${user.fullName} · ${roleLabels[user.role]}`}>
+              <div className="dashboard-security-status" title={`${user.fullName} · ${accountRoleLabel}`}>
                 <ShieldCheck size={16} />
-                   <span>{roleLabels[user.role]}</span>
+                   <span>{accountRoleLabel}</span>
               </div>
             </div>
           </div>

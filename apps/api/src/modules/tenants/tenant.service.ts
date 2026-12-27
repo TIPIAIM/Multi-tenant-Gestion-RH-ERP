@@ -11,6 +11,7 @@ import {
   normalizeTenantSlug,
 } from "./tenant-registration.utils.js";
 import { TenantModel } from "./tenant.model.js";
+import { newRegistrationLicense } from "../saas/saas-policy.js";
 import type { SelfRegisterTenantInput } from "./tenant.schema.js";
 import type {
   PublicTenant,
@@ -137,6 +138,7 @@ export async function registerTenantFromInterface(
       contactEmail: email,
       contactPhone: cleanOptionalText(input.organization.contactPhone),
       address: cleanOptionalText(input.organization.address),
+      saasLicense: newRegistrationLicense(),
       branding: {
         primaryColor: input.branding?.primaryColor ?? "#046242",
         secondaryColor: input.branding?.secondaryColor ?? "#0B2536",

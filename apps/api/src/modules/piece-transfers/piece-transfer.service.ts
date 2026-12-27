@@ -4733,7 +4733,6 @@ export async function getPieceTransferNotifications(
     tenantId: tenant._id, status: "ACTIVE",
     $or: [{ senderUserId: userId }, { _id: { $in: rows.map(row => row.transferId) } }],
   }).exec();
-  await hydrateDirectNames(tenant._id, transfers);
   const recipientMap = new Map(rows.map(row => [row.transferId.toString(), row]));
   const reads = await PieceTransferReadModel.find({
     tenantId: tenant._id, userId, transferId: { $in: transfers.map(row => row._id) },
@@ -4749,17 +4748,28 @@ export async function getPieceTransferNotifications(
       { createdAt: { $gt: at } }, { createdAt: at, _id: { $gt: id } },
     ] };
   });
-  const counts = thresholds.length ? await PieceTransferMessageModel.aggregate<{
+  type UnreadCount = {
     _id: Types.ObjectId; count: number; latestAt: Date; mentionCount: number; latestMentionAt: Date | null;
-  }>([
-    { $match: { tenantId: tenant._id, senderUserId: { $ne: userId }, status: "ACTIVE", $or: thresholds } },
+  };
+  const counts: UnreadCount[] = [];
+  // Keep each aggregate query bounded, including accounts with long discussion histories.
+  for (let offset = 0; offset < thresholds.length; offset += 250) {
+    const batch = await PieceTransferMessageModel.aggregate<UnreadCount>([
+    { $match: { tenantId: tenant._id, senderUserId: { $ne: userId }, status: "ACTIVE", $or: thresholds.slice(offset, offset + 250) } },
     { $group: { _id: "$transferId", count: { $sum: 1 }, latestAt: { $max: "$createdAt" },
       mentionCount: { $sum: { $cond: [{ $in: [actor.userId, { $ifNull: ["$mentions.userId", []] }] }, 1, 0] } },
       latestMentionAt: { $max: { $cond: [{ $in: [actor.userId, { $ifNull: ["$mentions.userId", []] }] }, "$createdAt", null] } },
     } },
-  ]).exec() : [];
+    ]).exec();
+    counts.push(...batch);
+  }
   const countMap = new Map(counts.map(row => [row._id.toString(), row]));
-  const unreadItems = transfers.flatMap(transfer => {
+  // Only unread discussions need names and full presentation serialization.
+  const unreadTransfers = transfers.filter(transfer =>
+    (countMap.get(transfer.id)?.count ?? 0) > 0 ||
+    (transfer.senderUserId.toString() !== actor.userId && recipientMap.get(transfer.id)?.isRead === false));
+  await hydrateDirectNames(tenant._id, unreadTransfers);
+  const unreadItems = unreadTransfers.flatMap(transfer => {
     const recipient = recipientMap.get(transfer.id);
     const rootUnread = transfer.senderUserId.toString() !== actor.userId && recipient?.isRead === false ? 1 : 0;
     const messages = countMap.get(transfer.id);

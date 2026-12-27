@@ -113,6 +113,14 @@ import type {
         },
       });
     }
+
+    if (error?.name === "MongoWaitQueueTimeoutError" || error?.name === "MongoServerSelectionError") {
+      response.setHeader("Retry-After", "5");
+      return response.status(503).json({ success: false, error: {
+        code: "DATABASE_TEMPORARILY_UNAVAILABLE",
+        message: "Service temporairement indisponible. Veuillez réessayer dans quelques instants.",
+      } });
+    }
   
     if (env.nodeEnv === "production") {
       const safeToken = (value: unknown) => typeof value === "number" ||

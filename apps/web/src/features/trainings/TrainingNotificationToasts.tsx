@@ -1,4 +1,5 @@
 import { useChangedInputs } from "../../lib/use-changed-inputs";
+import { notificationPollingInterval } from "../notifications/polling-interval";
 import {useTenantSettings} from "../settings/settings.context";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -53,10 +54,8 @@ function Session({ tenantId, userId, role }: { tenantId: string; userId: string;
     },
     retry: false,
     staleTime: 1000,
-    refetchInterval: current => {
-      const status = (current.state.error as { response?: { status?: number } } | null)?.response?.status;
-      return status === 401 || status === 403 ? false : 5000;
-    },
+    refetchInterval: current => notificationPollingInterval(current.state, 5000),
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: "always",
   });
   const status = (query.error as { response?: { status?: number } } | null)?.response?.status;
