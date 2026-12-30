@@ -1,3 +1,4 @@
+import { dashboardFilter } from "../dashboard/dashboard-links";
 import { useNoticeLocation } from "../notifications/use-notice-location";
 import { useChangedInputs } from "../../lib/use-changed-inputs";
 const agentDateFormatter0=new Intl.DateTimeFormat("fr-FR", {
@@ -108,7 +109,7 @@ export default function AgentsPage() {
 
   const [filters, setFilters] = useState<AgentFilters>({
     search: "",
-    employmentStatus: "",
+    employmentStatus: dashboardFilter("status", ["ACTIVE", "INACTIVE", "ON_LEAVE", "SUSPENDED", "LEFT"] as const),
     directionId: "",
     serviceId: "",
   });

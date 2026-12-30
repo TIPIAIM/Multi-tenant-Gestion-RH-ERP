@@ -1,3 +1,4 @@
+import { dashboardFilter, dashboardYear } from "../../features/dashboard/dashboard-links";
 import { useChangedInputs } from "../../lib/use-changed-inputs";
 import { useLocation } from "react-router-dom";
 import { useMemo, useState } from "react";
@@ -77,6 +78,7 @@ type RequestFilters = {
   status: "" | LeaveRequestStatus;
   leaveType: "" | LeaveType;
   agentId: string;
+  calendarYear: string;
 };
 
 type ReviewAction = {
@@ -1108,9 +1110,10 @@ export default function LeavesPage() {
 
   const [filters, setFilters] = useState<RequestFilters>({
     search: "",
-    status: "",
+    status: dashboardFilter("status", ["DRAFT","SUBMITTED","MANAGER_APPROVED","RH_APPROVED","APPROVED","REJECTED","CANCELLED"] as const),
     leaveType: "",
     agentId: "",
+    calendarYear: dashboardYear(),
   });
   const [page, setPage] = useState(1);
   const [requestModal, setRequestModal] = useState(false);
@@ -1178,6 +1181,8 @@ export default function LeavesPage() {
         status: filters.status || undefined,
         leaveType: filters.leaveType || undefined,
         agentId: filters.agentId || undefined,
+        dateFrom: filters.calendarYear ? filters.calendarYear + "-01-01" : undefined,
+        dateTo: filters.calendarYear ? filters.calendarYear + "-12-31" : undefined,
         sort: "START_DATE_DESC",
       }),
     staleTime: 10_000,
@@ -1685,6 +1690,12 @@ export default function LeavesPage() {
                   {agent.fullName}
                 </option>
               ))}
+            </select>
+          )}
+          {filters.calendarYear && (
+            <select aria-label="Année des demandes" value={filters.calendarYear} onChange={event=>updateFilter("calendarYear",event.target.value)}>
+              <option value="">Toutes les années</option>
+              <option value={filters.calendarYear}>{filters.calendarYear}</option>
             </select>
           )}
         </div>

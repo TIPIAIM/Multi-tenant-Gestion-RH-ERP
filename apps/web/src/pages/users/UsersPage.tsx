@@ -1,3 +1,4 @@
+import { dashboardFilter } from "../../features/dashboard/dashboard-links";
 import { useNoticeRecord } from "../../features/notifications/use-notice-record";
 import { useChangedInputs } from "../../lib/use-changed-inputs";
 import { AgentAvatar } from "../../features/agents/AgentPhoto";
@@ -84,7 +85,7 @@ export default function UsersPage() {
   const { user: currentUser } = useAuth();
   const [userToDelete, setUserToDelete] = useState<ManagedUser | null>(null);
 
-  const [filters, setFilters] = useState<Filters>(defaultFilters);
+  const [filters, setFilters] = useState<Filters>(() => ({ ...defaultFilters, status: dashboardFilter("status", ["ACTIVE","INACTIVE"] as const) || "ALL", role: dashboardFilter("role", ["TENANT_ADMIN","DIRECTION","RH_MANAGER","SERVICE_MANAGER","AGENT"] as const) || "ALL" }));
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
 

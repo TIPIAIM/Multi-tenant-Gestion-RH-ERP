@@ -50,8 +50,10 @@ export function strategyPortfolioPipeline(now: Date, excluded: Types.ObjectId[])
       { $sort: { periodStart: -1, paidAt: -1, _id: -1 } }, { $limit: 1 }, { $project: { amountGnf: 1, netHtGnf: 1, vatGnf: 1, months: 1, planId: 1 } },
     ] } },
     { $set: { coverage: { $arrayElemAt: ["$coverage", 0] } } },
+    // The paid coverage remains the source of collected recurring revenue even
+    // after an owner changes the entitlement without retroactive billing.
     { $set: { known: { $and: [fiscalKnown("$coverage."), { $in: ["$coverage.months", [...subscriptionTerms]] },
-      { $eq: [{ $type: "$coverage.planId" }, "string"] }, { $eq: ["$coverage.planId", "$saasLicense.planId"] }] } } },
+      { $eq: [{ $type: "$coverage.planId" }, "string"] }] } } },
     { $group: { _id: null, activePaid: { $sum: 1 }, known: { $sum: { $cond: ["$known", 1, 0] } },
       mrrHtGnf: { $sum: { $cond: ["$known", { $divide: ["$coverage.netHtGnf", "$coverage.months"] }, 0] } } } },
   ];

@@ -1,3 +1,4 @@
+import { dashboardDateRange, dashboardFilter } from "../../features/dashboard/dashboard-links";
 import { useNoticeRecord } from "../../features/notifications/use-notice-record";
 import { useTenantSettings } from "../../features/settings/settings.context";
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
@@ -82,7 +83,7 @@ export default function AttendancePage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
-  const [filters, setFilters] = useState<AttendanceFilters>(initialFilters);
+  const [filters, setFilters] = useState<AttendanceFilters>(() => ({ ...initialFilters, ...dashboardDateRange(), status: dashboardFilter("status", ["PRESENT", "LATE", "ABSENT", "ON_LEAVE", "REMOTE", "BUSINESS_TRIP", "EXCUSED"] as const) }));
 
   const [page, setPage] = useState(1);
 

@@ -1,3 +1,4 @@
+import { dashboardFilter, isDashboardLink } from "../../features/dashboard/dashboard-links";
 import { useNoticeLocation } from "../../features/notifications/use-notice-location";
 import DownloadControl from "../../components/DownloadControl";
 const reportDateFormatter0=new Intl.DateTimeFormat("fr-FR", {
@@ -102,8 +103,8 @@ export default function ReportsPage() {
   const [filters, setFilters] = useState<Filters>({
     search: "",
     reportType: "",
-    status: "",
-    reportYear: currentYear(),
+    status: dashboardFilter("status", ["DRAFT","READY","VALIDATED","ARCHIVED"] as const),
+    reportYear: isDashboardLink() ? "" : currentYear(),
     directionId: "",
     serviceId: "",
   });

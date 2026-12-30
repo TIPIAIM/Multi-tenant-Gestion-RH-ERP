@@ -67,6 +67,9 @@ test("database calculations exclude operators, group invoice history by company 
   assert.equal(lookup.pipeline[0].$match.periodStart.$lte, now); assert.equal(lookup.pipeline[0].$match.periodEnd.$gt, now);
   assert.equal(lookup.pipeline[2].$limit, 1);
   assert.ok(JSON.stringify(portfolio).includes('"$divide":["$coverage.netHtGnf","$coverage.months"]'));
+  // Coverage is still a known paid amount if the owner changed the license's
+  // entitlement, because the historical invoice remains valid.
+  assert.ok(!JSON.stringify(portfolio).includes('"$eq":["$coverage.planId","$saasLicense.planId"]'));
 });
 
 test("risk search is literal, reasons are deduplicated by tenant aggregation and page size is bounded", async t => {

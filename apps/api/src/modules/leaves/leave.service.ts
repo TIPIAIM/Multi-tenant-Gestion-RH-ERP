@@ -1494,12 +1494,14 @@ export async function getLeaveDashboard(
     LeaveRequestModel.aggregate<{
       requestedDays: number;
       approvedDays: number;
+      rhApproved: number;
     }>([
       { $match: dateFilter },
       {
         $group: {
           _id: null,
           requestedDays: { $sum: "$requestedDays" },
+          rhApproved: { $sum: { $cond: [{ $eq: ["$status", "RH_APPROVED"] }, 1, 0] } },
           approvedDays: {
             $sum: {
               $cond: [
@@ -1538,6 +1540,7 @@ export async function getLeaveDashboard(
     approved,
     rejected,
     cancelled,
+    rhApproved: totals[0]?.rhApproved ?? 0,
     requestedDays: totals[0]?.requestedDays ?? 0,
     approvedDays: totals[0]?.approvedDays ?? 0,
     upcomingApproved: await hydrateRequests(

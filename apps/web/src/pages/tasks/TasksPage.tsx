@@ -1,3 +1,4 @@
+import { dashboardFilter, isDashboardLink } from "../../features/dashboard/dashboard-links";
 import { useChangedInputs } from "../../lib/use-changed-inputs";
 const taskDateFormatter1 = new Intl.DateTimeFormat("fr-FR", {
     day: "2-digit",
@@ -207,17 +208,17 @@ export default function TasksPage() {
     role === "SERVICE_MANAGER";
 
   const [displayMode, setDisplayMode] =
-    useState<DisplayMode>("BOARD");
+    useState<DisplayMode>(() => isDashboardLink() ? "LIST" : "BOARD");
 
   const [filters, setFilters] =
     useState<TaskFilters>({
       search: "",
       priority: "",
-      status: "",
+      status: dashboardFilter("status", ["TODO", "IN_PROGRESS", "BLOCKED", "COMPLETED", "CANCELLED"] as const),
       directionId: "",
       serviceId: "",
       assignedToAgentId: "",
-      due: "ALL",
+      due: dashboardFilter("due", ["OVERDUE", "TODAY", "NEXT_7_DAYS", "NO_DUE_DATE"] as const) || "ALL",
     });
 
   const [debouncedSearch, setDebouncedSearch] =

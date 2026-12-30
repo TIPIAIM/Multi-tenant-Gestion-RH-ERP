@@ -35,6 +35,7 @@ import {
   deletePieceTransferMessageAsAdmin,
   deleteTransferRootFileAsAdmin,
   getAdminCommunicationOverview,
+  getAdminCommunicationDashboard,
   getPieceTransferDelivery,
   getPieceTransferDetail,
   getPieceTransferMessageFileDelivery,
@@ -866,6 +867,15 @@ export async function downloadPieceTransferMessageFileController(
     next,
     "DOWNLOAD",
   );
+}
+
+export async function getAdminCommunicationDashboardController(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { tenant, actor } = context(req);
+    res.set("Cache-Control", "private, no-store").json({
+      success: true, data: await getAdminCommunicationDashboard(tenant, actor),
+    });
+  } catch (error) { next(error); }
 }
 
 export async function getAdminCommunicationOverviewController(

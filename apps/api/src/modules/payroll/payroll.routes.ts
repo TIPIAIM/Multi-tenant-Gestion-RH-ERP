@@ -146,6 +146,18 @@ payrollRouter.get(
     });
   }),
 );
+payrollRouter.get("/dashboard-stats", handle(async (req, res) => {
+  const context = await actor(req);
+  requireManager(context.manager);
+  const period = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).parse(req.query.period);
+  const rows = await PayrollModel.aggregate<{ _id: string; count: number }>([
+    { $match: { tenantId: context.tenantId, period } },
+    { $group: { _id: "$status", count: { $sum: 1 } } },
+  ]).option({ maxTimeMS: 5000 }).exec();
+  res.set("Cache-Control", "private, no-store").json({
+    success: true, data: { period, counts: rows },
+  });
+}));
 payrollRouter.get("/", listPayrollController);
 payrollRouter.get("/:id", handle(async (req, res) => {
   const c = await actor(req);

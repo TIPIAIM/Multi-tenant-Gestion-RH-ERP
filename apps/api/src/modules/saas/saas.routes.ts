@@ -8,7 +8,7 @@ import { TenantModel } from "../tenants/tenant.model.js";
 import type { Tenant } from "../tenants/tenant.types.js";
 import { UserModel } from "../users/user.model.js";
 import { SaasBillingModel, SaasEventModel, SaasPlanModel, type Billing } from "./saas.models.js";
-import { createSaasPlanSchema, updateSaasPlanSchema, saasAccountCapacity } from "./saas-catalog-policy.js";
+import { createSaasPlanSchema, updateSaasPlanSchema, saasAccountCapacity, saasMonthlyPrice } from "./saas-catalog-policy.js";
 import { annualEncashments, DAY_MS, discountFields, renewalReminder, RENEWAL_WINDOW_DAYS } from "./saas-commercial.js";
 import { financeLedgerSchema, financeQuerySchema, getFinanceLedger, getFinanceOverview } from "./saas-finance.js";
 import { costInput, costEdit, costVoid, costListQuery, createOperatingCost, editOperatingCost, voidOperatingCost, listOperatingCosts } from "./saas-finance-costs.js";
@@ -35,6 +35,14 @@ const revisionSchema = z.object({ revision: z.number().int().min(0) }).strict();
 const reasonSchema = revisionSchema.extend({ reason: z.string().trim().min(3).max(250) }).strict();
 const subscribeSchema = z.object({ planId: id, months: subscriptionTermSchema, expectedTotalGnf: z.number().int().min(1).max(MAX_TOTAL_GNF) }).strict();
 const issueSchema = subscribeSchema.extend({ ...discountFields.shape, expectedTotalGnf: subscribeSchema.shape.expectedTotalGnf.optional() }).strict();
+const planChangeSchema = revisionSchema.extend({
+  planId: id,
+  expectedPlanName: z.string().trim().min(2).max(80),
+  expectedMaxUsers: seats,
+  expectedMonthlyPriceGnf: saasMonthlyPrice,
+  reason: z.string().trim().min(3).max(250),
+  confirmWithoutBilling: z.literal(true),
+}).strict();
 const settingsSchema = z.object({ revision: z.number().int().min(0), rules: commercialRulesSchema }).strict();
 const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("trial"), days: z.number().int().min(1).max(90), maxUsers: seats }).strict(),
@@ -63,6 +71,8 @@ function licenseView(license?: SaasLicense | null) {
   const awaitingSubscription = isAwaitingSubscription(license);
   return { status: licenseStatus(license), blocked: licenseBlocksAccess(license),
     awaitingSubscription, canStartTrial: canStartTrial(license),
+    kind: license?.kind ?? null, planId: license?.planId ?? null,
+    paidTermInProgress: license?.kind === "PAID" && new Date(license.endsAt) > new Date(),
     planName: awaitingSubscription ? "Souscription requise" : license?.planName ?? "Accès historique",
     maxUsers: license?.maxUsers ?? null, startsAt: license?.startsAt ?? null, endsAt: license?.endsAt ?? null,
     graceEndsAt: license ? new Date(new Date(license.endsAt).getTime() + license.graceDays * DAY_MS) : null,
@@ -425,14 +435,14 @@ platform.get("/clients", handle(async (request, response) => {
 }));
 platform.get("/clients/:id", handle(async (request, response) => {
   const value = clientId(request);
-  const client = await TenantModel.findById(value).select("name legalName contactEmail contactPhone address taxIdentifier registrationNumber status saasLicense saasInternal").exec();
+  const client = await TenantModel.findById(value).select("name legalName contactEmail contactPhone address taxIdentifier registrationNumber status saasLicense saasInternal saasRevision").exec();
   if (!client) throw notFound();
   requireCommercialTenant(client);
   const history = await SaasEventModel.find({ tenantId: value }).sort({ createdAt: -1 }).limit(50).lean().exec();
   const [policy, firstEligible] = await Promise.all([getCommercialPolicy(), firstSubscription(value, client.saasLicense)]);
   response.json({ success: true, data: { id: value, name: client.name, legalName: client.legalName, contactEmail: client.contactEmail,
     contactPhone: client.contactPhone, address: client.address, taxIdentifier: client.taxIdentifier, registrationNumber: client.registrationNumber,
-    policy, firstEligible, status: client.status, license: licenseView(client.saasLicense),
+    policy, firstEligible, status: client.status, revision: client.saasRevision ?? 0, license: licenseView(client.saasLicense),
     activeUsers: await activeUsers(value), invoices: await invoicesFor(value),
     events: history.map(row => ({ id: String(row._id), action: row.action, createdAt: row.createdAt, details: row.details })) } });
 }));
@@ -457,6 +467,50 @@ platform.post("/clients/:id/license", handle(async (request, response) => {
   });
   response.json({ success: true, data: null });
 }));
+// An administrative adjustment is not a payment, renewal or refund. Only the
+// internal owner can change the entitlement during an already paid term.
+platform.post("/clients/:id/plan-change", requireOwner, handle(async (request, response) => {
+  const value = clientId(request);
+  const input = planChangeSchema.parse(request.body);
+  await mongoose.connection.transaction(async session => {
+    const tenant = await TenantModel.findOne({ _id: value, status: "ACTIVE" }).session(session).exec();
+    if (!tenant) throw notFound();
+    requireCommercialTenant(tenant);
+    if ((tenant.saasRevision ?? 0) !== input.revision) throw conflict("La licence ou les comptes actifs ont changé. Actualisez la fiche avant de confirmer.");
+    const current = tenant.saasLicense;
+    const now = new Date();
+    if (!current || current.kind !== "PAID" || new Date(current.endsAt) <= now) {
+      throw conflict("Aucune période payée en cours. Utilisez le contrat commercial pour souscrire ou renouveler.");
+    }
+    const plan = await SaasPlanModel.findOne({ _id: input.planId, active: true }).session(session).exec();
+    if (!plan) throw conflict("Cette offre n'est plus disponible. Actualisez le catalogue.");
+    const nextPlanId = String(plan._id);
+    if (plan.name !== input.expectedPlanName || plan.maxUsers !== input.expectedMaxUsers || plan.monthlyPriceGnf !== input.expectedMonthlyPriceGnf) {
+      throw conflict("L'offre a changé. Actualisez la fiche avant de confirmer.");
+    }
+    if (current.planId === nextPlanId && current.maxUsers === plan.maxUsers && current.planName === plan.name) {
+      throw conflict("Cette offre et cette capacité sont déjà appliquées.");
+    }
+    if (await SaasBillingModel.exists({ tenantId: value, open: true }).session(session)) {
+      throw conflict("Un appel de paiement est en cours. Traitez-le avant de modifier l'offre de cette entreprise.");
+    }
+    const used = await activeUsers(value, session);
+    if (used > plan.maxUsers) throw conflict(`Cette offre autorise ${plan.maxUsers} comptes, mais ${used} sont actifs. Choisissez une capacité suffisante.`);
+
+    const previous = { planId: current.planId ?? null, planName: current.planName, maxUsers: current.maxUsers };
+    // Preserve start/end dates, grace period, suspension, and all invoices.
+    current.planId = nextPlanId;
+    current.planName = plan.name;
+    current.maxUsers = plan.maxUsers;
+    tenant.saasRevision = (tenant.saasRevision ?? 0) + 1;
+    await tenant.save({ session });
+    await audit(request, "LICENSE_PLAN_CHANGED", value, value, {
+      previous, next: { planId: nextPlanId, planName: plan.name, maxUsers: plan.maxUsers, monthlyPriceGnf: plan.monthlyPriceGnf },
+      effectiveAt: now, periodEnd: current.endsAt, activeUsers: used, reason: input.reason, billingMode: "NO_RETROACTIVE_BILLING",
+    }, session);
+  });
+  response.json({ success: true, data: null });
+}));
 async function issueSubscription(request: Request, value: string, input: z.infer<typeof issueSchema>) {
   await mongoose.connection.transaction(async session => {
     const tenant = await TenantModel.findOne({ _id: value, status: "ACTIVE" }).session(session).exec();
@@ -475,6 +529,10 @@ async function issueSubscription(request: Request, value: string, input: z.infer
     const amounts = calculateSubscription(plan.monthlyPriceGnf, input.months, policy, firstEligible, input.discountGnf, input.discountReason);
     if (!amounts) throw conflict("Le cumul des rabais doit laisser un montant HT positif et le rabais manuel doit être justifié.");
     if (input.expectedTotalGnf !== undefined && input.expectedTotalGnf !== amounts.amountGnf) throw conflict("Le tarif a changé. Actualisez la page avant de souscrire.");
+    // Serialize invoice issuance with a concurrent owner adjustment, payment
+    // confirmation or seat change. A stale old-plan invoice must not be opened.
+    tenant.saasRevision = (tenant.saasRevision ?? 0) + 1;
+    await tenant.save({ session });
     await SaasBillingModel.create([{ _id: invoiceId, tenantId: value, reference: `RH-${invoiceId.toString().toUpperCase()}`,
       planId: input.planId, planName: plan.name, monthlyPriceGnf: plan.monthlyPriceGnf, maxUsers: plan.maxUsers, months: input.months,
       receiptClientName: (tenant.legalName || tenant.name).slice(0, 180), receiptClientTaxId: tenant.taxIdentifier, receiptClientRegistration: tenant.registrationNumber,

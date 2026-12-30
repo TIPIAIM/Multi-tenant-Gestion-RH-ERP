@@ -204,6 +204,7 @@ export type LeaveDashboard = {
   draft: number;
   submitted: number;
   managerApproved: number;
+  rhApproved?: number;
   approved: number;
   rejected: number;
   cancelled: number;

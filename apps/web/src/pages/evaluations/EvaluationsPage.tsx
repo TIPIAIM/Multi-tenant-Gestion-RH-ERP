@@ -1,3 +1,4 @@
+import { dashboardFilter, isDashboardLink } from "../../features/dashboard/dashboard-links";
 import { useNoticeLocation } from "../../features/notifications/use-notice-location";
 import DownloadControl from "../../components/DownloadControl";
 const evaluationDateFormatter = new Intl.DateTimeFormat("fr-FR", {
@@ -162,8 +163,8 @@ export default function EvaluationsPage() {
 
   const [filters, setFilters] = useState<EvaluationFilters>({
     search: "",
-    status: "",
-    evaluationYear: currentYear(),
+    status: dashboardFilter("status", ["DRAFT","SELF_REVIEWED","MANAGER_REVIEWED","HR_VALIDATED","ARCHIVED"] as const),
+    evaluationYear: isDashboardLink() ? "" : currentYear(),
     directionId: "",
     serviceId: "",
     agentId: "",

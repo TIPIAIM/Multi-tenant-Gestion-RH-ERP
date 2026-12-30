@@ -4088,6 +4088,24 @@ type MutableAgentStats = {
   filesReceived: number;
 };
 
+/** Aggregate-only dashboard data; never loads message bodies, files or a list of users. */
+export async function getAdminCommunicationDashboard(tenant: TenantDocument, actor: Actor) {
+  await getActorUser(tenant, actor);
+  assertTenantAdmin(actor);
+  const end = new Date(), start = new Date(end);
+  start.setUTCDate(start.getUTCDate() - 29);
+  start.setUTCHours(0, 0, 0, 0);
+  const [communications, messages] = await Promise.all([
+    PieceTransferModel.countDocuments({
+      tenantId: tenant._id, status: "ACTIVE", createdAt: { $gte: start, $lte: end },
+    }).maxTimeMS(5000).exec(),
+    PieceTransferMessageModel.countDocuments({
+      tenantId: tenant._id, status: "ACTIVE", createdAt: { $gte: start, $lte: end },
+    }).maxTimeMS(5000).exec(),
+  ]);
+  return { communications, messages, dateFrom: start.toISOString(), dateTo: end.toISOString() };
+}
+
 export async function getAdminCommunicationOverview(
   tenant:
     TenantDocument,

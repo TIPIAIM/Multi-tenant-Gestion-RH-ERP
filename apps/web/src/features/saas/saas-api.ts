@@ -6,6 +6,7 @@ import type { ModuleAccess } from "./module-access";
 export type LicenseStatus = "LEGACY" | "TRIAL" | "ACTIVE" | "GRACE" | "EXPIRED" | "SUSPENDED";
 export type License = { status: LicenseStatus; blocked: boolean; planName: string; maxUsers: number | null;
   startsAt: string | null; endsAt: string | null; graceEndsAt: string | null;
+  kind?: "TRIAL" | "PAID" | null; planId?: string | null; paidTermInProgress?: boolean;
   awaitingSubscription?: boolean; canStartTrial?: boolean;
   reminder?: { days: number; status: LicenseStatus; kind: "TRIAL" | "PAID"; endsAt: string } | null };
 export type OrangeMoneyConfig = { recipient: string; shortcutEnabled: boolean };
@@ -46,7 +47,7 @@ export type Invoice = { id: string; reference: string; planName: string; months:
 export type Followup = "all" | "awaiting" | "renewal" | "expired" | "pending" | "declared";
 export type Client = { id: string; name: string; legalName: string; slug: string; status: string; contactEmail?: string; contactPhone?: string;
   manageable: boolean; license: License; activeUsers: number };
-export type ClientDetail = { id: string; name: string; status: string; license: License; activeUsers: number; invoices: Invoice[];
+export type ClientDetail = { id: string; name: string; status: string; revision: number; license: License; activeUsers: number; invoices: Invoice[];
   legalName?: string; contactEmail?: string; contactPhone?: string; taxIdentifier?: string; registrationNumber?: string; address?: string;
   policy?: CommercialPolicy; firstEligible?: boolean;
   events: { id: string; action: string; createdAt: string; details: Record<string, unknown> }[] };

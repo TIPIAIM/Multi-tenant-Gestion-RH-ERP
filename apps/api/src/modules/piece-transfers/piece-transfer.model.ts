@@ -471,6 +471,7 @@ pieceTransferMessageSchema.index({
   senderUserId: 1,
   createdAt: -1,
 });
+pieceTransferMessageSchema.index({ tenantId: 1, status: 1, createdAt: -1 });
 
 const pieceTransferAuditSchema =
   new Schema<PieceTransferAudit>(

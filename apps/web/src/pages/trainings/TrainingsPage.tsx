@@ -1,3 +1,4 @@
+import { dashboardFilter } from "../../features/dashboard/dashboard-links";
 import { useCurrentTime } from "../../lib/use-current-time";
 import { useChangedInputs } from "../../lib/use-changed-inputs";
 import {useSearchParams} from "react-router-dom";
@@ -42,7 +43,7 @@ export default function TrainingsPage(){
   const now = useCurrentTime();
  const [notificationParams,setNotificationParams]=useSearchParams();
  const {user}=useAuth(),client=useQueryClient();const manager=user?.role==="TENANT_ADMIN"||user?.role==="RH_MANAGER",responsible=manager||user?.role==="DIRECTION"||user?.role==="SERVICE_MANAGER";
- const root=["trainings",user?.tenantId,user?.id];const [tab,setTab]=useState<"needs"|"sessions"|"courses"|"enrollments">("sessions"),[search,setSearch]=useState(""),[status,setStatus]=useState(""),[page,setPage]=useState(1),[selected,setSelected]=useState<string|null>(null),[editor,setEditor]=useState<Editor|null>(null),[rosterPage,setRosterPage]=useState(1);
+ const root=["trainings",user?.tenantId,user?.id];const [tab,setTab]=useState<"needs"|"sessions"|"courses"|"enrollments">(()=>dashboardFilter("tab",["enrollments"] as const)||"sessions"),[search,setSearch]=useState(""),[status,setStatus]=useState<string>(()=>dashboardFilter("tab",["enrollments"] as const)?dashboardFilter("status",["REQUESTED","APPROVED","CONFIRMED","COMPLETED"] as const):""),[page,setPage]=useState(1),[selected,setSelected]=useState<string|null>(null),[editor,setEditor]=useState<Editor|null>(null),[rosterPage,setRosterPage]=useState(1);
  const [agentSearch,setAgentSearch]=useState(""),[agentPage,setAgentPage]=useState(1),[needAgent,setNeedAgent]=useState(""),[courseSearch,setCourseSearch]=useState(""),[needSearch,setNeedSearch]=useState(""),[chosenNeed,setChosenNeed]=useState("");
  const [qSearch,setQSearch]=useState(search);
  if (useChangedInputs([notificationParams])) {const session=notificationParams.get("session");if(session&&/^[a-f\d]{24}$/i.test(session)){setSelected(session);setTab("sessions");}else if(notificationParams.get("tab")==="needs"){setSelected(null);setTab("needs");setPage(1);setStatus("");setSearch("");setQSearch("");}}

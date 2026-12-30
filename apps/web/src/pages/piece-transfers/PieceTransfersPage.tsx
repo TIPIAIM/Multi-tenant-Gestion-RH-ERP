@@ -5,6 +5,7 @@ import CommunicationAvatar from "./CommunicationAvatar";
 import CommunicationAdminReadStats from "./CommunicationAdminReadStats";
 import CommunicationStatsMenu from "./CommunicationStatsMenu";
 import { useSearchParams } from "react-router-dom";
+import { dashboardFilter } from "../../features/dashboard/dashboard-links";
 import { usePieceTransferNotifications } from "../../features/piece-transfers/use-piece-transfer-notifications";
 import {
   lazy,
@@ -122,7 +123,7 @@ export default function PieceTransfersPage() {
   const notificationsQuery = usePieceTransferNotifications();
 
 
-  const [workspace, setWorkspace] = useState<Workspace>("CHATS");
+  const [workspace, setWorkspace] = useState<Workspace>(() => isAdmin && dashboardFilter("view", ["STATS", "MESSAGES"] as const) ? "ADMIN" : "CHATS");
   const [filter, setFilterState] = useState<UserFilter>(searchParams.get("unread") === "1" ? "UNREAD" : "ALL");
   function setFilter(next: UserFilter) {
     setFilterState(next);
@@ -133,7 +134,7 @@ export default function PieceTransfersPage() {
     }, { replace: true });
   }
 
-  const [adminView, setAdminView] = useState<AdminView>("STATS");
+  const [adminView, setAdminView] = useState<AdminView>(() => isAdmin ? dashboardFilter("view", ["STATS", "MESSAGES"] as const) || "STATS" : "STATS");
   const [search, setSearch] = useState("");
   const [adminSearch, setAdminSearch] = useState("");
   const [fileDirection, setFileDirection] = useState<"SENT" | "INBOX">("INBOX");

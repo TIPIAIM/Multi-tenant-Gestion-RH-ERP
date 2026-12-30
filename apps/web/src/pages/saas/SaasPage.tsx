@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { KeyRound, LockKeyhole, Wrench, Activity, ArrowLeft, Bell, Building2, CalendarClock, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CreditCard, Download, FileText, LayoutDashboard, LogOut, Pencil, Plus, Receipt, RefreshCw, Save, Search, ShieldCheck, Smartphone, Landmark, Copy, TrendingUp, Users, Wallet, X, type LucideIcon } from "lucide-react";
+import { KeyRound, LockKeyhole, Wrench, Activity, ArrowLeft, ArrowRightLeft, Bell, Building2, CalendarClock, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CreditCard, Download, FileText, LayoutDashboard, LogOut, Pencil, Plus, Receipt, RefreshCw, Save, Search, ShieldCheck, Smartphone, Landmark, Copy, TrendingUp, Users, Wallet, X, type LucideIcon } from "lucide-react";
 import { useAuth } from "../../features/auth/auth.context";
 import { useTenantSettings } from "../../features/settings/settings.context";
 import { appearanceVariables } from "../../features/settings/settings.appearance";
@@ -27,6 +27,7 @@ const SaasServiceBulletin = lazy(() => import("./SaasMaintenancePanel").then(mod
 type Run = (action: () => Promise<unknown>, message: string) => Promise<boolean>;
 const eventLabels: Record<string, string> = {
   MODULE_ACCESS_CHANGED: "Autorisation de module modifiée", LICENSE_TRIAL: "Essai ouvert", LICENSE_SUSPEND: "Licence suspendue", LICENSE_RESUME: "Licence réactivée",
+  LICENSE_PLAN_CHANGED: "Offre modifiée par le propriétaire",
   BILLING_ISSUED: "Appel de paiement émis", PAYMENT_DECLARED: "Paiement déclaré",
   PAYMENT_CONFIRMED: "Paiement confirmé", PAYMENT_REJECTED: "Déclaration rejetée", BILLING_CANCELLED: "Appel annulé",
 };
@@ -241,7 +242,52 @@ function Plans({ plans, run, busy }: { plans: Plan[]; run: Run; busy: boolean })
   </div>;
 }
 
-function ClientContract({ client, plans, run, busy }: { client: ClientDetail; plans: Plan[]; run: Run; busy: boolean }) {
+function OwnerPlanChange({ client, plans, open, run, busy }: { client: ClientDetail; plans: Plan[]; open: boolean; run: Run; busy: boolean }) {
+  const [planId, setPlanId] = useState("");
+  const [reason, setReason] = useState("");
+  const [confirmedOffer, setConfirmedOffer] = useState("");
+  const alternatives = plans.filter(plan => plan.active && (plan.id !== client.license.planId || plan.maxUsers !== client.license.maxUsers || plan.name !== client.license.planName));
+  const selected = alternatives.find(plan => plan.id === planId);
+  const offerKey = selected ? JSON.stringify([selected.id, selected.name, selected.maxUsers, selected.monthlyPriceGnf]) : "";
+  const confirmed = Boolean(offerKey && confirmedOffer === offerKey);
+  const fits = Boolean(selected && selected.maxUsers >= client.activeUsers);
+  const ready = Boolean(selected && fits && confirmed && reason.trim().length >= 3 && reason.trim().length <= 250);
+  return <section className="saas-card saas-stack saas-contract-card" aria-label="Changement d'offre propriétaire">
+    <h3><ArrowRightLeft size={16} aria-hidden="true" /> Changer d'offre</h3>
+    <small>Ajustement immédiat des droits, sans modifier la période déjà payée.</small>
+    {open ? <p className="saas-muted" role="status">Traitez d'abord l'appel de paiement en cours. Vérifiez tout règlement déclaré avant de poursuivre.</p> : !alternatives.length ? <p className="saas-muted">Aucune autre offre ou capacité disponible dans le catalogue.</p> :
+      <form className="saas-stack" onSubmit={async event => {
+        event.preventDefault();
+        if (!ready || !selected || busy) return;
+        const ok = await run(() => saasPost(`/platform/clients/${client.id}/plan-change`, {
+          revision: client.revision, planId: selected.id, expectedPlanName: selected.name, expectedMaxUsers: selected.maxUsers, expectedMonthlyPriceGnf: selected.monthlyPriceGnf,
+          reason: reason.trim(), confirmWithoutBilling: true,
+        }), "Offre modifiée. La période payée et les factures existantes sont conservées.");
+        if (ok) { setPlanId(""); setReason(""); setConfirmedOffer(""); }
+      }}>
+        <label>Nouvelle offre<select required value={planId} disabled={busy} onChange={event => { setPlanId(event.target.value); setConfirmedOffer(""); }}>
+          <option value="">Sélectionner une offre</option>{alternatives.map(plan => <option key={plan.id} value={plan.id} disabled={plan.maxUsers < client.activeUsers}>{plan.name} · {plan.maxUsers} comptes{plan.maxUsers < client.activeUsers ? " (capacité insuffisante)" : ""}</option>)}
+        </select></label>
+        {!alternatives.some(plan => plan.maxUsers >= client.activeUsers) && <small role="status">Aucune autre offre ne couvre les {client.activeUsers} comptes actifs.</small>}
+        {selected && <>
+          <dl className="saas-price-breakdown">
+            <div><dt>Offre actuelle</dt><dd>{client.license.planName} · {client.license.maxUsers} comptes</dd></div>
+            <div><dt>Nouvelle offre</dt><dd>{selected.name} · {selected.maxUsers} comptes</dd></div>
+            <div><dt>Comptes actifs / nouvelle limite</dt><dd>{client.activeUsers} / {selected.maxUsers}</dd></div>
+            <div><dt>Échéance conservée</dt><dd>{dateLabel(client.license.endsAt)}</dd></div>
+            <div><dt>Tarif mensuel actuel du catalogue (HT)</dt><dd>{money(selected.monthlyPriceGnf)}</dd></div>
+            <div className="saas-price-total"><dt>Montant facturé maintenant</dt><dd>{money(0)}</dd></div>
+          </dl>
+          {!fits && <small role="alert">La capacité choisie ne couvre pas les comptes actifs.</small>}
+          <label>Motif du changement<textarea rows={2} required minLength={3} maxLength={250} value={reason} disabled={busy} onChange={event => setReason(event.target.value)} placeholder="Ex. accord commercial, évolution de l'effectif" /></label>
+          <label className="saas-check"><input type="checkbox" required checked={confirmed} disabled={busy || !fits} onChange={event => setConfirmedOffer(event.target.checked ? offerKey : "")} /> <span>Je confirme ce changement sans supplément ni remboursement automatique. Le prochain renouvellement sera calculé au tarif applicable de la nouvelle offre.{client.license.status === "SUSPENDED" && " La suspension reste en vigueur."}</span></label>
+        </>}
+        <div className="saas-form-footer saas-form-footer--end"><button type="submit" className="saas-primary" disabled={busy || !ready}><ArrowRightLeft size={16} aria-hidden="true" /> Appliquer le changement</button></div>
+      </form>}
+  </section>;
+}
+
+function ClientContract({ client, plans, run, busy, owner }: { client: ClientDetail; plans: Plan[]; run: Run; busy: boolean; owner: boolean }) {
   const [planId, setPlanId] = useState("");
   const [months, setMonths] = useState(1);
   const [discount, setDiscount] = useState(0);
@@ -249,7 +295,9 @@ function ClientContract({ client, plans, run, busy }: { client: ClientDetail; pl
   const [trialDays, setTrialDays] = useState(30);
   const [trialSeats, setTrialSeats] = useState(10);
   const [reason, setReason] = useState("");
-  const plan = plans.find(item => item.id === planId);
+  const remainingPaid = client.license.paidTermInProgress === true;
+  const billablePlans = plans.filter(item => item.active && (!remainingPaid || (item.id === client.license.planId && item.maxUsers === client.license.maxUsers)));
+  const plan = billablePlans.find(item => item.id === planId);
   const beforeManual = plan && client.policy ? previewSubscription(plan.monthlyPriceGnf, months, client.policy, Boolean(client.firstEligible)) : null;
   const amounts = plan && client.policy ? previewSubscription(plan.monthlyPriceGnf, months, client.policy, Boolean(client.firstEligible), discount) : null;
   const validDiscount = Boolean(amounts && (discount === 0 || discountReason.trim().length >= 3));
@@ -263,13 +311,16 @@ function ClientContract({ client, plans, run, busy }: { client: ClientDetail; pl
       {client.contactEmail && <div><dt>E-mail</dt><dd>{client.contactEmail}</dd></div>}
       {client.contactPhone && <div><dt>Téléphone</dt><dd>{client.contactPhone}</dd></div>}
     </dl></details>
+    {owner && client.status === "ACTIVE" && remainingPaid && <OwnerPlanChange key={`${client.id}:${client.revision}`} client={client} plans={plans} open={open} run={run} busy={busy} />}
     <div className="saas-two-col">
       <section className="saas-card saas-contract-card"><h3><Receipt size={16} aria-hidden="true" /> Contrat commercial</h3>
         {open ? <p className="saas-muted">Un appel de paiement est déjà en cours.</p> : <form className="saas-stack" onSubmit={async e => {
           e.preventDefault(); if (!validDiscount || !amounts) return;
           if (await run(() => saasPost(`/platform/clients/${client.id}/invoices`, { planId, months, discountGnf: discount, expectedTotalGnf: amounts.amountGnf, ...(discount > 0 ? { discountReason } : {}) }), "Appel de paiement émis.")) { setPlanId(""); setDiscount(0); setDiscountReason(""); }
         }}>
-          <label>Offre<select required value={planId} onChange={e => setPlanId(e.target.value)}><option value="">Sélectionner</option>{plans.filter(item => item.active).map(item => <option key={item.id} value={item.id}>{item.name} · {money(item.monthlyPriceGnf)}</option>)}</select></label>
+          {remainingPaid && <small>La période payée peut être renouvelée avec la même offre et la même capacité. {owner ? "Pour modifier ces droits immédiatement, utilisez « Changer d'offre » ci-dessus." : "Un autre contrat pourra débuter à la fin de la période payée."}</small>}
+          {remainingPaid && !billablePlans.length && <small role="status">L'offre actuelle n'est plus renouvelable à l'identique dans le catalogue.</small>}
+          <label>Offre<select required value={plan ? planId : ""} onChange={e => setPlanId(e.target.value)}><option value="">Sélectionner</option>{billablePlans.map(item => <option key={item.id} value={item.id}>{item.name} · {money(item.monthlyPriceGnf)}</option>)}</select></label>
           <label>Périodicité<select value={months} onChange={e => setMonths(Number(e.target.value))}><DurationOptions /></select></label>
           {plan && <details className="saas-disclosure" open={discount > 0 || undefined}><summary>Rabais exceptionnel</summary><div className="saas-stack saas-discount-fields">
             <label>Rabais exceptionnel (GNF)<input type="number" inputMode="numeric" min={0} max={Math.max(0, (beforeManual?.netHtGnf ?? 0) - 1)} step={1} value={discount} onChange={e => setDiscount(Number(e.target.value))} /></label>
@@ -297,11 +348,17 @@ function ClientContract({ client, plans, run, busy }: { client: ClientDetail; pl
     </div>
     <h3>Appels de paiement</h3><InvoiceList invoices={client.invoices} platform run={run} busy={busy} />
     <details className="saas-card saas-disclosure"><summary>Journal des opérations commerciales ({client.events.length})</summary>
-      {client.events.map(event => <div className="saas-history-row" key={event.id}><span>{eventLabels[event.action] ?? event.action}{event.action === "MODULE_ACCESS_CHANGED" && <small className="saas-owner-event-detail">{String(event.details.module ?? "")} : {event.details.enabled === true ? "Autorisé" : "Masqué"} · {String(event.details.reason ?? "")}</small>}</span><small>{dateLabel(event.createdAt)}</small></div>)}</details>
+      {client.events.map(event => <div className="saas-history-row" key={event.id}><span>{eventLabels[event.action] ?? event.action}{event.action === "MODULE_ACCESS_CHANGED" && <small className="saas-owner-event-detail">{String(event.details.module ?? "")} : {event.details.enabled === true ? "Autorisé" : "Masqué"} · {String(event.details.reason ?? "")}</small>}{event.action === "LICENSE_PLAN_CHANGED" && <PlanChangeHistory details={event.details} />}</span><small>{dateLabel(event.createdAt)}</small></div>)}</details>
   </div>;
 }
 
-function Clients({ plans, run, busy, userKey, initialFollowup = "all", initialSelected }: { plans: Plan[]; run: Run; busy: boolean; userKey: string; initialFollowup?: Followup; initialSelected?: string }) {
+function PlanChangeHistory({ details }: { details: Record<string, unknown> }) {
+  const previous = details.previous as { planName?: string; maxUsers?: number } | undefined;
+  const next = details.next as { planName?: string; maxUsers?: number } | undefined;
+  return <small className="saas-owner-event-detail">{previous?.planName ?? "—"} ({previous?.maxUsers ?? "—"}) → {next?.planName ?? "—"} ({next?.maxUsers ?? "—"}) · {String(details.reason ?? "")} · Sans facturation rétroactive</small>;
+}
+
+function Clients({ plans, run, busy, userKey, owner, initialFollowup = "all", initialSelected }: { plans: Plan[]; run: Run; busy: boolean; userKey: string; owner: boolean; initialFollowup?: Followup; initialSelected?: string }) {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -331,7 +388,7 @@ function Clients({ plans, run, busy, userKey, initialFollowup = "all", initialSe
   </section><section className="saas-client-detail">{!selected ? <div className="saas-card saas-empty"><Building2 size={24} /><p>Sélectionnez une entreprise pour gérer son contrat.</p></div> : <>
     <div className="saas-card saas-section-heading saas-client-heading"><div className="saas-client-heading-title"><IconAction icon={ArrowLeft} label="Retour aux entreprises" onClick={() => setSelected(null)} /><h2 ref={detailHeading} tabIndex={-1}>{detail.data?.name ?? "Entreprise sélectionnée"}</h2></div></div>
     {detail.isLoading && <p>Chargement…</p>}{detail.isError && <p role="alert">Impossible de charger cette entreprise.</p>}
-    {detail.data && <ClientContract key={detail.data.id} client={detail.data} plans={plans} run={run} busy={busy} />}
+    {detail.data && <ClientContract key={detail.data.id} client={detail.data} plans={plans} run={run} busy={busy} owner={owner} />}
   </>}</section></div>;
 }
 
@@ -496,7 +553,7 @@ export default function SaasPage({ standalone = false }: { standalone?: boolean 
           {!account.data.owner && <Suspense fallback={null}><SaasServiceBulletin userKey={userKey} /></Suspense>}
           {account.data.admin && account.data.license.status === "LEGACY" && <details className="saas-card saas-disclosure"><summary>Identifiants techniques du compte</summary><p>Entreprise : <code>{account.data.tenant.id}</code></p><p>Compte : <code>{user?.id}</code></p></details>}
         </div> : tab === "modules" && account.data.owner && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement des accès.</p>}><SaasModuleAccessPanel userKey={userKey} /></Suspense> : tab === "maintenance" && account.data.owner && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement de la maintenance.</p>}><SaasMaintenancePanel userKey={userKey} onTicket={id => openAlertTarget({ area: "support", id })} /></Suspense> : tab === "supervision" && account.data.owner && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement de la supervision.</p>}><SaasSupervisionPanel userKey={userKey} onCompany={id => openAlertTarget({ area: "clients", id })} /></Suspense> : tab === "strategy" && account.data.owner && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement du pilotage.</p>}><SaasStrategyPanel userKey={userKey} onFinance={() => setTab("finance")} onAlerts={() => { setAlertFilters({ ...defaultAlertFilters, kind: "PAYMENT" }); setTab("alerts"); }} onCompany={id => openAlertTarget({ area: "clients", id })} /></Suspense> : tab === "alerts" && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement des notifications.</p>}><SaasAlertsPanel query={alerts} filters={alertFilters} onFilter={setAlertFilters} openTarget={openAlertTarget} /></Suspense> : tab === "crm" && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement du CRM.</p>}><SaasCrmPanel userKey={userKey} initialTarget={alertTarget && alertTarget.area !== "clients" ? alertTarget : null} /></Suspense> : tab === "finance" && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement des finances.</p>}><SaasFinancePanel userKey={userKey} onRenewals={() => { setAlertTarget(null); setClientFollowup("renewal"); setTab("clients"); }} onPromotions={() => { setAlertTarget(null); setTab("plans"); }} onRetention={() => { setAlertTarget(null); setTab("crm"); }} onCompany={id => openAlertTarget({ area: "clients", id })} /></Suspense> : plans.isError ? <p role="alert">Impossible de charger le catalogue des offres.</p> : plans.isLoading ? <p>Chargement…</p> :
-          tab === "plans" ? <div className="saas-stack"><CommercialRulesPanel userKey={userKey} run={run} busy={busy} /><Plans plans={plans.data ?? []} run={run} busy={busy} /></div> : <Clients plans={plans.data ?? []} run={run} busy={busy} userKey={userKey} initialFollowup={clientFollowup} initialSelected={alertTarget?.area === "clients" ? alertTarget.id : undefined} />}
+          tab === "plans" ? <div className="saas-stack"><CommercialRulesPanel userKey={userKey} run={run} busy={busy} /><Plans plans={plans.data ?? []} run={run} busy={busy} /></div> : <Clients plans={plans.data ?? []} run={run} busy={busy} userKey={userKey} owner={Boolean(account.data.owner)} initialFollowup={clientFollowup} initialSelected={alertTarget?.area === "clients" ? alertTarget.id : undefined} />}
         </div>
         </div>
       </>}

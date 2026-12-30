@@ -1,3 +1,4 @@
+import { dashboardMonth, dashboardFilter } from "../dashboard/dashboard-links";
 import { useSaasAccount } from "../saas/saas-api";
 import { isModuleAllowedForPath } from "../saas/module-access";
 import { useNoticeRecord } from "../notifications/use-notice-record";
@@ -89,10 +90,10 @@ export default function PayrollPage() {
   const [view, setView] = useState<
     PayrollListFilters & { period: string; page: number }
   >({
-    period: localMonth(),
+    period: dashboardMonth() ?? localMonth(),
     page: 1,
     search: "",
-    status: "",
+    status: dashboardFilter("status", ["DRAFT","APPROVED","PAID","CANCELLED"] as const),
     currency: "",
     sortBy: "period",
     sortOrder: "desc",

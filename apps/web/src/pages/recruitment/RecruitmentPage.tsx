@@ -1,3 +1,4 @@
+import { dashboardFilter } from "../../features/dashboard/dashboard-links";
 import { useCurrentTime } from "../../lib/use-current-time";
 import { useChangedInputs } from "../../lib/use-changed-inputs";
 import {useTenantSettings} from "../../features/settings/settings.context";
@@ -30,7 +31,7 @@ export default function RecruitmentPage(){
  const {settings:publishedSettings}=useTenantSettings();
  const {user}=useAuth(),client=useQueryClient(),[url,setUrl]=useSearchParams();const manager=user?.role==="RH_MANAGER"||user?.role==="TENANT_ADMIN",admin=user?.role==="TENANT_ADMIN";
  const root=["recruitment",user?.tenantId,user?.id];
- const [tab,setTab]=useState<"jobs"|"applications"|"interviews">("jobs"),[search,setSearch]=useState(""),[status,setStatus]=useState(""),[page,setPage]=useState(1),[jobFilter,setJobFilter]=useState(""),[upcoming,setUpcoming]=useState(false),[selected,setSelected]=useState<string|null>(null),[viewJob,setViewJob]=useState<Job|null>(null),[editor,setEditor]=useState<Editor|null>(null),[jobSearch,setJobSearch]=useState(""),[success,setSuccess]=useState("");
+ const [tab,setTab]=useState<"jobs"|"applications"|"interviews">(()=>dashboardFilter("tab",["applications"] as const)||"jobs"),[search,setSearch]=useState(""),[status,setStatus]=useState<string>(()=>dashboardFilter("tab",["applications"] as const)?dashboardFilter("status",["APPLIED","SCREENING","INTERVIEW","OFFERED","HIRED","REJECTED","WITHDRAWN"] as const):""),[page,setPage]=useState(1),[jobFilter,setJobFilter]=useState(""),[upcoming,setUpcoming]=useState(false),[selected,setSelected]=useState<string|null>(null),[viewJob,setViewJob]=useState<Job|null>(null),[editor,setEditor]=useState<Editor|null>(null),[jobSearch,setJobSearch]=useState(""),[success,setSuccess]=useState("");
  const [qSearch,setQSearch]=useState(search),qJob=useDebounce(jobSearch);
  useEffect(()=>{const timer=window.setTimeout(()=>{setQSearch(search);setPage(1);},250);return()=>window.clearTimeout(timer);},[search]);
 

@@ -51,10 +51,11 @@ test("SaaS HTTP: tenant isolation, restricted owner, declaration does not renew,
     assert.equal(filter.revision, rulesRow?.revision ?? 0);
     rulesRow = { ...update.$set, revision: filter.revision + 1 }; return query(rulesRow);
   });
-  t.mock.method(TenantModel, "findOne", (filter: Record<string, unknown>) => query([a, b].find(item => String(item._id) === String(filter._id)) ?? null));
+  t.mock.method(TenantModel, "findOne", (filter: Record<string, unknown>) => query([a, b, internal].find(item => String(item._id) === String(filter._id)) ?? null));
   t.mock.method(TenantModel, "findById", (value: string) => query(String(value) === String(internal._id) ? internal : String(value) === b.id ? b : null));
   t.mock.method(UserModel, "findOne", (filter: Record<string, unknown>) => query(accounts.find(item => String(item._id) === String(filter._id) && String(item.tenantId) === String(filter.tenantId)) ?? null));
-  t.mock.method(UserModel, "countDocuments", (filter: Record<string, unknown>) => { assert.equal(filter.isActive, true); return query(1); });
+  let usedSeats = 1;
+  t.mock.method(UserModel, "countDocuments", (filter: Record<string, unknown>) => { assert.equal(filter.isActive, true); return query(usedSeats); });
   t.mock.method(AuthSessionModel, "exists", async (filter: Record<string, unknown>) => sessions.find(item => String(item._id) === String(filter._id) && String(item.tenantId) === String(filter.tenantId) && String(item.userId) === String(filter.userId)) ?? null);
   const planRows: Record<string, unknown>[] = [];
   t.mock.method(SaasPlanModel, "find", () => query(planRows));
@@ -110,11 +111,16 @@ test("SaaS HTTP: tenant isolation, restricted owner, declaration does not renew,
   t.mock.method(SaasBillingModel, "findOne", (filter: Record<string, unknown>) => query(
     String(filter._id) === String(row._id) && (filter.tenantId === undefined || String(filter.tenantId) === b.id) ? row : null));
   t.mock.method(SaasBillingModel, "findById", (value: string) => query(value === String(row._id) ? row : null));
-  t.mock.method(SaasBillingModel, "exists", () => query(null));
-  t.mock.method(SaasPlanModel, "findOne", () => query({ _id: oid("c"), name: "Essentiel", monthlyPriceGnf: 200000, maxUsers: 8, active: true }));
+  let openPayment = false;
+  t.mock.method(SaasBillingModel, "exists", (filter: Record<string, unknown>) => query(filter.open && openPayment ? { _id: row._id } : null));
+  t.mock.method(SaasPlanModel, "findOne", (filter: Record<string, unknown>) => query([
+    { _id: oid("c"), name: "Essentiel", monthlyPriceGnf: 200000, maxUsers: 8, active: true },
+    { _id: oid("a"), name: "Petite équipe", monthlyPriceGnf: 100000, maxUsers: 1, active: true },
+  ].find(plan => String(plan._id) === String(filter._id)) ?? null));
   const issued: Record<string, unknown>[] = [];
   t.mock.method(SaasBillingModel, "create", async (items: Record<string, unknown>[]) => { issued.push(...items); return items; });
-  t.mock.method(SaasEventModel, "create", async () => []);
+  const events: Record<string, unknown>[] = [];
+  t.mock.method(SaasEventModel, "create", async (items: Record<string, unknown>[]) => { events.push(...items); return items; });
   t.mock.method(SaasEventModel, "find", (filter: Record<string, unknown>) => { assert.equal(String(filter.tenantId), b.id); return query([]); });
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -340,4 +346,98 @@ test("SaaS HTTP: tenant isolation, restricted owner, declaration does not renew,
   await assert.rejects(withLicensedSeat(b as unknown as TenantDocument, true, null, async () => { operationCalled = true; }),
     (error: unknown) => (error as { code?: string }).code === "SAAS_SEAT_LIMIT");
   assert.equal(operationCalled, false);
+
+  // A mid-term plan change is a distinct owner-only, audited adjustment.
+  const changePath = `/saas/platform/clients/${b.id}/plan-change`;
+  const target = { planId: String(oid("c")), expectedPlanName: "Essentiel", expectedMaxUsers: 8, expectedMonthlyPriceGnf: 200000,
+    reason: "Accord commercial", confirmWithoutBilling: true, revision: b.saasRevision };
+  const beforeInvoice = JSON.stringify(row);
+  const beforeLicense = { ...b.saasLicense };
+  const beforeIssuedCount = issued.length;
+  response = await post(`/saas/platform/clients/${b.id}/invoices`, adminA, { planId: target.planId, months: 1 });
+  assert.equal(response.status, 409); await response.text();
+  response = await post("/saas/subscription", adminB, { planId: target.planId, months: 1, expectedTotalGnf: 236000 });
+  assert.equal(response.status, 409); await response.text();
+  for (const account of [adminB, agentB]) {
+    response = await post(changePath, account, target); assert.equal(response.status, 403); await response.text();
+  }
+  try {
+    process.env.SAAS_OPERATOR_ACCOUNTS = `${a._id}:${adminA._id},${b._id}:${adminB._id}`;
+    response = await post(`/saas/platform/clients/${internal._id}/plan-change`, adminB, target);
+    assert.equal(response.status, 403); await response.text();
+  } finally { process.env.SAAS_OPERATOR_ACCOUNTS = originalOperators; }
+  response = await post(`/saas/platform/clients/${a._id}/plan-change`, adminA, target);
+  assert.equal(response.status, 403); await response.text();
+  response = await post(`/saas/platform/clients/${internal._id}/plan-change`, adminA, target);
+  assert.equal(response.status, 403); await response.text();
+  response = await post(changePath, adminA, { ...target, confirmWithoutBilling: false });
+  assert.equal(response.status, 400); await response.text();
+  response = await post(changePath, adminA, { ...target, reason: "  " });
+  assert.equal(response.status, 400); await response.text();
+  response = await post(changePath, adminA, { ...target, revision: target.revision + 1 });
+  assert.equal(response.status, 409); await response.text();
+  response = await post(changePath, adminA, { ...target, expectedMonthlyPriceGnf: 1 });
+  assert.equal(response.status, 409); await response.text();
+  response = await post(changePath, adminA, { ...target, planId: String(oid("f")) });
+  assert.equal(response.status, 409); await response.text();
+  openPayment = true;
+  response = await post(changePath, adminA, target); assert.equal(response.status, 409); await response.text();
+  openPayment = false;
+  usedSeats = 9;
+  response = await post(changePath, adminA, target); assert.equal(response.status, 409); await response.text();
+  usedSeats = 1;
+  assert.deepEqual(b.saasLicense, beforeLicense);
+  assert.equal(events.filter(event => event.action === "LICENSE_PLAN_CHANGED").length, 0);
+
+  response = await post(changePath, adminA, target);
+  assert.equal(response.status, 200); await response.text();
+  assert.equal(b.saasLicense.planId, target.planId);
+  assert.equal(b.saasLicense.maxUsers, 8);
+  assert.equal(b.saasLicense.startsAt.getTime(), beforeLicense.startsAt.getTime());
+  assert.equal(b.saasLicense.endsAt.getTime(), expiry);
+  assert.equal(b.saasLicense.graceDays, beforeLicense.graceDays);
+  assert.equal(b.saasLicense.suspended, beforeLicense.suspended);
+  assert.equal(b.saasRevision, target.revision + 1);
+  assert.equal(JSON.stringify(row), beforeInvoice);
+  assert.equal(issued.length, beforeIssuedCount);
+  const adjustment = events.filter(event => event.action === "LICENSE_PLAN_CHANGED");
+  assert.equal(adjustment.length, 1);
+  assert.equal(adjustment[0]!.tenantId, b.id);
+  assert.equal(adjustment[0]!.actorUserId, String(adminA._id));
+  assert.deepEqual((adjustment[0]!.details as Record<string, unknown>).previous, { planId: beforeLicense.planId, planName: beforeLicense.planName, maxUsers: 1 });
+  response = await post(changePath, adminA, { ...target, revision: b.saasRevision });
+  assert.equal(response.status, 409); await response.text();
+  response = await get("/saas/me", adminB);
+  assert.equal(response.status, 200);
+  const updatedLicense = (await response.json()).data.license;
+  assert.equal(updatedLicense.planId, target.planId);
+  assert.equal(updatedLicense.maxUsers, 8);
+
+  // Downgrades do not disable active accounts, and changing a suspended
+  // licence never lifts the suspension.
+  const downgrade = { ...target, planId: String(oid("a")), expectedPlanName: "Petite équipe", expectedMaxUsers: 1, expectedMonthlyPriceGnf: 100000, revision: b.saasRevision };
+  usedSeats = 2;
+  response = await post(changePath, adminA, downgrade); assert.equal(response.status, 409); await response.text();
+  assert.equal(b.saasLicense.maxUsers, 8);
+  usedSeats = 1;
+  b.saasLicense.suspended = true;
+  response = await post(changePath, adminA, downgrade); assert.equal(response.status, 200); await response.text();
+  assert.equal(b.saasLicense.maxUsers, 1);
+  assert.equal(b.saasLicense.suspended, true);
+  assert.equal(b.saasLicense.endsAt.getTime(), expiry);
+  response = await post(changePath, adminA, { ...target, revision: b.saasRevision });
+  assert.equal(response.status, 200); await response.text();
+  assert.equal(b.saasLicense.suspended, true);
+  response = await post(`/saas/platform/clients/${b.id}/license`, adminA, { action: "resume", reason: "Reactivation validée" });
+  assert.equal(response.status, 200); await response.text();
+  assert.equal(b.saasLicense.suspended, false);
+  const paidLicense = b.saasLicense;
+  b.saasLicense = trialLicense(30, 10);
+  response = await post(changePath, adminA, { ...target, revision: b.saasRevision });
+  assert.equal(response.status, 409); await response.text();
+  b.saasLicense = paidLicense;
+  response = await post(`/saas/platform/clients/${b.id}/invoices`, adminA, { planId: target.planId, months: 1 });
+  assert.equal(response.status, 201); await response.text();
+  assert.equal(issued.at(-1)!.planId, target.planId);
+  assert.equal(issued.at(-1)!.grossAmountGnf, 200000);
 });

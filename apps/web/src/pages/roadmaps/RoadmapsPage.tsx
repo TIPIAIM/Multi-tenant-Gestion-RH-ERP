@@ -1,3 +1,4 @@
+import { dashboardFilter, isDashboardLink } from "../../features/dashboard/dashboard-links";
 import { useChangedInputs } from "../../lib/use-changed-inputs";
 import { useLocation } from "react-router-dom";
 import { api } from "../../lib/api";
@@ -84,7 +85,7 @@ export default function RoadmapsPage() {
   const role = user?.role ?? "";
   const defaultYear = role === "RH_MANAGER" ? "" : String(new Date().getFullYear());
 
-  const [filters, setFilters] = useState<Filters>(defaultFilters);
+  const [filters, setFilters] = useState<Filters>(() => ({ ...defaultFilters, ...(isDashboardLink()?{year:""}:{}), status: dashboardFilter("status", ["DRAFT","SUBMITTED","PARTIALLY_APPROVED","APPROVED","RETURNED","CLOSED"] as const) }));
   const selectedYear = filters.year ?? defaultYear;
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);

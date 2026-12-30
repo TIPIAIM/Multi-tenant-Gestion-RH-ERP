@@ -22,6 +22,7 @@ import {
   downloadPieceTransferController,
   downloadPieceTransferMessageFileController,
   getAdminCommunicationOverviewController,
+  getAdminCommunicationDashboardController,
   getPieceTransferController,
   getPieceTransferStatsController,
   listAdminCommunicationFilesController,
@@ -89,6 +90,7 @@ pieceTransferRouter.get(
 );
 
 /* Supervision TENANT_ADMIN */
+pieceTransferRouter.get("/admin/dashboard-stats", getAdminCommunicationDashboardController);
 pieceTransferRouter.get(
   "/admin/overview",
   getAdminCommunicationOverviewController,
