@@ -62,6 +62,8 @@ export const selfRegisterTenantSchema = z
       slug: slugSchema,
       contactPhone: z.string().trim().min(5).max(40).optional().or(z.literal("")),
       address: z.string().trim().min(4).max(300).optional().or(z.literal("")),
+      taxIdentifier: z.string().trim().max(80).optional(),
+      registrationNumber: z.string().trim().max(80).optional(),
     }),
     administrator: z.object({
       fullName: z.string().trim().min(2, "Le nom de l’administrateur est obligatoire.").max(160),

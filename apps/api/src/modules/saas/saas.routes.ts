@@ -5,19 +5,23 @@ import { AppError } from "../../core/errors/app-error.js";
 import { requireAuth } from "../../middlewares/auth.middleware.js";
 import { tenantContextMiddleware } from "../../middlewares/tenant-context.middleware.js";
 import { TenantModel } from "../tenants/tenant.model.js";
+import type { Tenant } from "../tenants/tenant.types.js";
 import { UserModel } from "../users/user.model.js";
 import { SaasBillingModel, SaasEventModel, SaasPlanModel, type Billing } from "./saas.models.js";
-import { isSaasOperator, licenseBlocksAccess, licenseStatus, mayManageClient, operatorAccounts, paidTerm, paymentKey, trialLicense, type LicenseStatus, type SaasLicense } from "./saas-policy.js";
+import { createSaasPlanSchema, updateSaasPlanSchema, saasAccountCapacity, saasPaymentMethodSchema } from "./saas-catalog-policy.js";
+import { annualEncashments, DAY_MS, discountFields, renewalReminder, RENEWAL_WINDOW_DAYS } from "./saas-commercial.js";
+import { financeLedgerSchema, financeQuerySchema, getFinanceLedger, getFinanceOverview } from "./saas-finance.js";
+import { calculateSubscription, commercialRulesSchema, MAX_TOTAL_GNF, subscriptionTermSchema } from "./saas-pricing.js";
+import { COMMERCIAL_SETTINGS_ID, getCommercialPolicy, SaasCommercialSettingsModel } from "./saas-commercial-settings.js";
+import { receiptIssuerName, renderSaasInvoice, renderSaasReceipt } from "./saas-receipt.js";
+import { canStartTrial, isAwaitingSubscription, isSaasOperator, licenseBlocksAccess, licenseStatus, mayManageClient, operatorAccounts, paidTerm, paymentKey, saasSelfServiceEnabled, trialLicense, type LicenseStatus, type SaasLicense } from "./saas-policy.js";
 
 const id = z.string().regex(/^[a-f\d]{24}$/i);
-const price = z.number().int().min(1).max(1_000_000_000);
-const seats = z.number().int().min(1).max(50_000);
-const planSchema = z.object({ name: z.string().trim().min(2).max(80), description: z.string().trim().max(300).default(""),
-  monthlyPriceGnf: price, maxUsers: seats, active: z.boolean().default(true) }).strict();
+const seats = saasAccountCapacity;
 const declaration = z.object({ revision: z.number().int().min(0),
-  method: z.enum(["MOBILE_MONEY", "BANK_TRANSFER", "CASH", "CHEQUE", "OTHER"]),
+  method: saasPaymentMethodSchema,
   provider: z.string().trim().min(2).max(80), reference: z.string().trim().min(3).max(120),
-  amountGnf: z.number().int().min(1).max(12_000_000_000),
+  amountGnf: z.number().int().min(1).max(MAX_TOTAL_GNF),
   paymentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
     const date = new Date(`${value}T00:00:00.000Z`);
     return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value && date.getTime() <= Date.now();
@@ -25,7 +29,9 @@ const declaration = z.object({ revision: z.number().int().min(0),
 }).strict();
 const revisionSchema = z.object({ revision: z.number().int().min(0) }).strict();
 const reasonSchema = revisionSchema.extend({ reason: z.string().trim().min(3).max(250) }).strict();
-const issueSchema = z.object({ planId: id, months: z.union([z.literal(1), z.literal(3), z.literal(6), z.literal(12)]) }).strict();
+const subscribeSchema = z.object({ planId: id, months: subscriptionTermSchema, expectedTotalGnf: z.number().int().min(1).max(MAX_TOTAL_GNF) }).strict();
+const issueSchema = subscribeSchema.extend({ ...discountFields.shape, expectedTotalGnf: subscribeSchema.shape.expectedTotalGnf.optional() }).strict();
+const settingsSchema = z.object({ revision: z.number().int().min(0), rules: commercialRulesSchema }).strict();
 const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("trial"), days: z.number().int().min(1).max(90), maxUsers: seats }).strict(),
   z.object({ action: z.enum(["suspend", "resume"]), reason: z.string().trim().min(3).max(250) }).strict(),
@@ -50,9 +56,13 @@ function requireCommercialTenant(tenant: { saasInternal?: boolean }) {
   if (tenant.saasInternal) throw forbid("L'espace interne du propriétaire n'est pas une entreprise cliente.");
 }
 function licenseView(license?: SaasLicense | null) {
-  return { status: licenseStatus(license), blocked: licenseBlocksAccess(license), planName: license?.planName ?? "Accès historique",
+  const awaitingSubscription = isAwaitingSubscription(license);
+  return { status: licenseStatus(license), blocked: licenseBlocksAccess(license),
+    awaitingSubscription, canStartTrial: canStartTrial(license),
+    planName: awaitingSubscription ? "Souscription requise" : license?.planName ?? "Accès historique",
     maxUsers: license?.maxUsers ?? null, startsAt: license?.startsAt ?? null, endsAt: license?.endsAt ?? null,
-    graceEndsAt: license ? new Date(new Date(license.endsAt).getTime() + license.graceDays * 86_400_000) : null };
+    graceEndsAt: license ? new Date(new Date(license.endsAt).getTime() + license.graceDays * DAY_MS) : null,
+    reminder: renewalReminder(license) };
 }
 async function activeUsers(value: string, session?: ClientSession) {
   return UserModel.countDocuments({ tenantId: value, isActive: true }).session(session ?? null).exec();
@@ -62,9 +72,13 @@ async function audit(request: Request, action: string, targetId: string, client:
 }
 function invoiceView(invoice: Billing & { _id: unknown }) {
   const { _id, reference, planName, months, amountGnf, maxUsers, status, revision, createdAt,
-    paymentMethod, paymentProvider, paymentReference, paymentDate, paidAt, periodStart, periodEnd, note } = invoice;
+    paymentMethod, paymentProvider, paymentReference, paymentDate, paidAt, periodStart, periodEnd, note, grossAmountGnf, discountGnf, discountReason } = invoice;
   return { id: String(_id), reference, planName, months, amountGnf, maxUsers, status, revision, createdAt,
-    paymentMethod, paymentProvider, paymentReference, paymentDate, paidAt, periodStart, periodEnd, note };
+    paymentMethod, paymentProvider, paymentReference, paymentDate, paidAt, periodStart, periodEnd, note,
+    grossAmountGnf: grossAmountGnf ?? amountGnf, discountGnf: discountGnf ?? 0, discountReason,
+    annualRebateBps: invoice.annualRebateBps, firstRebateBps: invoice.firstRebateBps, promotionBps: invoice.promotionBps,
+    automaticDiscountGnf: invoice.automaticDiscountGnf, manualDiscountGnf: invoice.manualDiscountGnf, netHtGnf: invoice.netHtGnf,
+    taxRateBps: invoice.taxRateBps, vatGnf: invoice.vatGnf };
 }
 async function invoicesFor(value: string) {
   const rows = await SaasBillingModel.find({ tenantId: value }).sort({ createdAt: -1 }).limit(100).lean().exec();
@@ -74,6 +88,13 @@ function planView(plan: { _id: unknown; name: string; description: string; month
   return { id: String(plan._id), name: plan.name, description: plan.description, monthlyPriceGnf: plan.monthlyPriceGnf,
     maxUsers: plan.maxUsers, active: plan.active };
 }
+async function firstSubscription(value: string, license?: SaasLicense | null, session?: ClientSession) {
+  return license?.kind !== "PAID" && !(await SaasBillingModel.exists({ tenantId: value, status: "PAID" }).session(session ?? null));
+}
+function requireSelfService(request: Request) {
+  if (!saasSelfServiceEnabled() || !mayManageClient(tenantId(request))) throw forbid("La souscription en libre-service n'est pas disponible.");
+  requireCommercialTenant(request.tenant!);
+}
 
 export const saasRouter = Router();
 saasRouter.use(requireAuth, tenantContextMiddleware);
@@ -82,6 +103,7 @@ saasRouter.get("/me", handle(async (request, response) => {
   const operator = isSaasOperator(auth(request));
   response.json({ success: true, data: { operator, owner: operator && request.tenant!.saasInternal === true, admin,
     tenant: { id: tenantId(request), name: request.tenant!.name },
+    selfService: admin && !operator && !request.tenant!.saasInternal && saasSelfServiceEnabled(),
     license: licenseView(request.tenant!.saasLicense),
     activeUsers: admin ? await activeUsers(tenantId(request)) : null,
     supportContact: (process.env.SAAS_SUPPORT_CONTACT ?? "").trim().slice(0, 200),
@@ -89,6 +111,39 @@ saasRouter.get("/me", handle(async (request, response) => {
 }));
 saasRouter.get("/invoices", requireAdmin, handle(async (request, response) => {
   response.json({ success: true, data: await invoicesFor(tenantId(request)) });
+}));
+saasRouter.get("/subscription-options", requireAdmin, handle(async (request, response) => {
+  requireSelfService(request);
+  const [plans, policy, firstEligible] = await Promise.all([
+    SaasPlanModel.find({ active: true }).sort({ monthlyPriceGnf: 1 }).limit(100).lean().exec(),
+    getCommercialPolicy(), firstSubscription(tenantId(request), request.tenant!.saasLicense),
+  ]);
+  response.json({ success: true, data: { plans: plans.map(planView), policy, firstEligible } });
+}));
+saasRouter.post("/subscription", requireAdmin, handle(async (request, response) => {
+  requireSelfService(request);
+  const input = subscribeSchema.parse(request.body);
+  await issueSubscription(request, tenantId(request), { ...input, discountGnf: 0 });
+  response.status(201).json({ success: true, data: null });
+}));
+async function sendReceipt(request: Request, response: Parameters<RequestHandler>[1], platform: boolean, receipt = true) {
+  const invoiceId = id.parse(request.params.id);
+  const row = await SaasBillingModel.findOne({ _id: invoiceId, ...(platform ? {} : { tenantId: tenantId(request) }) }).lean().exec();
+  if (!row || (platform && !mayManageClient(String(row.tenantId)))) throw notFound();
+  if (receipt && (row.status !== "PAID" || !row.paidAt)) throw conflict("Le reçu est disponible uniquement après confirmation du règlement.");
+  if (!receipt && row.status === "CANCELLED") throw conflict("Cette facture a été annulée.");
+  const tenant = platform ? await TenantModel.findById(row.tenantId).select("name legalName saasInternal").lean().exec() : request.tenant!;
+  if (!tenant) throw notFound();
+  requireCommercialTenant(tenant);
+  const pdf = await (receipt ? renderSaasReceipt(row, tenant.legalName || tenant.name) : renderSaasInvoice(row, tenant.legalName || tenant.name));
+  response.set({ "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${receipt ? "recu" : "facture"}-${invoiceId}.pdf"`, "Cache-Control": "private, no-store" });
+  response.send(pdf);
+}
+saasRouter.get("/invoices/:id/receipt", requireAdmin, handle(async (request, response) => {
+  await sendReceipt(request, response, false);
+}));
+saasRouter.get("/invoices/:id/document", requireAdmin, handle(async (request, response) => {
+  await sendReceipt(request, response, false, false);
 }));
 
 async function declarePayment(request: Request, platform: boolean) {
@@ -115,20 +170,43 @@ saasRouter.post("/invoices/:id/declare", requireAdmin, handle(async (request, re
 const platform = Router();
 platform.use(requireOperator);
 saasRouter.use("/platform", platform);
+platform.get("/finance", handle(async (request, response) => {
+  const input = financeQuerySchema.parse(request.query);
+  const now = new Date();
+  const year = input.year ?? now.getUTCFullYear();
+  if (year > now.getUTCFullYear()) throw new AppError("L'année ne peut pas être future.", 400, "SAAS_FINANCE_YEAR");
+  response.setHeader("Cache-Control", "private, no-store");
+  response.json({ success: true, data: await getFinanceOverview(year, now) });
+}));
+platform.get("/finance/ledger", handle(async (request, response) => {
+  const input = financeLedgerSchema.parse(request.query);
+  const now = new Date();
+  const year = input.year ?? now.getUTCFullYear();
+  if (year > now.getUTCFullYear()) throw new AppError("L'année ne peut pas être future.", 400, "SAAS_FINANCE_YEAR");
+  response.setHeader("Cache-Control", "private, no-store");
+  response.json({ success: true, data: await getFinanceLedger({ ...input, year }, now) });
+}));
 platform.get("/overview", handle(async (_request, response) => {
   const now = new Date();
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
   const protectedTenants = [...new Set(operatorAccounts().map(account => account.split(":")[0]!))].map(value => new Types.ObjectId(value));
-  const [licenses, billing] = await Promise.all([
-    TenantModel.aggregate<{ _id: LicenseStatus; count: number }>([
+  const yearStart = new Date(Date.UTC(now.getUTCFullYear(), 0, 1));
+  const nextYear = new Date(Date.UTC(now.getUTCFullYear() + 1, 0, 1));
+  const [licenses, billing, annual] = await Promise.all([
+    TenantModel.aggregate<{ _id: LicenseStatus; count: number; dueSoon: number }>([
       { $match: { _id: { $nin: protectedTenants }, saasInternal: { $ne: true } } },
       { $group: { _id: { $switch: { branches: [
         { case: { $eq: [{ $ifNull: ["$saasLicense", null] }, null] }, then: "LEGACY" },
         { case: { $eq: ["$saasLicense.suspended", true] }, then: "SUSPENDED" },
         { case: { $gt: ["$saasLicense.endsAt", now] }, then: { $cond: [{ $eq: ["$saasLicense.kind", "TRIAL"] }, "TRIAL", "ACTIVE"] } },
         { case: { $gt: [{ $add: ["$saasLicense.endsAt", { $multiply: [{ $ifNull: ["$saasLicense.graceDays", 0] }, 86_400_000] }] }, now] }, then: "GRACE" },
-      ], default: "EXPIRED" } }, count: { $sum: 1 } } },
+      ], default: "EXPIRED" } }, count: { $sum: 1 },
+      dueSoon: { $sum: { $cond: [{ $and: [
+        { $ne: ["$saasLicense.suspended", true] },
+        { $gt: ["$saasLicense.endsAt", now] },
+        { $lte: ["$saasLicense.endsAt", new Date(now.getTime() + RENEWAL_WINDOW_DAYS * DAY_MS)] },
+      ] }, 1, 0] } } } },
     ]).exec(),
     SaasBillingModel.aggregate<{ _id: Billing["status"]; count: number; amount: number }>([
       { $match: { tenantId: { $nin: protectedTenants }, $or: [
@@ -137,6 +215,10 @@ platform.get("/overview", handle(async (_request, response) => {
       ] } },
       { $group: { _id: "$status", count: { $sum: 1 }, amount: { $sum: "$amountGnf" } } },
     ]).exec(),
+    SaasBillingModel.aggregate<{ _id: number; amount: number }>([
+      { $match: { tenantId: { $nin: protectedTenants }, status: "PAID", paidAt: { $gte: yearStart, $lt: nextYear } } },
+      { $group: { _id: { $month: "$paidAt" }, amount: { $sum: "$amountGnf" } } },
+    ]).exec(),
   ]);
   const counts: Record<LicenseStatus, number> = { LEGACY: 0, TRIAL: 0, ACTIVE: 0, GRACE: 0, EXPIRED: 0, SUSPENDED: 0 };
   for (const row of licenses) counts[row._id] = row.count;
@@ -144,15 +226,41 @@ platform.get("/overview", handle(async (_request, response) => {
   const declared = billing.find(row => row._id === "DECLARED");
   const paid = billing.find(row => row._id === "PAID");
   response.json({ success: true, data: { counts, total: licenses.reduce((total, row) => total + row.count, 0),
+    renewalsDueCount: licenses.reduce((total, row) => total + (row.dueSoon ?? 0), 0),
     openAmountGnf: (pending?.amount ?? 0) + (declared?.amount ?? 0), declaredCount: declared?.count ?? 0,
-    confirmedMonthGnf: paid?.amount ?? 0, monthStart } });
+    confirmedMonthGnf: paid?.amount ?? 0, monthStart, ...annualEncashments(annual, now) } });
+}));
+platform.get("/invoices/:id/receipt", handle(async (request, response) => {
+  await sendReceipt(request, response, true);
+}));
+platform.get("/invoices/:id/document", handle(async (request, response) => {
+  await sendReceipt(request, response, true, false);
 }));
 platform.get("/plans", handle(async (_request, response) => {
   const rows = await SaasPlanModel.find().sort({ active: -1, monthlyPriceGnf: 1 }).limit(100).lean().exec();
   response.json({ success: true, data: rows.map(planView) });
 }));
+platform.get("/commercial-policy", handle(async (_request, response) => {
+  response.json({ success: true, data: await getCommercialPolicy() });
+}));
+platform.patch("/commercial-policy", handle(async (request, response) => {
+  const input = settingsSchema.parse(request.body);
+  const result = await mongoose.connection.transaction(async session => {
+    const current = await getCommercialPolicy(session);
+    if (current.revision !== input.revision) throw conflict("Les paramètres commerciaux ont changé. Actualisez la page.");
+    const row = await SaasCommercialSettingsModel.findOneAndUpdate(
+      { _id: COMMERCIAL_SETTINGS_ID, revision: input.revision },
+      { $set: input.rules, $inc: { revision: 1 } },
+      { upsert: input.revision === 0, session, returnDocument: "after", runValidators: true },
+    ).exec();
+    if (!row) throw conflict("Les paramètres commerciaux ont changé.");
+    await audit(request, "COMMERCIAL_POLICY_UPDATED", COMMERCIAL_SETTINGS_ID, undefined, { ...input.rules, revision: row.revision }, session);
+    return { ...input.rules, revision: row.revision, taxRateBps: current.taxRateBps };
+  });
+  response.json({ success: true, data: result });
+}));
 platform.post("/plans", handle(async (request, response) => {
-  const input = planSchema.parse(request.body);
+  const input = createSaasPlanSchema.parse(request.body);
   const result = await mongoose.connection.transaction(async session => {
     const rows = await SaasPlanModel.create([{ ...input, updatedBy: auth(request).userId }], { session });
     const row = rows[0]!;
@@ -163,7 +271,7 @@ platform.post("/plans", handle(async (request, response) => {
 }));
 platform.patch("/plans/:id", handle(async (request, response) => {
   const planId = id.parse(request.params.id);
-  const input = planSchema.partial().parse(request.body);
+  const input = updateSaasPlanSchema.parse(request.body);
   const result = await mongoose.connection.transaction(async session => {
     const row = await SaasPlanModel.findByIdAndUpdate(planId, { $set: { ...input, updatedBy: auth(request).userId } },
       { returnDocument: "after", runValidators: true, session }).exec();
@@ -174,13 +282,48 @@ platform.patch("/plans/:id", handle(async (request, response) => {
   response.json({ success: true, data: result });
 }));
 platform.get("/clients", handle(async (request, response) => {
-  const query = z.object({ q: z.string().trim().max(80).optional(), page: z.coerce.number().int().min(1).max(1000).default(1) }).parse(request.query);
+  const query = z.object({ q: z.string().trim().max(80).optional(), page: z.coerce.number().int().min(1).max(1000).default(1),
+    followup: z.enum(["all", "awaiting", "renewal", "expired", "pending", "declared"]).default("all") }).parse(request.query);
   const escaped = query.q?.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const filter = escaped ? { $or: [{ name: { $regex: escaped, $options: "i" } }, { slug: { $regex: escaped, $options: "i" } }] } : {};
-  const [clients, total] = await Promise.all([
-    TenantModel.find(filter).select("name legalName slug status contactEmail contactPhone saasLicense saasInternal").sort({ name: 1, _id: 1 }).skip((query.page - 1) * 25).limit(25).lean().exec(),
-    TenantModel.countDocuments(filter).exec(),
-  ]);
+  const filter: Record<string, unknown> = escaped ? { $or: [{ name: { $regex: escaped, $options: "i" } }, { slug: { $regex: escaped, $options: "i" } }] } : {};
+  const now = new Date();
+  if (query.followup !== "all") {
+    filter._id = { $nin: operatorAccounts().map(account => new Types.ObjectId(account.split(":")[0]!)) };
+    filter.saasInternal = { $ne: true };
+    const awaiting = { "saasLicense.kind": "TRIAL", "saasLicense.planId": null,
+      "saasLicense.maxUsers": 1, "saasLicense.graceDays": 0,
+      $expr: { $eq: ["$saasLicense.startsAt", "$saasLicense.endsAt"] } };
+    if (query.followup === "awaiting") Object.assign(filter, awaiting);
+    if (query.followup === "renewal" || query.followup === "expired") {
+      filter["saasLicense.suspended"] = { $ne: true };
+      filter["saasLicense.endsAt"] = query.followup === "renewal"
+        ? { $gt: now, $lte: new Date(now.getTime() + RENEWAL_WINDOW_DAYS * DAY_MS) }
+        : { $lte: now };
+      if (query.followup === "expired") filter.$expr = { $ne: ["$saasLicense.startsAt", "$saasLicense.endsAt"] };
+    }
+  }
+  const offset = (query.page - 1) * 25;
+  const fields = "name legalName slug status contactEmail contactPhone saasLicense saasInternal";
+  type ClientRow = Pick<Tenant, "name" | "legalName" | "slug" | "status" | "contactEmail" | "contactPhone" | "saasLicense" | "saasInternal"> & { _id: Types.ObjectId };
+  let clients: ClientRow[], total: number;
+  if (query.followup === "pending" || query.followup === "declared") {
+    const paymentStatus = query.followup === "pending" ? "PENDING" : "DECLARED";
+    const [result] = await TenantModel.aggregate<{ items: ClientRow[]; total: { count: number }[] }>([
+      { $match: filter },
+      { $lookup: { from: SaasBillingModel.collection.name, localField: "_id", foreignField: "tenantId",
+        pipeline: [{ $match: { open: true, status: paymentStatus } }, { $project: { _id: 1 } }, { $limit: 1 }], as: "openBilling" } },
+      { $match: { "openBilling.0": { $exists: true } } },
+      { $facet: { items: [{ $sort: { name: 1, _id: 1 } }, { $skip: offset }, { $limit: 25 },
+        { $project: { name: 1, legalName: 1, slug: 1, status: 1, contactEmail: 1, contactPhone: 1, saasLicense: 1, saasInternal: 1 } }],
+        total: [{ $count: "count" }] } },
+    ]).exec();
+    clients = result?.items ?? []; total = result?.total[0]?.count ?? 0;
+  } else {
+    [clients, total] = await Promise.all([
+      TenantModel.find(filter).select(fields).sort({ name: 1, _id: 1 }).skip(offset).limit(25).lean().exec(),
+      TenantModel.countDocuments(filter).exec(),
+    ]);
+  }
   const totals = await UserModel.aggregate<{ _id: Types.ObjectId; count: number }>([
     { $match: { tenantId: { $in: clients.map(client => client._id) }, isActive: true } },
     { $group: { _id: "$tenantId", count: { $sum: 1 } } },
@@ -194,11 +337,14 @@ platform.get("/clients", handle(async (request, response) => {
 }));
 platform.get("/clients/:id", handle(async (request, response) => {
   const value = clientId(request);
-  const client = await TenantModel.findById(value).select("name status saasLicense saasInternal").exec();
+  const client = await TenantModel.findById(value).select("name legalName contactEmail contactPhone address taxIdentifier registrationNumber status saasLicense saasInternal").exec();
   if (!client) throw notFound();
   requireCommercialTenant(client);
   const history = await SaasEventModel.find({ tenantId: value }).sort({ createdAt: -1 }).limit(50).lean().exec();
-  response.json({ success: true, data: { id: value, name: client.name, status: client.status, license: licenseView(client.saasLicense),
+  const [policy, firstEligible] = await Promise.all([getCommercialPolicy(), firstSubscription(value, client.saasLicense)]);
+  response.json({ success: true, data: { id: value, name: client.name, legalName: client.legalName, contactEmail: client.contactEmail,
+    contactPhone: client.contactPhone, address: client.address, taxIdentifier: client.taxIdentifier, registrationNumber: client.registrationNumber,
+    policy, firstEligible, status: client.status, license: licenseView(client.saasLicense),
     activeUsers: await activeUsers(value), invoices: await invoicesFor(value),
     events: history.map(row => ({ id: String(row._id), action: row.action, createdAt: row.createdAt, details: row.details })) } });
 }));
@@ -210,7 +356,7 @@ platform.post("/clients/:id/license", handle(async (request, response) => {
     if (!tenant) throw notFound();
     requireCommercialTenant(tenant);
     if (input.action === "trial") {
-      if (tenant.saasLicense) throw conflict("Une licence existe déjà ; aucun nouvel essai ne peut être accordé.");
+      if (!canStartTrial(tenant.saasLicense)) throw conflict("Une licence ou un essai existe déjà ; aucun nouvel essai ne peut être accordé.");
       if (await activeUsers(value, session) > input.maxUsers) throw conflict("Le nombre de comptes actifs dépasse la capacité choisie.");
       tenant.saasLicense = trialLicense(input.days, input.maxUsers);
     } else {
@@ -223,9 +369,7 @@ platform.post("/clients/:id/license", handle(async (request, response) => {
   });
   response.json({ success: true, data: null });
 }));
-platform.post("/clients/:id/invoices", handle(async (request, response) => {
-  const value = clientId(request);
-  const input = issueSchema.parse(request.body);
+async function issueSubscription(request: Request, value: string, input: z.infer<typeof issueSchema>) {
   await mongoose.connection.transaction(async session => {
     const tenant = await TenantModel.findOne({ _id: value, status: "ACTIVE" }).session(session).exec();
     const plan = await SaasPlanModel.findOne({ _id: input.planId, active: true }).session(session).exec();
@@ -238,12 +382,22 @@ platform.post("/clients/:id/invoices", handle(async (request, response) => {
     }
     if (await activeUsers(value, session) > plan.maxUsers) throw conflict("Cette offre ne couvre pas les comptes actifs de l'entreprise.");
     const invoiceId = new Types.ObjectId();
-    const amountGnf = plan.monthlyPriceGnf * input.months;
+    const policy = await getCommercialPolicy(session);
+    const firstEligible = await firstSubscription(value, tenant.saasLicense, session);
+    const amounts = calculateSubscription(plan.monthlyPriceGnf, input.months, policy, firstEligible, input.discountGnf, input.discountReason);
+    if (!amounts) throw conflict("Le cumul des rabais doit laisser un montant HT positif et le rabais manuel doit être justifié.");
+    if (input.expectedTotalGnf !== undefined && input.expectedTotalGnf !== amounts.amountGnf) throw conflict("Le tarif a changé. Actualisez la page avant de souscrire.");
     await SaasBillingModel.create([{ _id: invoiceId, tenantId: value, reference: `RH-${invoiceId.toString().toUpperCase()}`,
       planId: input.planId, planName: plan.name, monthlyPriceGnf: plan.monthlyPriceGnf, maxUsers: plan.maxUsers, months: input.months,
-      amountGnf, status: "PENDING", open: true, revision: 0 }], { session });
-    await audit(request, "BILLING_ISSUED", String(invoiceId), value, { amountGnf, planName: plan.name, months: input.months }, session);
+      receiptClientName: (tenant.legalName || tenant.name).slice(0, 180), receiptClientTaxId: tenant.taxIdentifier, receiptClientRegistration: tenant.registrationNumber,
+      receiptClientAddress: tenant.address, receiptIssuer: receiptIssuerName(),
+      receiptIssuerTaxId: process.env.SAAS_ISSUER_NIF?.trim().slice(0, 80), receiptIssuerAddress: process.env.SAAS_ISSUER_ADDRESS?.trim().slice(0, 300),
+      ...amounts, status: "PENDING", open: true, revision: 0 }], { session });
+    await audit(request, "BILLING_ISSUED", String(invoiceId), value, { ...amounts, planName: plan.name, months: input.months }, session);
   });
+}
+platform.post("/clients/:id/invoices", handle(async (request, response) => {
+  await issueSubscription(request, clientId(request), issueSchema.parse(request.body));
   response.status(201).json({ success: true, data: null });
 }));
 platform.post("/invoices/:id/declare", handle(async (request, response) => {
@@ -276,6 +430,8 @@ platform.post("/invoices/:id/confirm", handle(async (request, response) => {
     tenant.saasRevision = (tenant.saasRevision ?? 0) + 1;
     await tenant.save({ session });
     row.status = "PAID"; row.open = false; row.paidAt = now; row.paymentKey = key;
+    row.receiptClientName ??= (tenant.legalName || tenant.name).slice(0, 180);
+    row.receiptIssuer ??= receiptIssuerName();
     row.periodStart = term.startsAt; row.periodEnd = term.endsAt; row.revision += 1;
     await row.save({ session });
     await audit(request, "PAYMENT_CONFIRMED", invoiceId, String(row.tenantId), { amountGnf: row.amountGnf, periodEnd: term.endsAt }, session);

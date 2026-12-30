@@ -111,6 +111,37 @@
 .saas-distribution-legacy { background: var(--ui-muted); }
 .saas-distribution-grace { background: var(--saas-warning); }
 .saas-distribution-expired, .saas-distribution-suspended { background: var(--saas-danger); }
+.saas-reminder { display: inline-flex; align-items: center; gap: 5px; font-size: var(--ui-font-meta); color: var(--saas-warning); }
+.saas-reminder.is-urgent { color: var(--saas-danger); }
+.saas-revenue-chart { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--ui-space-2); }
+.saas-revenue-column { min-width: 0; display: grid; justify-items: center; gap: 5px; }
+.saas-revenue-track { width: min(100%, 28px); height: 76px; display: flex; align-items: flex-end; border-radius: var(--ui-radius); background: var(--ui-chart-grid); overflow: hidden; }
+.saas-revenue-track > span { width: 100%; background: var(--ui-primary); border-radius: var(--ui-radius); }
+.saas-revenue-column > small { text-align: center; font-size: var(--ui-font-meta); }
+.saas-revenue-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 0 var(--ui-space-3); }
+.saas-revenue-values .saas-history-row > strong { font-size: var(--ui-font-label); text-align: right; font-variant-numeric: tabular-nums; }
+.saas-discount-fields { margin-top: var(--ui-space-2); }
+.saas-net-amount { display: block; font-variant-numeric: tabular-nums; }
+.saas-price-breakdown { display: grid; margin: 0; padding: var(--ui-space-2); gap: 5px; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-subtle); }
+.saas-price-breakdown > div { display: flex; flex-wrap: wrap; gap: 4px 10px; justify-content: space-between; align-items: baseline; }
+.saas-price-breakdown dt { color: var(--ui-muted); font-size: var(--ui-font-label); min-width: 0; }
+.saas-price-breakdown dt > small { display: block; }
+.saas-price-breakdown dd { margin: 0 0 0 auto; text-align: right; font-size: var(--ui-font-label); font-variant-numeric: tabular-nums; font-weight: 600; overflow-wrap: anywhere; max-width: 100%; }
+.saas-price-rebate dd { color: var(--saas-success); }
+.saas-price-total { border-top: 1px solid var(--ui-border); padding-top: var(--ui-space-2); }
+.saas-price-total dt, .saas-price-total dd { color: var(--ui-navy); font-weight: 700; }
+.saas-price-total dd { font-size: var(--ui-font-body); }
+.saas-offer-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.saas-offer-choice { display: grid; gap: 6px; cursor: pointer; transition: border-color 150ms, background 150ms; }
+.saas-offer-choice.is-selected { border-color: var(--ui-primary); background: var(--ui-subtle); }
+.saas-offer-choice:focus-within { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
+.saas-offer-choice:has(input:disabled) { opacity: .65; cursor: not-allowed; }
+.saas-offer-choice input[type="radio"] { width: 16px; min-width: 16px; height: 16px; min-height: 16px; accent-color: var(--ui-primary); margin: 0; }
+.saas-policy-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); }
+@container (min-width: 650px) {
+  .saas-revenue-chart { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .saas-revenue-track { height: 100px; }
+}
 .saas-tabs {
   display: flex;
   align-items: stretch;
@@ -297,6 +328,37 @@
 .saas-notice.is-error { --saas-tone: var(--saas-danger); }
 .saas-notice-text > svg { color: var(--saas-tone); }
 .saas-notice-text { overflow-wrap: anywhere; }
+.saas-finance-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: var(--ui-space-2); }
+.saas-finance-toolbar { align-items: flex-end; }
+.saas-finance-toolbar label, .saas-finance-filters label { display: grid; gap: 3px; font-size: var(--ui-font-label); }
+.saas-finance-toolbar select { min-width: 86px; }
+.saas-finance-open-grid, .saas-finance-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-space-2); }
+.saas-finance-open { display: flex; align-items: center; justify-content: space-between; text-align: left; background: var(--ui-surface); color: var(--ui-navy); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); padding: var(--ui-space-3); gap: var(--ui-space-2); cursor: pointer; min-width: 0; font: inherit; }
+.saas-finance-open:hover { border-color: var(--ui-primary); background: var(--ui-subtle); }
+.saas-finance-open > span { display: grid; gap: 4px; min-width: 0; }
+.saas-finance-open .saas-badge { justify-self: start; }
+.saas-finance-open > svg { flex-shrink: 0; color: var(--ui-muted); }
+.saas-finance-link { justify-self: start; }
+.saas-finance-filters { display: grid; grid-template-columns: minmax(0, 1fr); align-items: end; gap: var(--ui-space-2); }
+.saas-finance-filters .saas-search { min-width: 0; }
+.saas-finance-table-wrap { max-width: 100%; overflow-x: auto; scrollbar-width: thin; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); }
+.saas-finance-table { width: 100%; border-collapse: collapse; text-align: left; font-size: var(--ui-font-label); font-variant-numeric: tabular-nums; }
+.saas-finance-table :is(th,td) { padding: 8px 10px; vertical-align: middle; border-bottom: 1px solid var(--ui-border); }
+.saas-finance-table thead th { color: var(--ui-muted); font-weight: 600; background: var(--ui-subtle); white-space: nowrap; }
+.saas-finance-table tbody tr:last-child > * { border-bottom: 0; }
+.saas-finance-table tbody th { min-width: 110px; font-weight: 600; }
+.saas-finance-table td { white-space: nowrap; }
+.saas-finance-table:not(.saas-finance-ledger) :is(td,th):not(:first-child) { text-align: right; }
+.saas-finance-ledger { min-width: 850px; }
+.saas-finance-ledger :is(th,td) small { display: block; margin-top: 3px; }
+.saas-finance-ledger tbody th { min-width: 165px; max-width: 220px; }
+.saas-finance-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.saas-finance #saas-finance-ledger { scroll-margin-top: 80px; }
+@container (min-width: 580px) {
+  .saas-finance-filters { grid-template-columns: minmax(160px, 0.45fr) minmax(0, 1fr); }
+  .saas-finance-open-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (min-width: 980px) { .saas-finance-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container (min-width: 600px) {
   .saas-form-grid, .saas-two-col { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .saas-plans-layout { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr); }

@@ -4,23 +4,52 @@ import { useAuth } from "../auth/auth.context";
 
 export type LicenseStatus = "LEGACY" | "TRIAL" | "ACTIVE" | "GRACE" | "EXPIRED" | "SUSPENDED";
 export type License = { status: LicenseStatus; blocked: boolean; planName: string; maxUsers: number | null;
-  startsAt: string | null; endsAt: string | null; graceEndsAt: string | null };
-export type Account = { operator: boolean; owner?: boolean; admin: boolean; tenant: { id: string; name: string }; license: License; activeUsers: number | null; supportContact?: string; paymentInstructions?: string };
+  startsAt: string | null; endsAt: string | null; graceEndsAt: string | null;
+  awaitingSubscription?: boolean; canStartTrial?: boolean;
+  reminder?: { days: number; status: LicenseStatus; kind: "TRIAL" | "PAID"; endsAt: string } | null };
+export type Account = { operator: boolean; owner?: boolean; admin: boolean; selfService?: boolean; tenant: { id: string; name: string }; license: License; activeUsers: number | null; supportContact?: string; paymentInstructions?: string };
+export type CommercialPolicy = { annualRebateBps: number; firstRebateBps: number; promotionBps: number; revision: number; taxRateBps: number };
+export type SubscriptionOptions = { plans: Plan[]; policy: CommercialPolicy; firstEligible: boolean };
 export type Plan = { id: string; name: string; description: string; monthlyPriceGnf: number; maxUsers: number; active: boolean };
-export type CommercialOverview = { counts: Record<LicenseStatus, number>; total: number; openAmountGnf: number; declaredCount: number; confirmedMonthGnf: number; monthStart: string };
+export type CommercialOverview = { counts: Record<LicenseStatus, number>; total: number; openAmountGnf: number; declaredCount: number; confirmedMonthGnf: number; monthStart: string;
+  year: number; confirmedYearGnf: number; months: { month: number; amountGnf: number }[]; renewalsDueCount: number };
+export type FiscalAmounts = { count: number; amountGnf: number; htGnf: number; vatGnf: number; unallocatedGnf: number; unallocatedCount: number };
+export type FinanceOverview = { year: number; asOf: string; totals: FiscalAmounts; currentMonth: (FiscalAmounts & { month: number }) | null;
+  months: (FiscalAmounts & { month: number })[]; renewalsDue: number;
+  open: { status: "PENDING" | "DECLARED"; count: number; amountGnf: number; agedCount: number; agedAmountGnf: number }[];
+  recurring: { contracts: number; knownContracts: number; unallocatedContracts: number; mrrHtGnf: number; arrHtGnf: number };
+  offers: (FiscalAmounts & { id: string; name: string })[];
+  activeOffers: { id: string; name: string; contracts: number; knownContracts: number; mrrHtGnf: number }[] };
+export type FinanceLedgerRow = { id: string; tenantId: string; reference: string; name: string; planName: string;
+  status: "PAID" | "PENDING" | "DECLARED"; amountGnf: number; htGnf: number | null; vatGnf: number | null;
+  createdAt: string; paidAt?: string; paymentMethod?: string };
+export type FinanceLedger = { items: FinanceLedgerRow[]; total: number; page: number; limit: number };
 export type Invoice = { id: string; reference: string; planName: string; months: number; amountGnf: number; maxUsers: number;
   status: "PENDING" | "DECLARED" | "PAID" | "CANCELLED"; revision: number; createdAt: string;
   paymentMethod?: string; paymentProvider?: string; paymentReference?: string; paymentDate?: string; paidAt?: string;
-  periodStart?: string; periodEnd?: string; note?: string };
+  periodStart?: string; periodEnd?: string; note?: string; grossAmountGnf?: number; discountGnf?: number; discountReason?: string;
+  annualRebateBps?: number; firstRebateBps?: number; promotionBps?: number; automaticDiscountGnf?: number; manualDiscountGnf?: number;
+  netHtGnf?: number; taxRateBps?: number; vatGnf?: number };
+export type Followup = "all" | "awaiting" | "renewal" | "expired" | "pending" | "declared";
 export type Client = { id: string; name: string; legalName: string; slug: string; status: string; contactEmail?: string; contactPhone?: string;
   manageable: boolean; license: License; activeUsers: number };
 export type ClientDetail = { id: string; name: string; status: string; license: License; activeUsers: number; invoices: Invoice[];
+  legalName?: string; contactEmail?: string; contactPhone?: string; taxIdentifier?: string; registrationNumber?: string; address?: string;
+  policy?: CommercialPolicy; firstEligible?: boolean;
   events: { id: string; action: string; createdAt: string; details: Record<string, unknown> }[] };
 export async function saasGet<T>(path: string, signal?: AbortSignal): Promise<T> {
   return (await api.get<{ data: T }>(`/saas${path}`, { signal })).data.data;
 }
 export function saasPost(path: string, body: unknown) { return api.post(`/saas${path}`, body); }
 export function saasPatch(path: string, body: unknown) { return api.patch(`/saas${path}`, body); }
+export async function downloadSaasReceipt(invoiceId: string, platform: boolean, receipt = true) {
+  const result = await api.get<Blob>(`/saas${platform ? "/platform" : ""}/invoices/${encodeURIComponent(invoiceId)}/${receipt ? "receipt" : "document"}`, { responseType: "blob" });
+  const url = URL.createObjectURL(result.data);
+  const link = document.createElement("a");
+  link.href = url; link.download = `${receipt ? "recu" : "facture"}-${invoiceId}.pdf`;
+  document.body.appendChild(link); link.click(); link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
 export function useSaasAccount() {
   const { user } = useAuth();
   return useQuery({
@@ -35,6 +64,8 @@ export const licenseLabels: Record<LicenseStatus, string> = {
   GRACE: "Délai de grâce", EXPIRED: "Expiré", SUSPENDED: "Suspendu",
 };
 export const paymentLabels = { MOBILE_MONEY: "Mobile Money", BANK_TRANSFER: "Virement bancaire", CASH: "Espèces", CHEQUE: "Chèque", OTHER: "Autre" } as const;
+// Preserve the labels of historical payments, but only offer the accepted modes.
+export const newPaymentLabels = { MOBILE_MONEY: paymentLabels.MOBILE_MONEY, BANK_TRANSFER: paymentLabels.BANK_TRANSFER } as const;
 export const invoiceLabels = { PENDING: "À régler", DECLARED: "À vérifier", PAID: "Réglé", CANCELLED: "Annulé" };
 export function money(value: number) { return `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(value)} GNF`; }
 export function dateLabel(value?: string | null) {

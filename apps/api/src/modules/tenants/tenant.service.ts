@@ -11,7 +11,7 @@ import {
   normalizeTenantSlug,
 } from "./tenant-registration.utils.js";
 import { TenantModel } from "./tenant.model.js";
-import { newRegistrationLicense } from "../saas/saas-policy.js";
+import { newRegistrationLicense, saasSelfServiceEnabled } from "../saas/saas-policy.js";
 import type { SelfRegisterTenantInput } from "./tenant.schema.js";
 import type {
   PublicTenant,
@@ -99,7 +99,7 @@ export async function registerTenantFromInterface(
     role: "TENANT_ADMIN";
   };
   onboarding: {
-    nextStep: "DASHBOARD";
+    nextStep: "DASHBOARD" | "SUBSCRIPTION";
     settingsWillInitializeOnFirstAccess: true;
   };
 }> {
@@ -138,6 +138,8 @@ export async function registerTenantFromInterface(
       contactEmail: email,
       contactPhone: cleanOptionalText(input.organization.contactPhone),
       address: cleanOptionalText(input.organization.address),
+      taxIdentifier: cleanOptionalText(input.organization.taxIdentifier),
+      registrationNumber: cleanOptionalText(input.organization.registrationNumber),
       saasLicense: newRegistrationLicense(),
       branding: {
         primaryColor: input.branding?.primaryColor ?? "#046242",
@@ -224,7 +226,7 @@ export async function registerTenantFromInterface(
         role: "TENANT_ADMIN",
       },
       onboarding: {
-        nextStep: "DASHBOARD",
+        nextStep: saasSelfServiceEnabled() ? "SUBSCRIPTION" : "DASHBOARD",
         settingsWillInitializeOnFirstAccess: true,
       },
     };

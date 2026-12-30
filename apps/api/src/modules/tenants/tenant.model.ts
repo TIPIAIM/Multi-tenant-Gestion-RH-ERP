@@ -79,6 +79,8 @@ import mongoose, {
         trim: true,
         maxlength: 300,
       },
+      taxIdentifier: { type: String, trim: true, maxlength: 80 },
+      registrationNumber: { type: String, trim: true, maxlength: 80 },
       branding: {
         type: brandingSchema,
         required: true,
@@ -107,6 +109,7 @@ import mongoose, {
   );
   
    
+  tenantSchema.index({ "saasLicense.endsAt": 1, "saasLicense.suspended": 1 });
   export const TenantModel: Model<Tenant> =
     (mongoose.models.Tenant as Model<Tenant> | undefined) ??
     mongoose.model<Tenant>("Tenant", tenantSchema);

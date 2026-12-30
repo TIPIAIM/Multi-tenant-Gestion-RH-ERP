@@ -25,6 +25,7 @@ import { startAutomaticBackupScheduler } from "./modules/backups/backup.schedule
 import { startPerformanceMonitoring } from "./core/performance-metrics.js";
 import { ensureSaasIndexes } from "./modules/saas/saas.models.js";
 import { initializeSaasOwner } from "./modules/saas/saas-owner-bootstrap.js";
+import { initializeSaasCatalog } from "./modules/saas/saas-catalog-bootstrap.js";
 
 
 let stopFiles: (() => Promise<void>) | undefined;
@@ -44,6 +45,7 @@ async function bootstrap(): Promise<void> {
   await ensureBackupIndexes();
   await ensureSaasIndexes();
   await initializeSaasOwner();
+  await initializeSaasCatalog();
   await ensureFileIndexes();
   await SecurityAuditModel.createIndexes();
   stopFiles = startFileCleanup();

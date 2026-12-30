@@ -24,6 +24,8 @@ export interface Tenant {
   contactEmail?: string;
   contactPhone?: string;
   address?: string;
+  taxIdentifier?: string;
+  registrationNumber?: string;
   branding: TenantBranding;
   saasInternal?: boolean;
   saasLicense?: SaasLicense;

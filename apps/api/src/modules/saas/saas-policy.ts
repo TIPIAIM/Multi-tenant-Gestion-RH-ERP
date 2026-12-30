@@ -50,6 +50,17 @@ export function trialLicense(days: number, maxUsers: number, now = new Date()): 
     endsAt: new Date(now.getTime() + days * DAY), graceDays: 0, suspended: false };
 }
 
+// A zero-duration registration placeholder is not a consumed trial.
+export function isAwaitingSubscription(license: SaasLicense | null | undefined): boolean {
+  return Boolean(license && license.kind === "TRIAL" && !license.planId &&
+    license.maxUsers === 1 && license.graceDays === 0 &&
+    new Date(license.startsAt).getTime() === new Date(license.endsAt).getTime());
+}
+
+export function canStartTrial(license: SaasLicense | null | undefined): boolean {
+  return !license || (!license.suspended && isAwaitingSubscription(license));
+}
+
 export function operatorAccounts(value = process.env.SAAS_OPERATOR_ACCOUNTS ?? "") {
   return value.split(",").map(item => item.trim().toLowerCase())
     .filter(item => /^[a-f\d]{24}:[a-f\d]{24}$/.test(item));
@@ -66,8 +77,15 @@ export function mayManageClient(tenantId: string, accounts = operatorAccounts())
 
 export function newRegistrationLicense(): SaasLicense | undefined {
   // Activation is explicit, only after the owner has been configured.
-  if (process.env.SAAS_ENABLE_NEW_TRIALS !== "true" || !operatorAccounts().length) return undefined;
-  return trialLicense(30, 10);
+  if (!operatorAccounts().length) return undefined;
+  if (process.env.SAAS_ENABLE_NEW_TRIALS === "true") return trialLicense(30, 10);
+  // A self-service registration must not silently receive unlimited access if trials are disabled.
+  if (saasSelfServiceEnabled()) return { ...trialLicense(0, 1), planName: "Souscription requise" };
+  return undefined;
+}
+
+export function saasSelfServiceEnabled() {
+  return process.env.SAAS_ENABLE_SELF_SERVICE === "true" && operatorAccounts().length > 0;
 }
 
 export function isBillingRecoveryRoute(method: string, originalUrl: string) {

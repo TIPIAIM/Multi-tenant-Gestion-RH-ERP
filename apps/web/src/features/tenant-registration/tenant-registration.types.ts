@@ -11,6 +11,8 @@ export type SelfRegisterTenantInput = {
     slug: string;
     contactPhone?: string;
     address?: string;
+    taxIdentifier?: string;
+    registrationNumber?: string;
   };
   administrator: {
     fullName: string;
@@ -48,7 +50,7 @@ export type SelfRegisterTenantResult = {
     role: "TENANT_ADMIN";
   };
   onboarding: {
-    nextStep: "LOGIN";
+    nextStep: "LOGIN" | "DASHBOARD" | "SUBSCRIPTION";
     settingsWillInitializeOnFirstAccess: true;
   };
 };

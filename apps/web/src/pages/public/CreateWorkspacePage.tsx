@@ -226,9 +226,9 @@ export default function CreateWorkspacePage() {
           <button
             type="button"
             className="workspace-primary-button"
-            onClick={() => window.location.assign("/dashboard")}
+            onClick={() => window.location.assign(created.onboarding.nextStep === "SUBSCRIPTION" ? "/abonnement" : "/dashboard")}
           >
-            Ouvrir mon tableau de bord <ArrowRight size={18} />
+            {created.onboarding.nextStep === "SUBSCRIPTION" ? "Choisir mon abonnement" : "Ouvrir mon tableau de bord"} <ArrowRight size={18} />
           </button>
           <small>
             La configuration premium du tenant sera initialisée lors du premier accès au Centre d’administration.
@@ -338,6 +338,10 @@ export default function CreateWorkspacePage() {
                   </label>
                 </div>
 
+                <div className="workspace-form-grid two-columns">
+                  <label><span>NIF (facultatif)</span><div className="workspace-input"><BadgeCheck size={16} /><input maxLength={80} value={form.organization.taxIdentifier ?? ""} onChange={e => updateOrganization("taxIdentifier", e.target.value)} placeholder="Identifiant fiscal" /></div></label>
+                  <label><span>RCCM (facultatif)</span><div className="workspace-input"><Building2 size={16} /><input maxLength={80} value={form.organization.registrationNumber ?? ""} onChange={e => updateOrganization("registrationNumber", e.target.value)} placeholder="Numéro d'immatriculation" /></div></label>
+                </div>
                 <div className="workspace-branding-mini">
                   <div><Palette size={18} /><div><strong>Identité visuelle initiale</strong><span>Modifiable ensuite dans Configuration.</span></div></div>
                   <div className="workspace-color-fields">

@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Building2, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, CreditCard, FileText, LogOut, Pencil, Plus, Receipt, RefreshCw, Save, Search, ShieldCheck, Users, Wallet, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Building2, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, CreditCard, Download, FileText, LogOut, Pencil, Plus, Receipt, RefreshCw, Save, Search, ShieldCheck, Users, Wallet, X, type LucideIcon } from "lucide-react";
 import { useAuth } from "../../features/auth/auth.context";
-import { saasGet, saasPost, saasPatch, useSaasAccount, licenseLabels, invoiceLabels, paymentLabels, money, dateLabel,
-  type License, type Plan, type Invoice, type Client, type ClientDetail, type CommercialOverview } from "../../features/saas/saas-api";
+import { saasGet, saasPost, saasPatch, useSaasAccount, licenseLabels, invoiceLabels, paymentLabels, newPaymentLabels, money, dateLabel, downloadSaasReceipt,
+  type License, type Plan, type Invoice, type Client, type ClientDetail, type CommercialOverview, type Followup } from "../../features/saas/saas-api";
 import "./saas-page.css";
+import { CommercialRulesPanel, DurationOptions, InvoicePricing, PricingBreakdown, SubscriptionOffers } from "./SaasCommercialForms";
+import { previewSubscription } from "../../features/saas/saas-pricing-preview";
+const SaasFinancePanel = lazy(() => import("./SaasFinancePanel"));
 
 type Run = (action: () => Promise<unknown>, message: string) => Promise<boolean>;
 const eventLabels: Record<string, string> = {
@@ -26,35 +29,52 @@ function Metric({ icon: Icon, label, value, children }: { icon: LucideIcon; labe
     <strong className="saas-stat-value">{value}</strong>{children && <div className="saas-stat-meta">{children}</div>}</div>;
 }
 function LicenseCards({ license, activeUsers }: { license: License; activeUsers: number | null }) {
+  const reminder = license.reminder;
   return <div className="saas-stats">
-    <Metric icon={ShieldCheck} label="Licence" value={license.planName}><Status status={license.status} label={licenseLabels[license.status]} /></Metric>
-    <Metric icon={Users} label="Comptes actifs" value={<>{activeUsers ?? "—"}{license.maxUsers !== null && <small> / {license.maxUsers}</small>}</>}>
-      {activeUsers !== null && license.maxUsers !== null && license.maxUsers > 0 && <div className="saas-seat-meter" aria-hidden="true"><span className={activeUsers >= license.maxUsers ? "is-full" : ""} style={{ width: `${Math.min(100, activeUsers / license.maxUsers * 100)}%` }} /></div>}
-      <small>{license.maxUsers === null ? "Sans limite contractuelle définie" : "Places de la licence"}</small>
+    <Metric icon={ShieldCheck} label="Licence" value={license.planName}><Status status={license.status} label={licenseDisplayLabel(license)} /></Metric>
+    <Metric icon={Users} label="Comptes actifs" value={<>{activeUsers ?? "-"}{!license.awaitingSubscription && license.maxUsers !== null && <small> / {license.maxUsers}</small>}</>}>
+      {!license.awaitingSubscription && activeUsers !== null && license.maxUsers !== null && license.maxUsers > 0 && <div className="saas-seat-meter" aria-hidden="true"><span className={activeUsers >= license.maxUsers ? "is-full" : ""} style={{ width: `${Math.min(100, activeUsers / license.maxUsers * 100)}%` }} /></div>}
+      <small>{license.awaitingSubscription ? "Quota selon l'offre choisie" : license.maxUsers === null ? "Sans limite contractuelle définie" : "Places de la licence"}</small>
     </Metric>
-    <Metric icon={FileText} label="Échéance" value={dateLabel(license.endsAt)}><small>{license.status === "GRACE" ? `Accès jusqu'au ${dateLabel(license.graceEndsAt)}` : "Fin de période"}</small></Metric>
+    <Metric icon={FileText} label="Échéance" value={license.awaitingSubscription ? "—" : dateLabel(license.endsAt)}><small>{license.awaitingSubscription ? "En attente d'activation" : license.status === "GRACE" ? `Accès jusqu'au ${dateLabel(license.graceEndsAt)}` : "Fin de période"}</small>
+      {reminder && <span className={`saas-reminder ${reminder.days <= 7 ? "is-urgent" : ""}`}><CalendarClock size={14} aria-hidden="true" />{reminder.status === "EXPIRED" || reminder.status === "GRACE" ? "Échéance dépassée" : `${reminder.kind === "TRIAL" ? "Fin de l'essai" : "Renouvellement"} dans ${Math.max(1, reminder.days)} j`}</span>}
+    </Metric>
   </div>;
 }
 
+function licenseDisplayLabel(license: License) {
+  return license.awaitingSubscription && license.status !== "SUSPENDED" ? "À souscrire" : licenseLabels[license.status];
+}
+
 function CommercialSummary({ userKey }: { userKey: string }) {
-  const overview = useQuery({ queryKey: ["saas", "overview", userKey], queryFn: ({ signal }) => saasGet<CommercialOverview>("/platform/overview", signal), staleTime: 30_000, retry: false });
+  const overview = useQuery({ queryKey: ["saas", "overview", userKey], queryFn: ({ signal }) => saasGet<CommercialOverview>("/platform/overview", signal), staleTime: 30_000, retry: false, refetchInterval: 60_000, refetchIntervalInBackground: false });
   if (!overview.data) return overview.isError ? <div className="saas-card"><p role="alert">Indicateurs commerciaux indisponibles.</p><button className="saas-secondary" onClick={() => void overview.refetch()}>Réessayer</button></div> : null;
-  const { total, counts, openAmountGnf, declaredCount, confirmedMonthGnf, monthStart } = overview.data;
+  const { total, counts, openAmountGnf, declaredCount, confirmedMonthGnf, monthStart, year, confirmedYearGnf, months, renewalsDueCount } = overview.data;
+  const maximum = Math.max(1, ...(months ?? []).map(item => item.amountGnf));
+  const monthName = (month: number) => new Intl.DateTimeFormat("fr-FR", { month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(year, month - 1, 1)));
   return <section className="saas-stack" aria-label="Indicateurs commerciaux">
     <div className="saas-section-heading"><h2>Activité commerciale</h2><small>{new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(monthStart))}</small></div>
     <div className="saas-stats">
       <Metric icon={Building2} label="Entreprises clientes" value={total}>
+        {renewalsDueCount > 0 && <span className="saas-reminder"><CalendarClock size={13} aria-hidden="true" />{renewalsDueCount} échéance(s) à 30 jours</span>}
         {total > 0 && <div className="saas-distribution" aria-hidden="true">{(["ACTIVE", "TRIAL", "LEGACY", "GRACE", "EXPIRED", "SUSPENDED"] as const).filter(status => counts[status] > 0).map(status => <span key={status} className={`saas-distribution-${status.toLowerCase()}`} style={{ flexGrow: counts[status] }} />)}</div>}
         <small>{counts.ACTIVE} actives · {counts.TRIAL} en essai · {counts.LEGACY} historiques</small><small>{counts.GRACE} en grâce · {counts.EXPIRED + counts.SUSPENDED} bloquées</small>
       </Metric>
       <Metric icon={Wallet} label="Règlements validés ce mois" value={money(confirmedMonthGnf)}><small>Confirmations enregistrées</small></Metric>
+      <Metric icon={Wallet} label="Encaissements de l'année" value={confirmedYearGnf === undefined ? "—" : money(confirmedYearGnf)}><small>{year ?? ""} · paiements confirmés</small></Metric>
       <Metric icon={CreditCard} label="Appels en cours" value={money(openAmountGnf)}><small>{declaredCount} déclaration(s) à vérifier</small></Metric>
     </div>
+    {months?.length > 0 && <section className="saas-card saas-stack"><div className="saas-section-heading"><h3>Encaissements par mois</h3><small>{year} · GNF</small></div>
+      <div className="saas-revenue-chart" role="list" aria-label="Encaissements confirmés en francs guinéens par mois">
+        {months.map(item => <div role="listitem" className="saas-revenue-column" key={item.month} aria-label={`${monthName(item.month)} : ${money(item.amountGnf)}`} title={`${monthName(item.month)} : ${money(item.amountGnf)}`}><div className="saas-revenue-track" aria-hidden="true"><span style={{ height: `${item.amountGnf / maximum * 100}%` }} /></div><small>{monthName(item.month)}</small></div>)}
+      </div>
+      <details className="saas-disclosure"><summary>Montants mensuels</summary><div className="saas-revenue-values">{months.map(item => <div className="saas-history-row" key={item.month}><span>{monthName(item.month)}</span><strong>{money(item.amountGnf)}</strong></div>)}</div></details>
+    </section>}
   </section>;
 }
 
 function PaymentForm({ invoice, platform, run, busy, onClose }: { invoice: Invoice; platform: boolean; run: Run; busy: boolean; onClose: () => void }) {
-  const [method, setMethod] = useState<keyof typeof paymentLabels>("MOBILE_MONEY");
+  const [method, setMethod] = useState<keyof typeof newPaymentLabels>("MOBILE_MONEY");
   const [provider, setProvider] = useState("");
   const [reference, setReference] = useState("");
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
@@ -66,8 +86,8 @@ function PaymentForm({ invoice, platform, run, busy, onClose }: { invoice: Invoi
   }}>
     <div className="saas-section-heading"><h4>Déclarer un règlement</h4><IconAction icon={X} label="Fermer le formulaire" onClick={onClose} /></div>
     <div className="saas-form-grid">
-      <label>Mode de paiement<select value={method} onChange={e => setMethod(e.target.value as typeof method)}>{Object.entries(paymentLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-      <label>Opérateur, banque ou caisse<input required minLength={2} maxLength={80} value={provider} onChange={e => setProvider(e.target.value)} placeholder="Nom du prestataire" /></label>
+      <label>Mode de paiement<select value={method} onChange={e => { setMethod(e.target.value as typeof method); setProvider(""); }}>{Object.entries(newPaymentLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+      <label>{method === "MOBILE_MONEY" ? "Opérateur Mobile Money" : "Banque"}<input required minLength={2} maxLength={80} value={provider} onChange={e => setProvider(e.target.value)} placeholder={method === "MOBILE_MONEY" ? "Nom de l'opérateur" : "Nom de la banque"} /></label>
       <label>Référence de transaction / reçu<input required minLength={3} maxLength={120} value={reference} onChange={e => setReference(e.target.value)} /></label>
       <label>Date du règlement<input required type="date" max={new Date().toISOString().slice(0, 10)} value={paymentDate} onChange={e => setPaymentDate(e.target.value)} /></label>
     </div>
@@ -88,9 +108,12 @@ function InvoiceList({ invoices, platform, busy, run }: { invoices: Invoice[]; p
       <div className="saas-invoice-head"><div><strong>{invoice.planName} · {invoice.months} mois</strong><small>{invoice.reference} · {dateLabel(invoice.createdAt)}</small></div>
         <div className="saas-invoice-value"><strong>{money(invoice.amountGnf)}</strong><Status status={invoice.status} label={invoiceLabels[invoice.status]} /></div></div>
       {invoice.paymentReference && <div className="saas-invoice-meta">{invoice.paymentProvider} · {paymentLabels[invoice.paymentMethod as keyof typeof paymentLabels] ?? invoice.paymentMethod} · réf. {invoice.paymentReference} · {dateLabel(invoice.paymentDate)}</div>}
+      <InvoicePricing invoice={invoice} />
       {invoice.status === "PAID" && <div className="saas-invoice-meta"><CheckCircle2 size={15} /> Règlement confirmé le {dateLabel(invoice.paidAt)} · période du {dateLabel(invoice.periodStart)} au {dateLabel(invoice.periodEnd)}</div>}
       {invoice.note && <div className="saas-invoice-meta">{invoice.note}</div>}
       <div className="saas-actions">
+        {invoice.status !== "CANCELLED" && <IconAction icon={FileText} label={invoice.status === "PAID" ? "Télécharger la facture PDF" : "Télécharger la facture pro forma PDF"} disabled={busy} onClick={() => void run(() => downloadSaasReceipt(invoice.id, platform, false), "Facture PDF préparée.")} />}
+        {invoice.status === "PAID" && <IconAction icon={Download} label="Télécharger le reçu PDF" disabled={busy} onClick={() => void run(() => downloadSaasReceipt(invoice.id, platform), "Reçu PDF préparé.")} />}
         {invoice.status === "PENDING" && <button type="button" disabled={busy} onClick={() => choose(invoice.id, "declare")} className="saas-secondary"><Receipt size={16} aria-hidden="true" /> Déclarer le paiement</button>}
         {platform && invoice.status === "DECLARED" && <><button type="button" disabled={busy} className="saas-primary" onClick={() => choose(invoice.id, "confirm")}><CheckCircle2 size={16} aria-hidden="true" /> Vérifier et confirmer</button>
           <button type="button" disabled={busy} className="saas-secondary" onClick={() => choose(invoice.id, "reject")}><X size={16} aria-hidden="true" /> Rejeter</button></>}
@@ -116,7 +139,7 @@ function InvoiceList({ invoices, platform, busy, run }: { invoices: Invoice[]; p
   </div>;
 }
 
-const blankPlan = { name: "", description: "", monthlyPriceGnf: 0, maxUsers: 25, active: true };
+const blankPlan = { name: "", description: "", monthlyPriceGnf: 0, maxUsers: 0, active: true };
 function Plans({ plans, run, busy }: { plans: Plan[]; run: Run; busy: boolean }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(blankPlan);
@@ -128,18 +151,19 @@ function Plans({ plans, run, busy }: { plans: Plan[]; run: Run; busy: boolean })
     const ok = await run(() => editingId ? saasPatch(`/platform/plans/${editingId}`, form) : saasPost("/platform/plans", form), "Offre enregistrée.");
     if (ok) reset();
   };
-  return <div className="saas-two-col saas-plans-layout"><section className="saas-card saas-stack"><div className="saas-section-heading"><h2>{editingId ? "Modifier l'offre" : "Créer une offre"}</h2>{editingId && <IconAction icon={Plus} label="Nouvelle offre" onClick={reset} />}</div>
+  return <div className="saas-two-col saas-plans-layout"><section className="saas-card saas-stack"><div className="saas-section-heading"><h2>{editingId ? "Modifier l'offre" : "Créer une offre"}</h2>{editingId && <IconAction icon={X} label="Annuler la modification" disabled={busy} onClick={reset} />}</div>
     <form className="saas-stack" onSubmit={submit}>
       <label>Nom de l'offre<input ref={offerName} required maxLength={80} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Essentiel, Professionnel…" /></label>
       <label>Description<textarea maxLength={300} rows={3} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></label>
-      <label>Tarif mensuel (GNF)<input type="number" inputMode="numeric" min={1} max={1000000000} step={1} required value={form.monthlyPriceGnf || ""} onChange={e => setForm({ ...form, monthlyPriceGnf: Number(e.target.value) })} /></label>
-      <label>Nombre maximal de comptes actifs<input type="number" min={1} max={50000} step={1} required value={form.maxUsers || ""} onChange={e => setForm({ ...form, maxUsers: Number(e.target.value) })} /></label>
+      <label>Tarif mensuel HT (GNF)<input type="number" inputMode="numeric" min={1} max={1000000000} step={1} required value={form.monthlyPriceGnf || ""} onChange={e => setForm({ ...form, monthlyPriceGnf: Number(e.target.value) })} /></label>
+      <label>Nombre maximal de comptes actifs<input type="number" inputMode="numeric" min={1} max={50000} step={1} required value={form.maxUsers || ""} onChange={e => setForm({ ...form, maxUsers: Number(e.target.value) })} /></label>
       <label className="saas-check"><input type="checkbox" checked={form.active} onChange={e => setForm({ ...form, active: e.target.checked })} /> Offre disponible à la vente</label>
+      {editingId && <small>La modification concerne les prochains appels de paiement, sans changer les licences ni les appels déjà émis.</small>}
       <div className="saas-form-footer saas-form-footer--end"><button className="saas-primary" disabled={busy} type="submit">{editingId ? <Save size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}{editingId ? "Enregistrer" : "Créer l'offre"}</button></div>
     </form></section>
-    <section className="saas-stack"><div className="saas-section-heading"><h2>Catalogue ({plans.length})</h2></div><div className="saas-plan-grid">{!plans.length && <div className="saas-card saas-empty"><CreditCard size={24} aria-hidden="true" /><p>Créez vos premières offres selon vos tarifs commerciaux.</p></div>}
+    <section className="saas-stack"><div className="saas-section-heading"><h2>Catalogue ({plans.length})</h2><IconAction icon={Plus} label="Nouvelle offre" disabled={busy} onClick={() => { reset(); offerName.current?.focus(); }} /></div><div className="saas-plan-grid">{!plans.length && <div className="saas-card saas-empty"><CreditCard size={24} aria-hidden="true" /><p>Créez vos premières offres selon vos tarifs commerciaux.</p></div>}
       {plans.map(plan => <article className="saas-card saas-plan" key={plan.id}><div className="saas-section-heading"><h3>{plan.name}</h3><div className="saas-actions"><Status status={plan.active ? "ACTIVE" : "SUSPENDED"} label={plan.active ? "Disponible" : "Indisponible"} /><IconAction icon={Pencil} label={`Modifier l'offre ${plan.name}`} disabled={busy} onClick={() => { const { name, description, monthlyPriceGnf, maxUsers, active } = plan; setEditingId(plan.id); setForm({ name, description, monthlyPriceGnf, maxUsers, active }); }} /></div></div>
-        <strong className="saas-price">{money(plan.monthlyPriceGnf)} <small>/ mois</small></strong><p>{plan.maxUsers} comptes actifs</p>{plan.description && <p>{plan.description}</p>}
+        <strong className="saas-price">{money(plan.monthlyPriceGnf)} <small>HT / mois</small></strong><p>Jusqu'à {plan.maxUsers} comptes actifs</p>{plan.description && <p>{plan.description}</p>}
         </article>)}</div></section>
   </div>;
 }
@@ -147,24 +171,45 @@ function Plans({ plans, run, busy }: { plans: Plan[]; run: Run; busy: boolean })
 function ClientContract({ client, plans, run, busy }: { client: ClientDetail; plans: Plan[]; run: Run; busy: boolean }) {
   const [planId, setPlanId] = useState("");
   const [months, setMonths] = useState(1);
+  const [discount, setDiscount] = useState(0);
+  const [discountReason, setDiscountReason] = useState("");
   const [trialDays, setTrialDays] = useState(30);
   const [trialSeats, setTrialSeats] = useState(10);
   const [reason, setReason] = useState("");
   const plan = plans.find(item => item.id === planId);
+  const beforeManual = plan && client.policy ? previewSubscription(plan.monthlyPriceGnf, months, client.policy, Boolean(client.firstEligible)) : null;
+  const amounts = plan && client.policy ? previewSubscription(plan.monthlyPriceGnf, months, client.policy, Boolean(client.firstEligible), discount) : null;
+  const validDiscount = Boolean(amounts && (discount === 0 || discountReason.trim().length >= 3));
   const open = client.invoices.some(row => row.status === "PENDING" || row.status === "DECLARED");
   return <div className="saas-stack"><LicenseCards license={client.license} activeUsers={client.activeUsers} />
+    <details className="saas-card saas-disclosure"><summary>Identification de l'entreprise</summary><dl className="saas-price-breakdown">
+      <div><dt>Dénomination</dt><dd>{client.legalName || client.name}</dd></div>
+      <div><dt>NIF</dt><dd>{client.taxIdentifier || "Non renseigné"}</dd></div>
+      <div><dt>RCCM</dt><dd>{client.registrationNumber || "Non renseigné"}</dd></div>
+      {client.address && <div><dt>Adresse</dt><dd>{client.address}</dd></div>}
+      {client.contactEmail && <div><dt>E-mail</dt><dd>{client.contactEmail}</dd></div>}
+      {client.contactPhone && <div><dt>Téléphone</dt><dd>{client.contactPhone}</dd></div>}
+    </dl></details>
     <div className="saas-two-col">
       <section className="saas-card saas-contract-card"><h3><Receipt size={16} aria-hidden="true" /> Contrat commercial</h3>
         {open ? <p className="saas-muted">Un appel de paiement est déjà en cours.</p> : <form className="saas-stack" onSubmit={async e => {
-          e.preventDefault(); if (await run(() => saasPost(`/platform/clients/${client.id}/invoices`, { planId, months }), "Appel de paiement émis.")) setPlanId("");
+          e.preventDefault(); if (!validDiscount || !amounts) return;
+          if (await run(() => saasPost(`/platform/clients/${client.id}/invoices`, { planId, months, discountGnf: discount, expectedTotalGnf: amounts.amountGnf, ...(discount > 0 ? { discountReason } : {}) }), "Appel de paiement émis.")) { setPlanId(""); setDiscount(0); setDiscountReason(""); }
         }}>
           <label>Offre<select required value={planId} onChange={e => setPlanId(e.target.value)}><option value="">Sélectionner</option>{plans.filter(item => item.active).map(item => <option key={item.id} value={item.id}>{item.name} · {money(item.monthlyPriceGnf)}</option>)}</select></label>
-          <label>Périodicité<select value={months} onChange={e => setMonths(Number(e.target.value))}><option value={1}>Mensuelle</option><option value={3}>Trimestrielle</option><option value={6}>Semestrielle</option><option value={12}>Annuelle</option></select></label>
-          <div className="saas-form-footer"><strong>{plan ? money(plan.monthlyPriceGnf * months) : "—"}</strong><button type="submit" className="saas-primary" disabled={busy || !plan}>Émettre</button></div>
+          <label>Périodicité<select value={months} onChange={e => setMonths(Number(e.target.value))}><DurationOptions /></select></label>
+          {plan && <details className="saas-disclosure" open={discount > 0 || undefined}><summary>Rabais exceptionnel</summary><div className="saas-stack saas-discount-fields">
+            <label>Rabais exceptionnel (GNF)<input type="number" inputMode="numeric" min={0} max={Math.max(0, (beforeManual?.netHtGnf ?? 0) - 1)} step={1} value={discount} onChange={e => setDiscount(Number(e.target.value))} /></label>
+            {discount > 0 && <label>Motif du rabais<input required minLength={3} maxLength={250} value={discountReason} onChange={e => setDiscountReason(e.target.value)} /></label>}
+            <small>Applicable uniquement à cet appel de paiement.</small>
+          </div></details>}
+          {amounts && <PricingBreakdown amounts={amounts} />}
+          {!client.policy && <p role="alert">Politique commerciale indisponible.</p>}
+          <div className="saas-form-footer saas-form-footer--end"><button type="submit" className="saas-primary" disabled={busy || !plan || !validDiscount}>Émettre</button></div>
         </form>}
       </section>
       <section className="saas-card saas-contract-card"><h3><ShieldCheck size={16} aria-hidden="true" /> Gestion de la licence</h3>
-        {client.license.status === "LEGACY" ? <form className="saas-stack" onSubmit={e => { e.preventDefault(); void run(() => saasPost(`/platform/clients/${client.id}/license`, { action: "trial", days: trialDays, maxUsers: trialSeats }), "Essai ouvert."); }}>
+        {(client.license.canStartTrial ?? client.license.status === "LEGACY") ? <form className="saas-stack" onSubmit={e => { e.preventDefault(); void run(() => saasPost(`/platform/clients/${client.id}/license`, { action: "trial", days: trialDays, maxUsers: trialSeats }), "Essai ouvert."); }}>
           <label>Durée de l'essai (jours)<input required type="number" min={1} max={90} value={trialDays} onChange={e => setTrialDays(Number(e.target.value))} /></label>
           <label>Comptes actifs autorisés<input required type="number" min={1} max={50000} value={trialSeats} onChange={e => setTrialSeats(Number(e.target.value))} /></label>
           <button className="saas-secondary" type="submit" disabled={busy}>Activer un essai</button>
@@ -183,10 +228,11 @@ function ClientContract({ client, plans, run, busy }: { client: ClientDetail; pl
   </div>;
 }
 
-function Clients({ plans, run, busy, userKey }: { plans: Plan[]; run: Run; busy: boolean; userKey: string }) {
+function Clients({ plans, run, busy, userKey, initialFollowup = "all" }: { plans: Plan[]; run: Run; busy: boolean; userKey: string; initialFollowup?: Followup }) {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+  const [followup, setFollowup] = useState<Followup>(initialFollowup);
   const [selected, setSelected] = useState<string | null>(null);
   const detailHeading = useRef<HTMLHeadingElement>(null);
   const selectedButton = useRef<HTMLButtonElement | null>(null);
@@ -194,15 +240,18 @@ function Clients({ plans, run, busy, userKey }: { plans: Plan[]; run: Run; busy:
     if (selected) detailHeading.current?.focus();
     else selectedButton.current?.focus();
   }, [selected]);
-  const clients = useQuery({ queryKey: ["saas", "clients", userKey, query, page], queryFn: ({ signal }) =>
-    saasGet<{ items: Client[]; total: number; limit: number }>(`/platform/clients?q=${encodeURIComponent(query)}&page=${page}`, signal), retry: false });
+  const clients = useQuery({ queryKey: ["saas", "clients", userKey, query, page, followup], queryFn: ({ signal }) =>
+    saasGet<{ items: Client[]; total: number; limit: number }>(`/platform/clients?q=${encodeURIComponent(query)}&page=${page}&followup=${followup}`, signal), retry: false, refetchInterval: 60_000, refetchIntervalInBackground: false });
   const detail = useQuery({ queryKey: ["saas", "client", userKey, selected], queryFn: ({ signal }) => saasGet<ClientDetail>(`/platform/clients/${selected}`, signal), enabled: Boolean(selected), retry: false });
   return <div className={`saas-client-layout${selected ? " has-selection" : ""}`}><section className="saas-card saas-client-index">
     <div className="saas-section-heading"><h2>Entreprises clientes</h2><span className="saas-badge">{clients.data?.total ?? "—"}</span></div>
     <form className="saas-search" role="search" aria-label="Recherche des entreprises" onSubmit={e => { e.preventDefault(); setQuery(search); setPage(1); }}><div className="saas-search-field"><Search size={16} aria-hidden="true" /><input aria-label="Rechercher une entreprise" value={search} onChange={e => setSearch(e.target.value)} placeholder="Entreprise ou identifiant" />{(search || query) && <IconAction icon={X} label="Effacer la recherche" onClick={() => { setSearch(""); setQuery(""); setPage(1); }} />}</div><IconAction icon={Search} label="Rechercher" type="submit" /></form>
+    <label className="saas-followup-filter">Suivi commercial<select value={followup} onChange={e => { setFollowup(e.target.value as Followup); setPage(1); setSelected(null); }}>
+      <option value="all">Toutes les entreprises</option><option value="awaiting">En attente de souscription</option><option value="renewal">Échéances à 30 jours</option><option value="expired">Échéances dépassées</option><option value="pending">Appels à régler</option><option value="declared">Paiements à vérifier</option>
+    </select></label>
     {clients.isLoading && <p className="saas-muted">Chargement…</p>}{clients.isError && <p role="alert">Impossible de charger la liste.</p>}
     <div className="saas-client-list">{clients.data?.items.map(client => <button type="button" key={client.id} disabled={!client.manageable} aria-pressed={selected === client.id} onClick={event => { selectedButton.current = event.currentTarget; setSelected(client.id); }} className={`saas-client-row ${selected === client.id ? "is-selected" : ""}`}>
-      <div className="saas-client-icon"><Building2 size={16} aria-hidden="true" /></div><div className="saas-client-copy"><strong>{client.name}</strong><small>{client.slug} · {client.activeUsers} comptes</small><Status status={client.license.status} label={client.manageable ? licenseLabels[client.license.status] : "Propriétaire · protégé"} /></div><ChevronRight className="saas-client-chevron" size={16} aria-hidden="true" />
+      <div className="saas-client-icon"><Building2 size={16} aria-hidden="true" /></div><div className="saas-client-copy"><strong>{client.name}</strong><small>{client.slug} · {client.activeUsers} comptes</small><Status status={client.license.status} label={client.manageable ? licenseDisplayLabel(client.license) : "Propriétaire · protégé"} />{client.manageable && client.license.reminder && <small className="saas-reminder"><CalendarClock size={13} aria-hidden="true" />{client.license.reminder.days > 0 ? `Échéance dans ${client.license.reminder.days} j` : "Échéance dépassée"}</small>}</div><ChevronRight className="saas-client-chevron" size={16} aria-hidden="true" />
     </button>)}</div>
     {clients.data && clients.data.items.length === 0 && <p className="saas-empty">Aucune entreprise trouvée.</p>}
     {clients.data && <div className="saas-pagination"><small>Page {page} / {Math.max(1, Math.ceil(clients.data.total / clients.data.limit))}</small><div className="saas-actions"><IconAction icon={ChevronLeft} label="Page précédente" disabled={page <= 1} onClick={() => setPage(p => p - 1)} /><IconAction icon={ChevronRight} label="Page suivante" disabled={page * clients.data.limit >= clients.data.total} onClick={() => setPage(p => p + 1)} /></div></div>}
@@ -217,20 +266,23 @@ export default function SaasPage({ standalone = false }: { standalone?: boolean 
   const { user, logout } = useAuth();
   const account = useSaasAccount();
   const client = useQueryClient();
-  const [tab, setTab] = useState<"mine" | "clients" | "plans">("mine");
+  const [tab, setTab] = useState<"mine" | "clients" | "plans" | "finance">("mine");
+  const [clientFollowup, setClientFollowup] = useState<Followup>("all");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ error: boolean; text: string } | null>(null);
   const userKey = `${user?.tenantId}:${user?.id}`;
   const invoices = useQuery({ queryKey: ["saas", "invoices", userKey], queryFn: ({ signal }) => saasGet<Invoice[]>("/invoices", signal),
     enabled: Boolean(account.data?.admin && !account.data.owner && tab === "mine"), retry: false });
   const plans = useQuery({ queryKey: ["saas", "plans", userKey], queryFn: ({ signal }) => saasGet<Plan[]>("/platform/plans", signal),
-    enabled: Boolean(account.data?.operator && tab !== "mine"), retry: false });
+    enabled: Boolean(account.data?.operator && (tab === "clients" || tab === "plans")), retry: false });
   const run: Run = async (action, text) => {
     if (busy) return false;
     setBusy(true); setNotice(null);
     try { await action(); setNotice({ error: false, text }); await client.invalidateQueries({ queryKey: ["saas"] }); return true; }
     catch (error) {
-      const message = (error as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message;
+      const response = (error as { response?: { status?: number; data?: { error?: { message?: string } } } })?.response;
+      if (response?.status === 409) await client.invalidateQueries({ queryKey: ["saas"] });
+      const message = response?.data?.error?.message;
       setNotice({ error: true, text: message ?? "Impossible d'effectuer cette opération. Veuillez réessayer." }); return false;
     } finally { setBusy(false); }
   };
@@ -240,10 +292,11 @@ export default function SaasPage({ standalone = false }: { standalone?: boolean 
       <IconAction icon={LogOut} label="Déconnexion" onClick={() => void logout()} /></header>}
     <div className="saas-content">
       {account.isLoading ? <div className="saas-card saas-empty" role="status">Chargement de l'abonnement…</div> : account.isError || !account.data ? <div className="saas-card saas-empty"><p>Informations d'abonnement indisponibles.</p><button className="saas-secondary" onClick={() => void account.refetch()}><RefreshCw size={16} aria-hidden="true" /> Réessayer</button></div> : <>
-        {account.data.license.blocked && <div className="saas-alert" role="status"><CircleAlert size={16} aria-hidden="true" /><div><strong>Accès métier suspendu</strong><p>Vos données sont conservées. {account.data.admin ? "Régularisez l'abonnement auprès de votre fournisseur." : "Contactez l'administrateur de votre entreprise."}</p></div></div>}
+        {account.data.license.blocked && <div className="saas-alert" role="status"><CircleAlert size={16} aria-hidden="true" /><div><strong>{account.data.license.awaitingSubscription && account.data.license.status !== "SUSPENDED" ? "Activez votre abonnement" : "Accès métier suspendu"}</strong><p>Vos données sont conservées. {account.data.admin ? account.data.license.awaitingSubscription && account.data.license.status !== "SUSPENDED" ? "Choisissez une offre ou contactez votre fournisseur pour demander un essai." : "Régularisez l'abonnement auprès de votre fournisseur." : "Contactez l'administrateur de votre entreprise."}</p></div></div>}
         {account.data.operator && <nav className="saas-tabs" aria-label="Gestion commerciale">
           <button type="button" className={tab === "mine" ? "active" : ""} aria-pressed={tab === "mine"} onClick={() => setTab("mine")}><Wallet size={16} aria-hidden="true" /> {account.data.owner ? "Vue d’ensemble" : "Mon abonnement"}</button>
-          <button type="button" className={tab === "clients" ? "active" : ""} aria-pressed={tab === "clients"} onClick={() => setTab("clients")}><Building2 size={16} aria-hidden="true" /> Entreprises</button>
+          <button type="button" className={tab === "finance" ? "active" : ""} aria-pressed={tab === "finance"} onClick={() => setTab("finance")}><Receipt size={16} aria-hidden="true" /> Finances</button>
+          <button type="button" className={tab === "clients" ? "active" : ""} aria-pressed={tab === "clients"} onClick={() => { setClientFollowup("all"); setTab("clients"); }}><Building2 size={16} aria-hidden="true" /> Entreprises</button>
           <button type="button" className={tab === "plans" ? "active" : ""} aria-pressed={tab === "plans"} onClick={() => setTab("plans")}><CreditCard size={16} aria-hidden="true" /> Offres</button>
         </nav>}
         {account.data.operator && tab === "mine" && <CommercialSummary userKey={userKey} />}
@@ -255,14 +308,15 @@ export default function SaasPage({ standalone = false }: { standalone?: boolean 
         </section> : tab === "mine" || !account.data.operator ? <div className="saas-stack">
           {account.data.operator && <h2>Mon abonnement</h2>}
           <LicenseCards license={account.data.license} activeUsers={account.data.activeUsers} />
+          {account.data.selfService && account.data.admin && invoices.isSuccess && <SubscriptionOffers userKey={userKey} invoices={invoices.data} activeUsers={account.data.activeUsers} run={run} busy={busy} />}
           {account.data.supportContact && <section className="saas-card"><h3>Contact commercial</h3><p>{account.data.supportContact}</p></section>}
           {account.data.admin && account.data.paymentInstructions && <section className="saas-card"><h3>Modalités de règlement</h3><p className="saas-payment-instructions">{account.data.paymentInstructions}</p></section>}
           {account.data.admin && <><div className="saas-section-heading"><h2>Appels de paiement et règlements</h2><span className="saas-muted">GNF</span></div>
             {invoices.isLoading ? <p>Chargement…</p> : invoices.isError ? <p role="alert">Impossible de charger les appels de paiement.</p> : <InvoiceList invoices={invoices.data ?? []} platform={false} run={run} busy={busy} />}
             {account.data.license.status === "LEGACY" && <details className="saas-card saas-disclosure"><summary>Identifiants techniques du compte</summary><p>Entreprise : <code>{account.data.tenant.id}</code></p><p>Compte : <code>{user?.id}</code></p></details>}
           </>}
-        </div> : plans.isError ? <p role="alert">Impossible de charger le catalogue des offres.</p> : plans.isLoading ? <p>Chargement…</p> :
-          tab === "plans" ? <Plans plans={plans.data ?? []} run={run} busy={busy} /> : <Clients plans={plans.data ?? []} run={run} busy={busy} userKey={userKey} />}
+        </div> : tab === "finance" && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement des finances.</p>}><SaasFinancePanel userKey={userKey} onRenewals={() => { setClientFollowup("renewal"); setTab("clients"); }} /></Suspense> : plans.isError ? <p role="alert">Impossible de charger le catalogue des offres.</p> : plans.isLoading ? <p>Chargement…</p> :
+          tab === "plans" ? <div className="saas-stack"><CommercialRulesPanel userKey={userKey} run={run} busy={busy} /><Plans plans={plans.data ?? []} run={run} busy={busy} /></div> : <Clients plans={plans.data ?? []} run={run} busy={busy} userKey={userKey} initialFollowup={clientFollowup} />}
       </>}
     </div>
   </Container>;

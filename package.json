@@ -15,6 +15,7 @@
         "test": "tsx --test apps/api/test/*.test.ts apps/web/test/*.test.ts",
         "saas:prepare-owner": "tsx apps/api/src/scripts/prepare-saas-owner.ts",
         "recette:ui": "tsx apps/web/test/recette-fixture.ts",
+        "recette:saas": "tsx apps/web/test/start-saas-recette.ts",
         "check": "npm run typecheck && npm run lint --workspace=@fades/web && npm test && npm run build"
     },
     "engines": {

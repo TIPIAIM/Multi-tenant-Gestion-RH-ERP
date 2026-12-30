@@ -209,7 +209,6 @@ import {
       navigationGroups.push({ label: "Commercial", items: [{
         label: saasAccount.data.operator ? "Administration SaaS" : "Abonnement",
         to: "/abonnement", icon: CreditCard, roles: ["TENANT_ADMIN"], available: true,
-        ...(saasAccount.data.license.status === "GRACE" ? { badge: "!" } : {}),
       }] });
     }
     const visibleNavigationGroups = searchNavigationGroups(navigationGroups, moduleQuery);
@@ -363,11 +362,14 @@ import {
                       const isCommunications = item.to === "/piece-transfers";
                       const module = noticeModule(item.to);
                       const notices = module ? noticeData?.[module] : undefined;
+                      // A due date is an actionable commercial reminder, not an unread message.
+                      const subscriptionReminder = item.to === "/abonnement" && user.role === "TENANT_ADMIN" && !saasAccount.data?.operator
+                        ? saasAccount.data?.license.reminder : null;
                       // For agents, use the existing personal-task unread source, not a duplicate activity counter.
                       const count = module === "tasks" && user.role === "AGENT"
                         ? (showNotificationPopups && publishedSettings?.featureFlags.tasks && !taskPopups.isError ? unreadTaskCount(taskPopups.data) : 0)
                         : notices?.unread ?? 0;
-                      const moduleLabel = count > 0 ? `${item.label} · ${count} notification${count > 1 ? "s" : ""} non lue${count > 1 ? "s" : ""}` : item.label;
+                      const moduleLabel = subscriptionReminder ? `${item.label} · ${subscriptionReminder.days > 0 ? `échéance dans ${subscriptionReminder.days} jours` : "échéance dépassée"}` : count > 0 ? `${item.label} · ${count} notification${count > 1 ? "s" : ""} non lue${count > 1 ? "s" : ""}` : item.label;
 
                       return (
                         <NavLink
@@ -378,7 +380,7 @@ import {
                           aria-label={isCommunications ? `${item.label} · ${notificationLabel}` : moduleLabel}
                           title={isCommunications ? notificationLabel : moduleLabel}
                           className={({ isActive }) =>
-                            `dashboard-nav-link ${isCommunications || count > 0 ? "dashboard-communications-link" : ""} ${
+                            `dashboard-nav-link ${isCommunications || count > 0 || subscriptionReminder ? "dashboard-communications-link" : ""} ${
                               isActive ? "is-active" : ""
                             }`
                           }
@@ -399,6 +401,7 @@ import {
                               <span className="dashboard-communication-count">{count > 99 ? "99+" : count}</span>
                             </span>
                           )}
+                          {subscriptionReminder && <span className="dashboard-communication-status dashboard-module-notice has-unread" aria-hidden="true"><span className="dashboard-communication-count">!</span></span>}
                         </NavLink>
                       );
                     })}
