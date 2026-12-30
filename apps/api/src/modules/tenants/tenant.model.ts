@@ -107,7 +107,7 @@ import mongoose, {
           dashboard: Boolean, organisation: Boolean, agents: Boolean, users: Boolean, files: Boolean,
           "piece-transfers": Boolean, tasks: Boolean, roadmaps: Boolean, payroll: Boolean, attendance: Boolean,
           leaves: Boolean, reports: Boolean, evaluations: Boolean, attestations: Boolean, certificats: Boolean,
-          trainings: Boolean, recruitment: Boolean, settings: Boolean, audit: Boolean, backups: Boolean,
+          trainings: Boolean, recruitment: Boolean, settings: Boolean, audit: Boolean, backups: Boolean, abonnement: Boolean,
         }, { _id: false }),
         default: undefined,
       },

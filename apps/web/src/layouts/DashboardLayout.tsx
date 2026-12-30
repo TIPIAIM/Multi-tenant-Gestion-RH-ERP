@@ -210,8 +210,12 @@ import {
       return null;
     }
     const accountRoleLabel = saasAccount.data?.owner ? "Propriétaire SaaS" : roleLabels[user.role];
-    const navigationGroups = getAccessibleNavigationGroups(user.role, publishedSettings?.featureFlags, saasAccount.data?.modules);
-    if ((user.role === "TENANT_ADMIN" || navigationGroups.length === 0) && saasAccount.data) {
+    const navigationGroups = getAccessibleNavigationGroups(user.role, publishedSettings?.featureFlags, saasAccount.data?.modules)
+      .filter(group => group.label !== "Commercial" || Boolean(saasAccount.data))
+      .map(group => group.label === "Commercial" && saasAccount.data?.operator
+        ? { ...group, items: group.items.map(item => ({ ...item, label: "Administration SaaS" })) } : group);
+    const hasSubscription = navigationGroups.some(group => group.items.some(item => item.to === "/abonnement"));
+    if (!hasSubscription && saasAccount.data && (saasAccount.data.operator || (navigationGroups.length === 0 && isModuleAllowedForPath("/abonnement", saasAccount.data.modules)))) {
       navigationGroups.push({ label: "Commercial", items: [{
         label: saasAccount.data.operator ? "Administration SaaS" : "Abonnement",
         to: "/abonnement", icon: CreditCard, roles: [user.role], available: true,

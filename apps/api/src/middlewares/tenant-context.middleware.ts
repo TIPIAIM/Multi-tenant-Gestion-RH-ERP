@@ -3,7 +3,7 @@ import { env } from "../config/env.js";
 import { AppError } from "../core/errors/app-error.js";
 import { TenantModel } from "../modules/tenants/tenant.model.js";
 import { assertManagedModuleAccess, managedModuleForApiPath, isModuleAllowed } from "../modules/saas/saas-module-access.policy.js";
-import { isBillingRecoveryRoute, licenseBlocksAccess } from "../modules/saas/saas-policy.js";
+import { isBillingRecoveryRoute, isSaasOperator, licenseBlocksAccess } from "../modules/saas/saas-policy.js";
 
 export const tenantSlugCookieName = "fades_tenant_slug";
 
@@ -49,7 +49,8 @@ export const tenantContextMiddleware: RequestHandler = async (
       const sharedPayrollMarks = managedModule === "settings" && ["GET", "HEAD"].includes(request.method) &&
         /^\/api\/v1\/settings\/document-marks(?:\/(?:stamp|signature))?\/?$/i.test(request.originalUrl.split("?")[0]!) &&
         isModuleAllowed("payroll", tenant.saasModuleAccess);
-      if (managedModule && !sharedPayrollMarks) assertManagedModuleAccess(managedModule, tenant.saasModuleAccess);
+      const billingRecovery = managedModule === "abonnement" && (licenseBlocksAccess(tenant.saasLicense) || isSaasOperator(request.auth));
+      if (managedModule && !sharedPayrollMarks && !billingRecovery) assertManagedModuleAccess(managedModule, tenant.saasModuleAccess);
       request.tenant = tenant;
       next();
       return;

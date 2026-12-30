@@ -4,6 +4,7 @@ import { once } from "node:events";
 import express from "express";
 import mongoose, { Types, type ClientSession } from "mongoose";
 import { effectiveModuleAccess, managedModules, managedModuleForApiPath, moduleAccessChange, isModuleAllowed, type ModuleAccessOverrides } from "../src/modules/saas/saas-module-access.policy.js";
+import { trialLicense, type SaasLicense } from "../src/modules/saas/saas-policy.js";
 
 test("manual backups are denied by default while existing business modules retain their access", () => {
   assert.equal(effectiveModuleAccess().backups, false);
@@ -15,7 +16,14 @@ test("manual backups are denied by default while existing business modules retai
   assert.equal(managedModuleForApiPath("/api/v1/saas/platform/supervision/backups"), undefined);
   assert.equal(managedModuleForApiPath("/api/v1/backups-other"), undefined);
   assert.equal(moduleAccessChange.safeParse({ module: "backups", enabled: true, revision: 0, reason: "Accord" }).success, true);
-    assert.equal(managedModules.length, 20);
+  assert.equal(managedModules.length, 21);
+  assert.equal(effectiveModuleAccess().abonnement, true);
+  assert.equal(managedModuleForApiPath("/api/v1/saas/invoices/123/receipt"), "abonnement");
+  assert.equal(managedModuleForApiPath("/api/v1/saas/subscription-options"), "abonnement");
+  assert.equal(managedModuleForApiPath("/api/v1/saas/subscription"), "abonnement");
+  assert.equal(managedModuleForApiPath("/api/v1/saas/me"), undefined);
+  assert.equal(managedModuleForApiPath("/api/v1/saas/support/tickets"), undefined);
+  assert.equal(managedModuleForApiPath("/api/v1/saas/service/bulletin"), undefined);
   for (const module of managedModules) {
     assert.equal(moduleAccessChange.safeParse({ module, enabled: false, revision: 0, reason: "Accord" }).success, true);
     assert.equal(isModuleAllowed(module, { [module]: false }), false);
@@ -42,7 +50,7 @@ test("HTTP owner-only permissions are isolated, revision-checked, audited, and a
   const { TenantModel } = await import("../src/modules/tenants/tenant.model.js");
   const { SaasEventModel } = await import("../src/modules/saas/saas.models.js");
   const oid = (c: string) => new Types.ObjectId(c.repeat(24));
-  type Row = { _id: Types.ObjectId; name: string; slug: string; status: string; saasInternal?: boolean; saasModuleRevision?: number; saasModuleAccess?: ModuleAccessOverrides };
+  type Row = { _id: Types.ObjectId; name: string; slug: string; status: string; saasInternal?: boolean; saasModuleRevision?: number; saasModuleAccess?: ModuleAccessOverrides; saasLicense?: SaasLicense };
   const owner: Row = { _id: oid("1"), name: "Owner", slug: "owner", status: "ACTIVE", saasInternal: true };
   const delegate: Row = { _id: oid("2"), name: "Delegate", slug: "delegate", status: "ACTIVE" };
   const a: Row = { _id: oid("3"), name: "Client A", slug: "a", status: "ACTIVE" };
@@ -84,7 +92,7 @@ test("HTTP owner-only permissions are isolated, revision-checked, audited, and a
     next();
   });
   app.use("/api/v1/saas/platform/module-access", tenantContextMiddleware, saasModuleAccessRouter);
-  for (const path of ["/api/v1/backups", "/api/v1/payroll", "/api/v1/tasks"]) app.use(path, tenantContextMiddleware, (_req, res) => res.json({ success: true }));
+  for (const path of ["/api/v1/backups", "/api/v1/payroll", "/api/v1/tasks", "/api/v1/saas/invoices", "/api/v1/saas/subscription-options", "/api/v1/saas/subscription", "/api/v1/saas/me", "/api/v1/saas/support/tickets"]) app.use(path, tenantContextMiddleware, (_req, res) => res.json({ success: true }));
   app.use((error: { statusCode?: number; code?: string }, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     res.status(error.statusCode ?? 400).json({ error: { code: error.code } });
   });
@@ -126,11 +134,31 @@ test("HTTP owner-only permissions are isolated, revision-checked, audited, and a
   assert.equal((await call("/tasks", "b")).status, 200);
   assert.equal((await patch(a._id, true, 4, "tasks")).status, 200);
   assert.equal((await call("/tasks", "a")).status, 200);
-  assert.equal(audit.length, 5);
+  assert.equal((await call("/saas/invoices", "a")).status, 200);
+  assert.equal((await patch(a._id, false, 5, "abonnement")).status, 200);
+  assert.equal((await call("/saas/invoices", "a")).status, 403);
+  assert.equal((await call("/saas/invoices/example/receipt", "a")).status, 403);
+  assert.equal((await call("/saas/subscription-options", "a")).status, 403);
+  assert.equal((await call("/saas/subscription", "a", "POST", {})).status, 403);
+  assert.equal((await call("/saas/invoices", "b")).status, 200);
+  assert.equal((await call("/saas/invoices", "owner")).status, 200);
+  assert.equal((await call("/saas/me", "a")).status, 200);
+  assert.equal((await call("/saas/support/tickets", "a")).status, 200);
+  assert.equal((await call("/tasks", "a")).status, 200);
+  a.saasLicense = trialLicense(0, 1, new Date("2024-01-01"));
+  assert.equal((await call("/tasks", "a")).status, 402);
+  assert.equal((await call("/saas/invoices", "a")).status, 200);
+  assert.equal((await call("/saas/subscription-options", "a")).status, 200);
+  assert.equal((await call("/saas/subscription", "a", "POST", {})).status, 200);
+  delete a.saasLicense;
+  assert.equal((await call("/saas/invoices", "a")).status, 403);
+  assert.equal((await patch(a._id, true, 6, "abonnement")).status, 200);
+  assert.equal((await call("/saas/invoices", "a")).status, 200);
+  assert.equal(audit.length, 7);
   assert.equal((await call(route + "/" + a._id + "/history", "a")).status, 403);
   const history = await call(route + "/" + a._id + "/history", "owner");
   assert.equal(history.status, 200);
-  assert.equal((await history.json()).data.length, 5);
+  assert.equal((await history.json()).data.length, 7);
   const otherHistory = await call(route + "/" + b._id + "/history", "owner");
   assert.equal(otherHistory.status, 200);
   assert.equal((await otherHistory.json()).data.length, 0);

@@ -32,6 +32,7 @@ const descriptions: Record<ManagedModule, string> = {
   settings: "Configuration et publication des réglages.",
   audit: "Consultation du journal de sécurité, sans interrompre la journalisation.",
   backups: "Création, import, téléchargement et restauration manuels.",
+  abonnement: "Gestion de l'abonnement, des offres et des factures. La régularisation reste accessible si la licence est bloquée.",
 };
 const groups = getNavigationGroups("TENANT_ADMIN");
 const labels = Object.fromEntries(groups.flatMap(group => group.items.map(item => {

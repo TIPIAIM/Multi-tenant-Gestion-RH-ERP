@@ -31,6 +31,7 @@ const PieceTransfersPage = lazy(() => import("../../pages/piece-transfers/PieceT
 const CreateWorkspacePage = lazy(() => import("../../pages/public/CreateWorkspacePage"));
 const ChangePasswordPage = lazy(() => import("../../pages/auth/ChangePasswordPage"));
 const SaasPage = lazy(() => import("../../pages/saas/SaasPage"));
+const SaasRestrictedPage = lazy(() => import("../../pages/saas/SaasRestrictedPage"));
 const SaasAccessGate = lazy(() => import("../../features/saas/SaasAccessGate"));
 
 export default function AppRouter() {
@@ -54,6 +55,7 @@ export default function AppRouter() {
 
       <Route element={<ProtectedRoute />}>
         <Route element={<SaasAccessGate />}>
+        <Route path="/acces-restreint" element={<SaasRestrictedPage />} />
         <Route element={<DashboardLayout />}>
           <Route path="/abonnement" element={<SaasPage />} />
           <Route element={<ModuleRoute />}>

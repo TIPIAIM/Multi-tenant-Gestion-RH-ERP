@@ -5,7 +5,7 @@ import { modulePath } from "./module-path";
 import { featureForPath } from "../features/settings/module-access";
 import type { FeatureFlagSettings } from "../features/settings/settings.types";
 import { isModuleAllowedForPath, type ModuleAccess } from "../features/saas/module-access";
-import { Files, DatabaseBackup, FileBadge, FileCheck2, ShieldCheck } from "lucide-react";
+import { Files, DatabaseBackup, FileBadge, FileCheck2, ShieldCheck, CreditCard } from "lucide-react";
 
 export type NavigationItem={label:string;to:string;icon:LucideIcon;roles:readonly UserRole[];available:boolean;badge?:string};
 export type NavigationGroup={label:string;items:NavigationItem[]};
@@ -60,6 +60,7 @@ const navigationGroups:NavigationGroup[]=[
 },
 ]
 },
+ {label:"Commercial",items:[{label:"Abonnement",to:"/abonnement",icon:CreditCard,roles:["TENANT_ADMIN"],available:true}]},
 ];
 export function getNavigationGroups(role:UserRole):NavigationGroup[]{return navigationGroups.map(group=>({...group,items:group.items.filter(item=>item.roles.includes(role))})).filter(group=>group.items.length>0);}
 
@@ -77,5 +78,5 @@ export function getAccessibleNavigationGroups(role: UserRole, flags?: FeatureFla
 }
 
 export function firstAvailableModule(role: UserRole, flags?: FeatureFlagSettings, access?: Partial<ModuleAccess>) {
-  return getAccessibleNavigationGroups(role, flags, access)[0]?.items[0]?.to ?? "/abonnement";
+  return getAccessibleNavigationGroups(role, flags, access)[0]?.items[0]?.to ?? (isModuleAllowedForPath("/abonnement", access) ? "/abonnement" : "/acces-restreint");
 }
