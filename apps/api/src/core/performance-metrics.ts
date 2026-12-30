@@ -1,5 +1,6 @@
 import { monitorEventLoopDelay, performance } from "node:perf_hooks";
 import { performanceConfig } from "../config/performance.js";
+import type { PerformanceSample } from "./supervision-telemetry.js";
 
 // Fixed histogram: constant memory, regardless of request volume or tenant count.
 const bounds = [5, 10, 25, 50, 100, 200, 300, 500, 750, 1000, 2000, 3000, 5000, 10000, 30000, 60000];
@@ -74,7 +75,7 @@ export class RequestMetrics {
 
 export const requestMetrics = new RequestMetrics();
 
-export function startPerformanceMonitoring(): () => void {
+export function startPerformanceMonitoring(onSample?: (sample: PerformanceSample) => void): () => void {
   const interval = performanceConfig().metricsIntervalMs;
   const loop = monitorEventLoopDelay({ resolution: 20 });
   loop.enable();
@@ -89,13 +90,17 @@ export function startPerformanceMonitoring(): () => void {
     const memory = process.memoryUsage();
     const mb = (bytes: number) => Math.round(bytes / 1048576 * 10) / 10;
     const stats = requestMetrics.snapshotAndReset();
-    console.log(JSON.stringify({
-      event: "api_performance", intervalSeconds: Math.round(elapsedMs / 1000),
+    const limit = process.constrainedMemory?.() ?? 0;
+    const sample = {
+      at: new Date().toISOString(), intervalSeconds: Math.round(elapsedMs / 1000),
       ...stats, requestsPerSecond: Math.round(stats.completed / elapsedMs * 10000) / 10,
       rssMb: mb(memory.rss), heapUsedMb: mb(memory.heapUsed), externalMb: mb(memory.external),
       cpuPercentOneCore: Math.round((cpu.user + cpu.system) / elapsedMs / 10),
       eventLoopP95Ms: Math.round(loop.percentile(95) / 1e6),
-    }));
+      memoryLimitMb: limit > 0 ? mb(limit) : null,
+    };
+    console.log(JSON.stringify({ event: "api_performance", ...sample }));
+    try { onSample?.(sample); } catch { console.warn("[Supervision] Mesure non enregistree."); }
     loop.reset();
   }, interval);
   timer.unref();

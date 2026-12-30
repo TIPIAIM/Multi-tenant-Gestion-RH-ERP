@@ -1,0 +1,49 @@
+/* Compact, mobile-first financial workspace. Keep the existing SaaS palette and tokens. */
+.saas-finance { --finance-radius: 6px 0 6px 0; --finance-cost: #a96e26; min-width: 0; }
+.saas-finance :is(.saas-card,.saas-finance-open,.saas-finance-table-wrap,.saas-primary,.saas-secondary,.saas-icon-btn,input,select,.saas-cost-form) { border-radius: var(--finance-radius); }
+.saas-finance .saas-stat { min-height: 74px; gap: 4px; padding: 10px; }
+.saas-finance .saas-stat-value { font-size: clamp(14px, 1.6vw, 18px); font-variant-numeric: tabular-nums; }
+.saas-finance .saas-stat-icon { width: 24px; height: 24px; border-radius: var(--finance-radius); }
+.saas-finance .saas-stat-icon > svg { width: 14px; height: 14px; }
+.saas-finance-nav { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; padding: 4px; border: 1px solid var(--ui-border); border-radius: var(--finance-radius); background: var(--ui-surface); }
+.saas-finance-nav button { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: 36px; padding: 5px 3px; border: 1px solid transparent; border-radius: var(--finance-radius); background: transparent; color: var(--ui-muted); font: inherit; font-size: var(--ui-font-label); font-weight: 600; cursor: pointer; }
+.saas-finance-nav button.active { color: var(--ui-navy); background: var(--ui-subtle); border-color: var(--ui-border); }
+.saas-finance-nav button:focus-visible,.saas-finance-company:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
+.saas-finance-nav button svg { flex: 0 0 15px; }
+.saas-operating-stats { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,160px),1fr)); gap: var(--ui-space-2); }
+.saas-operating-stats .saas-card { box-shadow: none; }
+.saas-finance-chart-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: var(--ui-font-meta); color: var(--ui-muted); }
+.saas-finance-chart-legend span { display: flex; gap: 5px; align-items: center; }
+.saas-finance-chart-legend i { width: 9px; height: 9px; border-radius: 2px; flex: none; }
+.saas-chart-ht { background: var(--ui-primary); }
+.saas-chart-cost { background: var(--finance-cost); }
+.saas-comparison-chart { min-width: 0; gap: 3px; }
+.saas-comparison-track { display: flex; align-items: end; justify-content: center; gap: 2px; width: min(100%,42px); height: 98px; min-width: 0; border-bottom: 1px solid var(--ui-border); }
+.saas-comparison-track > span { display: block; width: min(9px, 45%); border-radius: 3px 0 0 0; min-height: 0; }
+.saas-finance-categories { display: grid; min-width: 0; gap: 0; }
+.saas-finance-categories > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; border-bottom: 1px solid var(--ui-border); padding: 8px 0; font-size: var(--ui-font-label); }
+.saas-finance-categories > div:last-child { border-bottom: 0; }
+.saas-finance-categories strong,.saas-finance-number { font-variant-numeric: tabular-nums; }
+.saas-finance-categories small,.saas-finance-table th small { display: block; font-weight: 400; margin-top: 3px; }
+.saas-finance-negative { color: var(--saas-danger, #a33434); }
+.saas-finance-success { color: var(--saas-success, #067148); }
+.saas-finance .saas-finance-filters { grid-template-columns: repeat(auto-fit,minmax(min(100%,132px),1fr)); }
+.saas-finance .saas-finance-filters .saas-search { grid-column: 1 / -1; }
+.saas-finance .saas-finance-table :is(th,td) { padding: 6px 8px; }
+.saas-finance .saas-finance-table tbody tr:hover { background: var(--ui-subtle); }
+.saas-finance .saas-finance-ledger { min-width: 760px; }
+.saas-finance .saas-cost-table { min-width: 660px; }
+.saas-finance-company { border: none; background: none; color: var(--tenant-link,var(--ui-primary)); text-align: left; padding: 0; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font: inherit; min-height: 28px; }
+.saas-finance-company svg { flex-shrink: 0; }
+.saas-finance-company:disabled { cursor: default; color: var(--ui-muted); }
+.saas-cost-form { background: var(--ui-subtle); border: 1px solid var(--ui-border); padding: 12px; }
+.saas-cost-form .saas-finance-cost-fields { gap: 8px 12px; }
+.saas-cost-actions { flex-wrap: nowrap; justify-content: flex-end; }
+.saas-cost-table td:nth-child(4) { max-width: 180px; white-space: normal; overflow-wrap: anywhere; }
+@container (min-width: 680px) {
+  .saas-finance-nav { width: max-content; max-width: 100%; grid-template-columns: repeat(3,minmax(124px,1fr)); }
+  .saas-finance .saas-finance-filters .saas-search { grid-column: auto; }
+  .saas-comparison-track { height: 132px; }
+  .saas-cost-form { padding: 14px; }
+}
+@media (pointer: coarse) { .saas-finance-nav button { min-height: 44px; } .saas-finance-company { min-height: 44px; } }

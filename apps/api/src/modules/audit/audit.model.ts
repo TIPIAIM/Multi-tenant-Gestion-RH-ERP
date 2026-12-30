@@ -11,6 +11,7 @@ const schema = new Schema<AuditRecord>({
 schema.index({tenantId:1, occurredAt:-1, _id:-1});
 schema.index({tenantId:1, module:1, occurredAt:-1, _id:-1});
 schema.index({tenantId:1, actorId:1, occurredAt:-1, _id:-1});
+schema.index({occurredAt:-1, _id:-1});
 // Opt-in retention: no automatic deletion until the operator chooses a period.
 const retention = Number(process.env.AUDIT_RETENTION_DAYS ?? 0);
 if (Number.isInteger(retention) && retention >= 30 && retention <= 3650)

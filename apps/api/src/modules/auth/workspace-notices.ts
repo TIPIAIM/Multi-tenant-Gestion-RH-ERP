@@ -1,3 +1,4 @@
+import { isModuleAllowed } from "../saas/saas-module-access.policy.js";
 import { Router, type RequestHandler } from "express";
 import mongoose, { Schema, Types } from "mongoose";
 import { requireAuth } from "../../middlewares/auth.middleware.js";
@@ -19,6 +20,9 @@ const noticeSchema = new Schema({
   directionId: Schema.Types.ObjectId,
   serviceId: Schema.Types.ObjectId,
   recipientAgentId: Schema.Types.ObjectId,
+  resourceId: Schema.Types.ObjectId,
+  resourceKind: String,
+  resourceVersion: Date,
   module: { type: String, required: true },
   title: { type: String, required: true },
   createdAt: { type: Date, default: Date.now, expires: retention },
@@ -32,9 +36,19 @@ const readSchema = new Schema({
 });
 readSchema.index({ tenantId: 1, userId: 1, module: 1 }, { unique: true });
 const Read = mongoose.model("WorkspaceNoticeRead", readSchema);
+// Individual acknowledgements preserve older, undisplayed notifications.
+const itemReadSchema = new Schema({
+  tenantId: { type: Schema.Types.ObjectId, required: true },
+  userId: { type: Schema.Types.ObjectId, required: true },
+  noticeId: { type: Schema.Types.ObjectId, required: true },
+  expiresAt: { type: Date, required: true },
+});
+itemReadSchema.index({ noticeId: 1, tenantId: 1, userId: 1 }, { unique: true });
+itemReadSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+const ItemRead = mongoose.model("WorkspaceNoticeItemRead", itemReadSchema);
 
 export async function ensureWorkspaceNoticeIndexes() {
-  await Promise.all([Notice.createIndexes(), Read.createIndexes()]);
+  await Promise.all([Notice.createIndexes(), Read.createIndexes(), ItemRead.createIndexes()]);
 }
 
 async function findProfile(tenantId: Types.ObjectId, userId: string, role: UserRole): Promise<NoticeProfile | null> {
@@ -93,7 +107,7 @@ export function createWorkspaceNoticeMiddleware(write: (event: NoticeEvent) => P
     const json = res.json;
     res.json = function (payload: unknown) {
       failed = Boolean(payload && typeof payload === "object" && "success" in payload && payload.success === false);
-      target = noticeTarget(resource, payload, res.locals.workspaceNoticeTarget);
+      target = noticeTarget(resource, payload, res.locals.workspaceNoticeTarget, { method: req.method, route: req.route?.path, params: req.params });
       return json.call(this, payload);
     };
     res.once("finish", () => {
@@ -128,7 +142,7 @@ workspaceNoticeRouter.get("/", async (req, res) => {
   const snapshot = new Date(Date.now() - 1);
   const queries = modules.flatMap(module => {
     const scope = noticeAudience(module, auth.role, profile);
-    if (!scope || !isModuleEnabled(module, settings)) return [];
+    if (!scope || !isModuleAllowed(module, req.tenant!.saasModuleAccess) || !isModuleEnabled(module, settings)) return [];
     const seen = markers.find(marker => marker.module === module)?.seenThrough ?? new Date(0);
     const seenThrough = new Date(Math.max(+seen, +snapshot - retention * 1000));
     return [{ module, ...scope, createdAt: { $gt: seenThrough, $lte: snapshot } }];
@@ -137,9 +151,14 @@ workspaceNoticeRouter.get("/", async (req, res) => {
   // One indexed aggregation rather than two database operations per sidebar module.
   const rows = await Notice.aggregate<{ _id: NoticeModule; unread: number; items: unknown[] }>([
     { $match: { tenantId, actorId: { $ne: userId }, $or: queries } },
+    { $lookup: {
+      from: ItemRead.collection.name, localField: "_id", foreignField: "noticeId", as: "reader",
+      pipeline: [{ $match: { tenantId, userId } }, { $project: { _id: 1 } }, { $limit: 1 }],
+    } },
+    { $match: { "reader.0": { $exists: false } } },
     { $group: { _id: "$module", unread: { $sum: 1 }, items: { $topN: {
       n: 8, sortBy: { createdAt: -1, _id: -1 },
-      output: { _id: "$_id", actorName: "$actorName", title: "$title", createdAt: "$createdAt" },
+      output: { _id: "$_id", actorName: "$actorName", title: "$title", createdAt: "$createdAt", resourceId: "$resourceId", resourceVersion: "$resourceVersion", resourceKind: "$resourceKind" },
     } } } },
   ]);
   const result = new Map(rows.map(row => [row._id, row]));
@@ -161,7 +180,7 @@ workspaceNoticeRouter.put("/:module/read", async (req, res) => {
     getSettings(tenantId),
     globalRole(auth.role) ? null : findProfile(tenantId, auth.userId, auth.role),
   ]);
-  if (!noticeAudience(module, auth.role, profile) || !isModuleEnabled(module, settings)) return res.sendStatus(403);
+  if (!noticeAudience(module, auth.role, profile) || !isModuleAllowed(module, req.tenant!.saasModuleAccess) || !isModuleEnabled(module, settings)) return res.sendStatus(403);
   // Monotonic, per-user marker: a stale tab cannot hide an event created after its snapshot.
   const filter = { tenantId, userId: new Types.ObjectId(auth.userId), module };
   const update = { $max: { seenThrough: through } };
@@ -173,4 +192,36 @@ workspaceNoticeRouter.put("/:module/read", async (req, res) => {
     await Read.updateOne(filter, update);
   }
   return res.sendStatus(204);
+});
+
+workspaceNoticeRouter.put("/:module/read-items", async (req, res) => {
+  const module = modules.find(key => key === req.params.module);
+  const raw: unknown = req.body?.ids;
+  if (!module || !Array.isArray(raw) || raw.length < 1 || raw.length > 8 ||
+      !raw.every(id => typeof id === "string" && /^[a-f0-9]{24}$/i.test(id))) return res.sendStatus(400);
+  const ids = [...new Set(raw as string[])].map(id => new Types.ObjectId(id));
+  const auth = req.auth!;
+  const tenantId = req.tenant!._id;
+  const userId = new Types.ObjectId(auth.userId);
+  const [settings, profile] = await Promise.all([
+    getSettings(tenantId),
+    globalRole(auth.role) ? null : findProfile(tenantId, auth.userId, auth.role),
+  ]);
+  const scope = noticeAudience(module, auth.role, profile);
+  if (!scope || !isModuleAllowed(module, req.tenant!.saasModuleAccess) || !isModuleEnabled(module, settings)) return res.sendStatus(403);
+  const now = Date.now();
+  const visible = await Notice.find({
+    tenantId, actorId: { $ne: userId }, module, ...scope, _id: { $in: ids },
+    createdAt: { $gt: new Date(now - retention * 1000), $lte: new Date(now) },
+  }).select("_id createdAt").lean().exec();
+  await Promise.all(visible.map(async notice => {
+    const filter = { tenantId, userId, noticeId: notice._id };
+    const update = { $setOnInsert: { expiresAt: new Date(+(notice.createdAt ?? new Date(now)) + retention * 1000) } };
+    try {
+      await ItemRead.updateOne(filter, update, { upsert: true });
+    } catch (error) {
+      if ((error as { code?: number }).code !== 11000) throw error;
+    }
+  }));
+  return res.json({ data: { ids: visible.map(notice => String(notice._id)) } });
 });

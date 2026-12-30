@@ -1,4 +1,6 @@
-import { useMemo, useState, type ChangeEvent, type FormEvent } from "react";
+import { useChangedInputs } from "../../lib/use-changed-inputs";
+import { useNoticeLocation } from "../../features/notifications/use-notice-location";
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Building2,
@@ -100,6 +102,9 @@ export default function OrganizationPage() {
   );
 
   const [formState, setFormState] = useState<UnitFormState>(initialFormState);
+  const [noticeUnitId, setNoticeUnitId] = useState<string | null>(null);
+  const targetUnitId = useNoticeLocation("unit");
+  if (targetUnitId) setNoticeUnitId(targetUnitId);
 
   const organizationQuery = useQuery({
     queryKey: ["organization-tree"],
@@ -112,6 +117,17 @@ export default function OrganizationPage() {
     [organizationQuery.data],
   );
 
+  const noticeParent = noticeUnitId ? directions.find(direction => direction.id === noticeUnitId || direction.services.some(service => service.id === noticeUnitId)) : undefined;
+  if (useChangedInputs([noticeUnitId, noticeParent?.id]) && noticeParent && !expandedDirections.includes(noticeParent.id)) setExpandedDirections(current => [...current, noticeParent.id]);
+  useEffect(() => {
+    if (!noticeUnitId || !noticeParent) return;
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(`organization-unit-${noticeUnitId}`);
+      target?.scrollIntoView({ block: "center", behavior: "auto" });
+      target?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [noticeUnitId, noticeParent]);
   const canManageOrganization = user?.role === "TENANT_ADMIN";
 
   const canDeleteOrganization =
@@ -325,6 +341,7 @@ export default function OrganizationPage() {
 
   return (
     <section className="organization-page">
+      {noticeUnitId && organizationQuery.isSuccess && !noticeParent && <p className="workspace-notice-error" role="alert">Cette unité est indisponible ou inaccessible.</p>}
       <header className="organization-hero">
         <div>
           <h2>
@@ -516,6 +533,8 @@ export default function OrganizationPage() {
               return (
                 <article
                   key={direction.id}
+                  id={`organization-unit-${direction.id}`}
+                  tabIndex={-1}
                   className={`organization-direction-card ${
                     direction.status === "INACTIVE" ? "is-inactive" : ""
                   }`}
@@ -651,6 +670,8 @@ export default function OrganizationPage() {
                         sortedServices.map((service) => (
                           <div
                             key={service.id}
+                            id={`organization-unit-${service.id}`}
+                            tabIndex={-1}
                             className={`organization-service-row ${
                               service.status === "INACTIVE" ? "is-inactive" : ""
                             }`}

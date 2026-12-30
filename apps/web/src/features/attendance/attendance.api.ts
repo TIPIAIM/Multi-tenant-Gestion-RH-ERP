@@ -133,3 +133,8 @@ export async function deleteAttendance(
     `/attendance/${attendanceId}`,
   );
 }
+
+export async function getAttendanceById(id: string, signal?: AbortSignal): Promise<Attendance> {
+  const response = await api.get<ApiSuccess<{ attendance: Attendance }>>(`/attendance/${id}`, { signal });
+  return response.data.data.attendance;
+}

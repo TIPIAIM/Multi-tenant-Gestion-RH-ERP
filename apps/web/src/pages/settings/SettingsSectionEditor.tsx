@@ -1,4 +1,6 @@
 import NumberingPatternEditor from "./NumberingPatternEditor";
+import { useSaasAccount } from "../../features/saas/saas-api";
+import { isFeatureAllowed } from "../../features/saas/module-access";
 import {featureLabels,documentFormats} from "../../features/settings/settings.presentation";
 const BrandingSettingsEditor=lazy(()=>import("./BrandingSettingsEditor"));
 import { Plus, Trash2 } from "lucide-react";
@@ -60,6 +62,7 @@ export default function SettingsSectionEditor({ section, settings, readOnly, onC
     onChange({ ...settings, [key]: value });
   }
 
+  const account = useSaasAccount();
   const disabled = readOnly;
 
   if (section === "institution") {
@@ -329,7 +332,7 @@ export default function SettingsSectionEditor({ section, settings, readOnly, onC
     const patch = (next: Partial<typeof value>) => updateSection("featureFlags", { ...value, ...next });
     const labels=featureLabels;
     return <SectionShell title="Modules de votre organisation" description="Enregistrez puis publiez pour appliquer les accès et la navigation. Une désactivation conserve toutes les données. Les autres sessions se synchronisent automatiquement. La désactivation de Formation et Recrutement bloque aussi leurs accès après publication.">
-      <div className="settings-feature-grid">{(Object.keys(value) as Array<keyof typeof value>).map((key) => <Switch key={key} checked={value[key]} disabled={disabled} onChange={(enabled) => patch({ [key]: enabled })} label={labels[key]} description={value[key] ? "Disponible après publication" : "Désactivé après publication"} />)}</div>
+      <div className="settings-feature-grid">{(Object.keys(value) as Array<keyof typeof value>).map((key) => <Switch key={key} checked={value[key] && isFeatureAllowed(key, account.data?.modules)} disabled={disabled || !isFeatureAllowed(key, account.data?.modules)} onChange={(enabled) => patch({ [key]: enabled })} label={labels[key]} description={!isFeatureAllowed(key, account.data?.modules) ? "Réservé à une autorisation du propriétaire" : value[key] ? "Disponible après publication" : "Désactivé après publication"} />)}</div>
     </SectionShell>;
   }
 

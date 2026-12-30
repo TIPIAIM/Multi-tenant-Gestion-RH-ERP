@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router-dom";
 import { useState } from "react";
 import { isAxiosError } from "axios";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,6 +23,9 @@ const formatDate = (value: string) => new Intl.DateTimeFormat("fr-FR", {
 
 function EmploymentDocuments({ certificate }: { certificate: boolean }) {
   const { user } = useAuth();
+  const [notificationParams, setNotificationParams] = useSearchParams();
+  const requestedDocument = notificationParams.get("document");
+  const documentId = requestedDocument && /^[a-f\d]{24}$/i.test(requestedDocument) ? requestedDocument : undefined;
   const canIssue = user?.role === "RH_MANAGER" || user?.role === "TENANT_ADMIN";
   const heading = certificate ? "Certificats" : "Attestations";
   const prefix = certificate ? "certificat" : "attestation";
@@ -33,11 +37,11 @@ function EmploymentDocuments({ certificate }: { certificate: boolean }) {
   const [accepted, setAccepted] = useState(false);
   const [page, setPage] = useState(1);
   const client = useQueryClient();
-  const listKey = ["employment-documents", user?.tenantId, user?.id, prefix, page];
+  const listKey = ["employment-documents", user?.tenantId, user?.id, prefix, documentId, documentId ? 1 : page];
   const list = useQuery({
     queryKey: listKey,
     queryFn: async ({ signal }) => (await api.get<{ data: { items: Issued[]; pages: number } }>("/employment-documents", {
-      params: { category: prefix, page }, signal,
+      params: { category: prefix, page: documentId ? 1 : page, document: documentId }, signal,
     })).data.data,
   });
   const agents = useQuery({
@@ -125,9 +129,10 @@ function EmploymentDocuments({ certificate }: { certificate: boolean }) {
       )}
       {failure && <p role="alert">{getApiErrorMessage(failure)}</p>}
       <section className="employment-register" aria-label="Documents validés">
-        <h2>Documents validés</h2>
+        <h2>{documentId ? "Document concerné" : "Documents validés"}</h2>
+        {documentId && <button type="button" onClick={() => { setNotificationParams({}); setPage(1); }}>Afficher tous les documents</button>}
         {list.isLoading && <p role="status">Chargement…</p>}
-        {list.isSuccess && list.data.items.length === 0 && <p>Aucun document validé.</p>}
+        {list.isSuccess && list.data.items.length === 0 && <p>{documentId ? "Document introuvable ou inaccessible." : "Aucun document validé."}</p>}
         <ul>{list.data?.items.map(row => (
           <li key={row._id}>
             <div><strong>{row.title}</strong><small>{row.agentName} · {formatDate(row.issuedAt)}</small></div>

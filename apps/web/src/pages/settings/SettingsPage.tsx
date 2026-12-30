@@ -3,6 +3,8 @@ const settingsDateFormatter=new Intl.DateTimeFormat("fr-FR", {
     timeStyle: "short",
   });
 import SettingsDialog from "./SettingsDialog";
+import { useSaasAccount } from "../../features/saas/saas-api";
+import { isFeatureAllowed } from "../../features/saas/module-access";
 import {GraduationCap,BriefcaseBusiness} from "lucide-react";
 const TenantDocumentMarksPanel=lazy(()=>import("../../features/settings/DocumentMarks"));
 import {
@@ -132,6 +134,7 @@ function maturityLabel(level?: string): string {
 
 export default function SettingsPage() {
   const { user } = useAuth();
+  const saasAccount = useSaasAccount();
   const queryClient = useQueryClient();
   const [activeSection, setActiveSection] =
     useState<SettingsSectionKey>("institution");
@@ -399,8 +402,8 @@ export default function SettingsPage() {
     security: "La durée de session saisie ici n’est pas appliquée par le service d’authentification.",
     numbering: "L’aperçu montre le format saisi. L’application des modèles aux références des nouveaux rapports et évaluations reste à valider.",
   };
-  const activeModules = Object.values(workingSettings.featureFlags).filter(
-    Boolean,
+  const activeModules = Object.entries(workingSettings.featureFlags).filter(
+    ([key, enabled]) => enabled && isFeatureAllowed(key, saasAccount.data?.modules),
   ).length;
   const totalModules = Object.keys(workingSettings.featureFlags).length;
 

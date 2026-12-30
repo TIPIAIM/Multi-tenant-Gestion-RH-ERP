@@ -1035,6 +1035,7 @@ export async function createPieceTransfer(
                 uploaded?.bytes,
               status:
                 "ACTIVE",
+              addedAt: new Date(),
               isRead:
                 false,
               viewCount:
@@ -1502,6 +1503,9 @@ export async function listPieceTransferInbox(
         tenant._id,
     }).exec();
 
+  const activeRecipients = new Map(rows.filter(row => row.status === "ACTIVE").map(row => [String(row.transferId), row]));
+  const unread = await getUnreadDiscussionCounts(tenant._id, new Types.ObjectId(actor.userId),
+    transfers.filter(transfer => activeRecipients.has(transfer.id)), activeRecipients);
   const transferMap =
     new Map(
       transfers.map(
@@ -1538,8 +1542,17 @@ export async function listPieceTransferInbox(
           Boolean(item),
       );
 
+  const countedItems = items.map(item => {
+    const recipient = activeRecipients.get(item.id);
+    const messages = unread.get(item.id);
+    const count = item.status === "ACTIVE" && recipient
+      ? (item.senderUserId !== actor.userId && !recipient.isRead ? 1 : 0) + (messages?.count ?? 0) : 0;
+    return { ...item, unreadMessageCount: count, isRead: count === 0,
+      unreadMentionCount: messages?.mentionCount ?? 0,
+      lastActivityAt: messages?.latestAt?.toISOString() ?? item.createdAt };
+  });
   return {
-    items,
+    items: countedItems,
 
     pagination: {
       page:
@@ -1651,16 +1664,17 @@ export async function listPieceTransferSent(
       ),
     ]);
 
+  const unread = await getUnreadDiscussionCounts(tenant._id, new Types.ObjectId(actor.userId), items, new Map());
   await hydrateDirectNames(tenant._id, items);
   return {
     items:
-      items.map(
-        (item) =>
-          serializeSentItem(
-            item,
-            actor,
-          ),
-      ),
+      items.map(item => {
+        const messages = unread.get(item.id);
+        const count = messages?.count ?? 0;
+        return { ...serializeSentItem(item, actor), unreadMessageCount: count, isRead: count === 0,
+          unreadMentionCount: messages?.mentionCount ?? 0,
+          lastActivityAt: messages?.latestAt?.toISOString() ?? iso(item.createdAt) };
+      }),
 
     pagination: {
       page:
@@ -1778,6 +1792,8 @@ async function markRead(
   recipient.firstReadAt =
     new Date();
 
+  // A newly acknowledged root is not a historical message-watermark.
+  if (!recipient.addedAt) recipient.addedAt = transfer.createdAt ?? new Date();
   await recipient.save();
 
   await createAudit(
@@ -4721,6 +4737,42 @@ export async function getAdminCommunicationOverview(
 }
 
 /** Personal notifications. Administration access never creates personal unread items. */
+/** Shared bounded aggregation for the global badge and every visible discussion page. */
+async function getUnreadDiscussionCounts(
+  tenantId: Types.ObjectId, userId: Types.ObjectId, transfers: PieceTransferDocument[],
+  recipientMap: Map<string, PieceTransferRecipientDocument>,
+) {
+  const active = transfers.filter(transfer => transfer.status === "ACTIVE");
+  const reads = active.length ? await PieceTransferReadModel.find({
+    tenantId, userId, transferId: { $in: active.map(row => row._id) },
+  }).lean().exec() : [];
+  const readMap = new Map(reads.map(row => [String(row.transferId), row]));
+  const thresholds = active.map(transfer => {
+    const read = readMap.get(transfer.id);
+    const recipient = recipientMap.get(transfer.id);
+    const at = read?.lastReadMessageAt ?? (recipient?.addedAt ? undefined : recipient?.firstReadAt) ?? new Date(0);
+    const id = read?.lastReadMessageId ?? new Types.ObjectId("ffffffffffffffffffffffff");
+    return { transferId: transfer._id, $or: [
+      { createdAt: { $gt: at } }, { createdAt: at, _id: { $gt: id } },
+    ] };
+  });
+  type UnreadCount = {
+    _id: Types.ObjectId; count: number; latestAt: Date; mentionCount: number; latestMentionAt: Date | null;
+  };
+  const counts: UnreadCount[] = [];
+  for (let offset = 0; offset < thresholds.length; offset += 250) {
+    const batch = await PieceTransferMessageModel.aggregate<UnreadCount>([
+      { $match: { tenantId, senderUserId: { $ne: userId }, status: "ACTIVE", $or: thresholds.slice(offset, offset + 250) } },
+      { $group: { _id: "$transferId", count: { $sum: 1 }, latestAt: { $max: "$createdAt" },
+        mentionCount: { $sum: { $cond: [{ $in: [String(userId), { $ifNull: ["$mentions.userId", []] }] }, 1, 0] } },
+        latestMentionAt: { $max: { $cond: [{ $in: [String(userId), { $ifNull: ["$mentions.userId", []] }] }, "$createdAt", null] } },
+      } },
+    ]).exec();
+    counts.push(...batch);
+  }
+  return new Map(counts.map(row => [String(row._id), row]));
+}
+
 export async function getPieceTransferNotifications(
   tenant: TenantDocument, actor: Actor, query: ListPieceTransfersQuery,
 ) {
@@ -4734,36 +4786,7 @@ export async function getPieceTransferNotifications(
     $or: [{ senderUserId: userId }, { _id: { $in: rows.map(row => row.transferId) } }],
   }).exec();
   const recipientMap = new Map(rows.map(row => [row.transferId.toString(), row]));
-  const reads = await PieceTransferReadModel.find({
-    tenantId: tenant._id, userId, transferId: { $in: transfers.map(row => row._id) },
-  }).lean().exec();
-  const readMap = new Map(reads.map(row => [String(row.transferId), row]));
-  const thresholds = transfers.map(transfer => {
-    const read = readMap.get(transfer.id);
-    const recipient = recipientMap.get(transfer.id);
-    // Preserve historical first-read state; later replies are still new.
-    const at = read?.lastReadMessageAt ?? (recipient?.addedAt ? undefined : recipient?.firstReadAt) ?? new Date(0);
-    const id = read?.lastReadMessageId ?? new Types.ObjectId("ffffffffffffffffffffffff");
-    return { transferId: transfer._id, $or: [
-      { createdAt: { $gt: at } }, { createdAt: at, _id: { $gt: id } },
-    ] };
-  });
-  type UnreadCount = {
-    _id: Types.ObjectId; count: number; latestAt: Date; mentionCount: number; latestMentionAt: Date | null;
-  };
-  const counts: UnreadCount[] = [];
-  // Keep each aggregate query bounded, including accounts with long discussion histories.
-  for (let offset = 0; offset < thresholds.length; offset += 250) {
-    const batch = await PieceTransferMessageModel.aggregate<UnreadCount>([
-    { $match: { tenantId: tenant._id, senderUserId: { $ne: userId }, status: "ACTIVE", $or: thresholds.slice(offset, offset + 250) } },
-    { $group: { _id: "$transferId", count: { $sum: 1 }, latestAt: { $max: "$createdAt" },
-      mentionCount: { $sum: { $cond: [{ $in: [actor.userId, { $ifNull: ["$mentions.userId", []] }] }, 1, 0] } },
-      latestMentionAt: { $max: { $cond: [{ $in: [actor.userId, { $ifNull: ["$mentions.userId", []] }] }, "$createdAt", null] } },
-    } },
-    ]).exec();
-    counts.push(...batch);
-  }
-  const countMap = new Map(counts.map(row => [row._id.toString(), row]));
+  const countMap = await getUnreadDiscussionCounts(tenant._id, userId, transfers, recipientMap);
   // Only unread discussions need names and full presentation serialization.
   const unreadTransfers = transfers.filter(transfer =>
     (countMap.get(transfer.id)?.count ?? 0) > 0 ||
@@ -4804,7 +4827,10 @@ export async function markPieceTransferMessagesRead(
   await getActorUser(tenant, actor);
   const { transfer, recipient, isSender } = await getTransferAndAccess(tenant, actor, transferId);
   if ((!recipient && !isSender) || transfer.status !== "ACTIVE") return;
-  if (!messageId) return;
+  if (!messageId) {
+    if (recipient) await markRead(tenant, actor, transfer, recipient);
+    return;
+  }
   const message = await PieceTransferMessageModel.findOne({
     _id: new Types.ObjectId(messageId), tenantId: tenant._id, transferId: transfer._id,
   }).exec();

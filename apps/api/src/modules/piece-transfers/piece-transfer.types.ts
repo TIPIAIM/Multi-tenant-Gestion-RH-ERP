@@ -231,6 +231,9 @@ export type PublicPieceTransferListItem = {
 
   status: PieceTransferStatus;
   isRead?: boolean;
+  unreadMessageCount?: number;
+  unreadMentionCount?: number;
+  lastActivityAt?: string;
 
   createdAt?: string;
   revokedAt?: string;

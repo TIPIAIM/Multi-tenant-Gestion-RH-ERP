@@ -105,16 +105,64 @@ const record = (value: unknown): Record<string, unknown> => value && typeof valu
 function objectId(value: unknown): Types.ObjectId | undefined {
   return value instanceof Types.ObjectId ? value : typeof value === "string" && /^[a-f\d]{24}$/i.test(value) ? new Types.ObjectId(value) : undefined;
 }
-export type NoticeTarget = { directionId?: Types.ObjectId; serviceId?: Types.ObjectId; recipientAgentId?: Types.ObjectId; kind?: string };
-const entities: Partial<Record<Resource, string>> = { tasks: "task", attendance: "attendance", leaves: "leaveRequest", evaluations: "evaluation", roadmaps: "roadmap", reports: "report", agents: "agent", payroll: "payroll" };
+export type NoticeTarget = { directionId?: Types.ObjectId; serviceId?: Types.ObjectId; recipientAgentId?: Types.ObjectId; kind?: string; resourceId?: Types.ObjectId; resourceVersion?: Date; resourceKind?: string };
+const entities: Partial<Record<Resource, string>> = { tasks: "task", attendance: "attendance", leaves: "leaveRequest", evaluations: "evaluation", roadmaps: "roadmap", reports: "report", agents: "agent", payroll: "payroll", users: "user", organisation: "unit" };
 
 // Read only identifiers from the authorized response; never trust request-body scope or store business contents.
-export function noticeTarget(resource: Resource, payload: unknown, metadata?: unknown): NoticeTarget {
+export function noticeTarget(resource: Resource, payload: unknown, metadata?: unknown, context?: { method: string; route: unknown; params: Record<string, unknown> }): NoticeTarget {
   const response = record(payload);
   const data = record(response.data);
-  const entity = entities[resource] ? record(data[entities[resource]!]) : data;
+  const nested = entities[resource] ? record(data[entities[resource]!]) : data;
+  const entity = Object.keys(nested).length ? nested : data;
   const target = resource === "employment-documents" ? record(metadata) : entity;
+  let resourceId = objectId(target.id) ?? objectId(target._id);
+  let resourceKind: string | undefined;
+  // Route parameters may identify a successful mutation's parent record, never its audience.
+  // Only an already allowlisted action can create the event in the middleware.
+  const route = typeof context?.route === "string" && matchNoticeAction(resource, context.method, context.route) ? context.route : "";
+  const routeId = route ? objectId(context?.params.id) : undefined;
+  if (resource === "employment-documents") {
+    resourceId = objectId(target.id) ?? routeId ?? (route === "/" ? objectId(data.id) : undefined);
+  } else if (resource === "trainings") {
+    if (route.startsWith("/sessions")) {
+      resourceId = objectId(data.sessionId) ?? (route.endsWith("/enrollments") ? routeId : resourceId ?? routeId);
+      resourceKind = "session";
+    } else if (route.startsWith("/enrollments")) {
+      resourceId = objectId(data.sessionId);
+      resourceKind = resourceId ? "session" : "enrollment";
+    } else if (route.startsWith("/needs")) {
+      resourceId = resourceId ?? routeId;
+      resourceKind = "need";
+    } else if (route.startsWith("/courses")) {
+      resourceKind = "course";
+    } else if (route.startsWith("/offers")) {
+      resourceId = objectId(data.sessionId) ?? objectId(record(data.session).id);
+      resourceKind = resourceId ? "session" : "offer";
+    }
+  } else if (resource === "recruitment") {
+    if (route.startsWith("/jobs")) {
+      resourceKind = "job";
+      resourceId = resourceId ?? routeId;
+    } else if (route.startsWith("/applications")) {
+      resourceKind = "application";
+      resourceId = routeId ?? resourceId;
+    } else if (route.startsWith("/interviews")) {
+      resourceKind = "application";
+      resourceId = objectId(data.applicationId);
+    }
+  } else if (resource === "leaves" && route.startsWith("/balances")) {
+    resourceKind = "balance";
+    resourceId = undefined;
+  } else if (["tasks", "attendance", "leaves", "roadmaps", "evaluations", "reports", "agents", "users", "organisation", "payroll"].includes(resource)) {
+    resourceId = routeId ?? resourceId;
+  }
+  if (context?.method === "DELETE" && !(resource === "agents" && route.includes("/documents/"))) resourceId = undefined;
+  const rawVersion = target.updatedAt;
+  const version = rawVersion instanceof Date ? rawVersion : typeof rawVersion === "string" ? new Date(rawVersion) : undefined;
   return {
+    resourceId,
+    resourceKind,
+    resourceVersion: resourceId && version && Number.isFinite(+version) ? version : undefined,
     directionId: objectId(target.directionId),
     serviceId: objectId(target.serviceId),
     recipientAgentId: resource === "payroll" && !["APPROVED", "PAID"].includes(String(target.status))

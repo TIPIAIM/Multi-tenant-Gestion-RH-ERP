@@ -167,7 +167,8 @@ employmentDocumentRouter.get("/", async (req, res) => {
   };
   const category = z.enum(["attestation", "certificat"]).parse(req.query.category);
   const page = z.coerce.number().int().min(1).max(10000).default(1).parse(req.query.page);
-  const matching = { ...filter, kind: { $in: Object.keys(labels).filter(key => key.startsWith(category)) } };
+  const documentId = z.string().regex(/^[a-f\d]{24}$/i).optional().parse(req.query.document);
+  const matching = { ...filter, ...(documentId ? { _id: documentId } : {}), kind: { $in: Object.keys(labels).filter(key => key.startsWith(category)) } };
   const [items, total] = await Promise.all([
     Document.find(matching).sort({ issuedAt: -1, _id: -1 }).skip((page - 1) * 25).limit(25)
       .select("kind title agentName issuedAt communicationId shareState").lean(),
@@ -200,7 +201,7 @@ employmentDocumentRouter.post("/", async (req, res) => {
     tenantId: tenant._id, agentId: values.agentId, kind: values.kind, title: data.title,
     agentName: data.agentName, issuedAt: data.issuedAt, issuedBy: auth.userId, storageId: uploaded.publicId,
   });
-  res.locals.workspaceNoticeTarget = { agentId: row.agentId, kind: row.kind };
+  res.locals.workspaceNoticeTarget = { id: row.id, agentId: row.agentId, kind: row.kind };
   res.status(201).json({ data: { id: row.id } });
 });
 
@@ -256,7 +257,7 @@ employmentDocumentRouter.post("/:id/share", async (req, res) => {
     await Document.updateOne({ _id: row._id, tenantId: tenant._id }, {
       $set: { communicationId: communication.id }, $unset: { shareState: "" },
     });
-    res.locals.workspaceNoticeTarget = { agentId: row.agentId, kind: row.kind };
+    res.locals.workspaceNoticeTarget = { id: row.id, agentId: row.agentId, kind: row.kind };
     res.json({ data: { id: communication.id } });
   } finally {
     if (!sent) await Document.updateOne({ _id: row._id, tenantId: tenant._id }, { $unset: { shareState: "" } });

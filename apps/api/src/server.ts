@@ -24,8 +24,18 @@ import { drainBackupOperations } from "./modules/backups/backup.service.js";
 import { startAutomaticBackupScheduler } from "./modules/backups/backup.scheduler.js";
 import { startPerformanceMonitoring } from "./core/performance-metrics.js";
 import { ensureSaasIndexes } from "./modules/saas/saas.models.js";
+import { ensureSaasCrmIndexes } from "./modules/saas/saas-crm.models.js";
+import { ensureSaasAlertIndexes } from "./modules/saas/saas-alerts.models.js";
+import { ensureSaasCostIndexes } from "./modules/saas/saas-finance-costs.js";
+import { ensureSaasStrategyIndexes } from "./modules/saas/saas-strategy.settings.js";
+import { ensureSaasSupervisionIndexes } from "./modules/saas/saas-supervision.model.js";
+import { ensureSaasMaintenanceIndexes } from "./modules/saas/saas-maintenance.model.js";
+import { observeSupervision, drainSupervision } from "./modules/saas/saas-supervision.service.js";
 import { initializeSaasOwner } from "./modules/saas/saas-owner-bootstrap.js";
 import { initializeSaasCatalog } from "./modules/saas/saas-catalog-bootstrap.js";
+import { TenantModel } from "./modules/tenants/tenant.model.js";
+import { UserModel } from "./modules/users/user.model.js";
+import { TenantRegistrationAuditModel } from "./modules/tenants/tenant-registration.model.js";
 
 
 let stopFiles: (() => Promise<void>) | undefined;
@@ -42,8 +52,16 @@ async function bootstrap(): Promise<void> {
   console.log(`🌐 Environnement : ${env.nodeEnv}`);
 
   await connectDatabase();
+  // The public registration transaction requires its collections and unique constraints to exist.
+  await Promise.all([TenantModel.createIndexes(), UserModel.createIndexes(), TenantRegistrationAuditModel.createIndexes()]);
   await ensureBackupIndexes();
   await ensureSaasIndexes();
+  await ensureSaasCostIndexes();
+  await ensureSaasStrategyIndexes();
+  await ensureSaasSupervisionIndexes();
+  await ensureSaasMaintenanceIndexes();
+  await ensureSaasCrmIndexes();
+  await ensureSaasAlertIndexes();
   await initializeSaasOwner();
   await initializeSaasCatalog();
   await ensureFileIndexes();
@@ -64,7 +82,7 @@ async function bootstrap(): Promise<void> {
   stopLogoCleanup = startSettingsLogoCleanupWorker();
 //await drainBackupOperations(); disconnectDatabase
   httpServer = app.listen(env.port, () => {
-    stopPerformanceMonitoring = startPerformanceMonitoring();
+    stopPerformanceMonitoring = startPerformanceMonitoring(observeSupervision);
     stopAutomaticBackups = startAutomaticBackupScheduler();
     console.log(`✅ API disponible sur http://localhost:${env.port}`);
   });
@@ -92,6 +110,7 @@ async function shutdown(signal: string): Promise<void> {
     await exportCleanup;
     await drainFileExports();
     await drainSecurityAudit();
+    await drainSupervision();
     await drainWorkspaceNotices();
     await disconnectDatabase();
     console.log("Serveur HTTP arrêté.");

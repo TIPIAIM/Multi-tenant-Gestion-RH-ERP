@@ -8,9 +8,14 @@ import {AppError} from "../../core/errors/app-error.js";
 import {isTrustedRequestOrigin} from "../../config/web-origin.js";
 import {MAX_FILE_BYTES,groups} from "./backup.rules.js";
 import * as service from "./backup.service.js";
+import { assertManagedModuleAccess } from "../saas/saas-module-access.policy.js";
 export const backupRouter=Router();
 backupRouter.use(requireAuth,tenantContextMiddleware);
 backupRouter.use(requirePermissions("BACKUP_MANAGE"));
+backupRouter.use((req, _res, next) => {
+  try { assertManagedModuleAccess("backups", req.tenant?.saasModuleAccess); next(); }
+  catch (error) { next(error); }
+});
 const actors=new WeakMap<Request,service.BackupActor>();
 backupRouter.use((req,res,next)=>{void(async()=>{if(!req.auth||!req.tenant)throw new AppError("Authentification requise.",401,"BACKUP_AUTH_REQUIRED");const user=await UserModel.findOne({_id:req.auth.userId,tenantId:req.tenant._id,isActive:true}).select("_id role fullName").lean().exec();if(user?.role!=="TENANT_ADMIN")throw new AppError("Cet espace est réservé à l’administrateur.",403,"BACKUP_FORBIDDEN");if(!["GET","HEAD","OPTIONS"].includes(req.method)&&!isTrustedRequestOrigin(req))throw new AppError("Origine de la requête non autorisée.",403,"BACKUP_ORIGIN_FORBIDDEN");res.setHeader("Cache-Control","no-store");actors.set(req,{tenantId:req.tenant._id,userId:user._id,fullName:user.fullName,role:user.role});next();})().catch(next);});
 const id=z.string().regex(/^[a-f\d]{24}$/i,"Sauvegarde invalide.");

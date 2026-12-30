@@ -2,6 +2,7 @@ import type { RequestHandler } from "express";
 import { env } from "../config/env.js";
 import { AppError } from "../core/errors/app-error.js";
 import { TenantModel } from "../modules/tenants/tenant.model.js";
+import { assertManagedModuleAccess, managedModuleForApiPath } from "../modules/saas/saas-module-access.policy.js";
 import { isBillingRecoveryRoute, licenseBlocksAccess } from "../modules/saas/saas-policy.js";
 
 export const tenantSlugCookieName = "fades_tenant_slug";
@@ -44,6 +45,8 @@ export const tenantContextMiddleware: RequestHandler = async (
         throw new AppError("Votre licence est expirée ou suspendue. Consultez votre abonnement.", 402, "SAAS_LICENSE_REQUIRED");
       }
 
+      const managedModule = managedModuleForApiPath(request.originalUrl);
+      if (managedModule) assertManagedModuleAccess(managedModule, tenant.saasModuleAccess);
       request.tenant = tenant;
       next();
       return;

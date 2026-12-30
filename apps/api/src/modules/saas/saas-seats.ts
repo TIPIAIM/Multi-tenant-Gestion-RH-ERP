@@ -14,7 +14,9 @@ export async function withLicensedSeat<T>(
   tenant: TenantDocument, consumesSeat: boolean, existingUserId: string | null,
   operation: (session?: ClientSession) => Promise<T>,
 ): Promise<T> {
-  if (!consumesSeat || !tenant.saasLicense) return operation();
+  if (!consumesSeat) return operation();
+  // A legacy tenant may receive its first managed license concurrently. Always lock
+  // seat-consuming operations, and check the current license in the transaction.
   return mongoose.connection.transaction(async session => {
     const fresh = await TenantModel.findOneAndUpdate({ _id: tenant._id, status: "ACTIVE" },
       { $inc: { saasRevision: 1 } }, { returnDocument: "after", session }).exec();

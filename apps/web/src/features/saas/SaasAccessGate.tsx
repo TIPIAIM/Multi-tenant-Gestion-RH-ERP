@@ -16,9 +16,9 @@ export default function SaasAccessGate() {
     return () => window.removeEventListener("rh:saas-access-check", refresh);
   }, [refetch]);
   if (account.isLoading) return <WorkspaceLoading />;
-  const mode = resolveSaasRoute(Boolean(account.data?.license.blocked), pathname);
+  const mode = resolveSaasRoute(Boolean(account.data?.license.blocked), pathname, Boolean(account.data?.owner));
   if (mode === "redirect") return <Navigate to="/abonnement" replace />;
-  if (mode === "recovery") return <SaasPage standalone />;
+  if (mode === "recovery" || mode === "owner") return <SaasPage standalone />;
   // The API is authoritative even if this status request fails.
   return <Outlet />;
 }

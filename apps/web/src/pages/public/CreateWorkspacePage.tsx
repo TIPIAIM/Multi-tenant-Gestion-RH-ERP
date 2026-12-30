@@ -228,7 +228,7 @@ export default function CreateWorkspacePage() {
             className="workspace-primary-button"
             onClick={() => window.location.assign(created.onboarding.nextStep === "SUBSCRIPTION" ? "/abonnement" : "/dashboard")}
           >
-            {created.onboarding.nextStep === "SUBSCRIPTION" ? "Choisir mon abonnement" : "Ouvrir mon tableau de bord"} <ArrowRight size={18} />
+            {created.onboarding.nextStep === "SUBSCRIPTION" ? "Consulter mon abonnement" : "Ouvrir mon tableau de bord"} <ArrowRight size={18} />
           </button>
           <small>
             La configuration premium du tenant sera initialisée lors du premier accès au Centre d’administration.

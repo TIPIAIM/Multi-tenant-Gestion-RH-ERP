@@ -1,0 +1,35 @@
+/* Commercial alerts use the existing SaaS palette and compact asymmetric radius. */
+.saas-page .saas-alerts-module { --alerts-radius: 6px 0 6px 0; min-width: 0; }
+.saas-page .saas-alerts-module :is(.saas-card,.saas-icon-btn,select,input,button) { border-radius: var(--alerts-radius); }
+.alerts-heading-copy { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.alerts-heading-copy > svg { flex-shrink: 0; color: var(--ui-primary); }
+.alerts-heading-copy > div { min-width: 0; }
+.alerts-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
+.alerts-summary-button, .alerts-summary-value { display: flex; flex-wrap: wrap; gap: 4px 6px; min-width: 0; align-items: center; justify-content: flex-start; padding: 7px; border: 1px solid var(--ui-border); border-radius: var(--alerts-radius); background: var(--ui-surface); color: var(--ui-navy); font: inherit; text-align: left; }
+.alerts-summary-button { cursor: pointer; }
+.alerts-summary-button[aria-pressed="true"] { background: var(--ui-subtle); border-color: var(--ui-primary); }
+.alerts-summary-value > svg { color: var(--saas-danger,#a63a32); }
+.alerts-summary :is(button,div) > span { flex: 1 0 100%; font-size: var(--ui-font-meta); color: var(--ui-muted); line-height: 1.35; }
+.alerts-summary strong { font-size: var(--ui-font-body); font-variant-numeric: tabular-nums; }
+.alerts-filters { display: grid; gap: 8px; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: end; }
+.alerts-filters label { display: grid; gap: 4px; min-width: 0; font-size: var(--ui-font-label); color: var(--ui-navy); }
+.alerts-search { grid-column: 1/-1; min-width: 0; }
+.alerts-list { display: grid; gap: 6px; min-width: 0; }
+.alerts-row { display: grid; grid-template-columns: 28px minmax(0,1fr) auto; align-items: start; gap: 8px; min-width: 0; padding: 9px; border: 1px solid var(--ui-border); border-radius: var(--alerts-radius); background: var(--ui-surface); --alert-tone: var(--ui-primary); }
+.alerts-row[data-severity="3"] { --alert-tone: var(--saas-danger,#a63a32); }
+.alerts-row[data-severity="2"] { --alert-tone: var(--saas-warning,#946111); }
+.alerts-row.is-unread { border-inline-start: 3px solid var(--alert-tone); background: color-mix(in srgb,var(--alert-tone) 4%,var(--ui-surface)); }
+.alerts-row-icon { width: 28px; height: 28px; display: grid; place-items: center; color: var(--alert-tone); background: color-mix(in srgb,var(--alert-tone) 10%,var(--ui-surface)); border-radius: var(--alerts-radius); }
+.alerts-row-copy { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.alerts-row-title,.alerts-company,.alerts-row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.alerts-row-title > strong { color: var(--ui-navy); font-size: var(--ui-font-label); line-height: 1.35; }
+.alerts-unread-dot { width: 6px; height: 6px; background: var(--alert-tone); border-radius: 50%; flex: 0 0 6px; }
+.alerts-company { color: var(--ui-muted); font-size: var(--ui-font-meta); }
+.alerts-company strong { font-weight: 600; color: var(--ui-navy); }
+.alerts-topic { line-height: 1.35; overflow-wrap: anywhere; }
+.alerts-priority { color: var(--alert-tone); background: color-mix(in srgb,var(--alert-tone) 9%,var(--ui-surface)); font-size: var(--ui-font-meta); padding: 2px 5px; border-radius: var(--alerts-radius); }
+.alerts-row-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 5px; }
+.alerts-empty { padding: 18px 10px; color: var(--ui-muted); display: grid; gap: 7px; justify-items: center; text-align: center; }
+.saas-alerts-tab-count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 19px; padding-inline: 4px; background: var(--saas-danger,#a63a32); color: #fff; border-radius: 6px 0 6px 0; font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; }
+@container (min-width: 760px) { .alerts-filters { grid-template-columns: minmax(145px,1fr) minmax(115px,.8fr) minmax(220px,1.7fr); } .alerts-search { grid-column: auto; } }
+@media (max-width: 480px) { .alerts-row { grid-template-columns: 26px minmax(0,1fr); } .alerts-row-actions { grid-column: 2; } .alerts-summary { gap: 4px; } .alerts-summary-button, .alerts-summary-value { padding: 6px; } }

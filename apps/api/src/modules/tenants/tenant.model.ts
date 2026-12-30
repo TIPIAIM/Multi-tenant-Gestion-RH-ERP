@@ -101,6 +101,15 @@ import mongoose, {
         default: undefined,
       },
       saasRevision: { type: Number, default: 0 },
+      // Owner-only entitlements. Absence preserves existing business modules but denies manual backups.
+      saasModuleAccess: {
+        type: new Schema({
+          backups: Boolean, payroll: Boolean, trainings: Boolean, recruitment: Boolean,
+          evaluations: Boolean, reports: Boolean,
+        }, { _id: false }),
+        default: undefined,
+      },
+      saasModuleRevision: { type: Number, default: 0, min: 0 },
     },
     {
       timestamps: true,
@@ -110,6 +119,8 @@ import mongoose, {
   
    
   tenantSchema.index({ "saasLicense.endsAt": 1, "saasLicense.suspended": 1 });
+  tenantSchema.index({ status: 1, "saasLicense.kind": 1, "saasLicense.endsAt": 1 });
+  tenantSchema.index({ createdAt: 1 });
   export const TenantModel: Model<Tenant> =
     (mongoose.models.Tenant as Model<Tenant> | undefined) ??
     mongoose.model<Tenant>("Tenant", tenantSchema);

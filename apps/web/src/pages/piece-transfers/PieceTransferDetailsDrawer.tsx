@@ -513,9 +513,9 @@ export default function PieceTransferDetailsDrawer({
   }
   const latestMessageId = messages[messages.length - 1]?.id;
   useEffect(() => {
-    if (explorerMode || !transferId || !latestMessageId || !user?.id || !transfer ||
+    if (explorerMode || !transferId || !user?.id || !transfer || !messagesQuery.isSuccess ||
       messagesQuery.isFetching || document.visibilityState === "hidden" || !nearBottomRef.current) return;
-    const key = `${user.id}:${transferId}:${latestMessageId}`;
+    const key = `${user.id}:${transferId}:${latestMessageId ?? "root"}`;
     if (acknowledgedRef.current.has(key) || pendingReadRef.current.has(key)) return;
     let cancelled = false;
     // Wait for the latest messages to render and the initial scroll to finish.
@@ -526,12 +526,15 @@ export default function PieceTransferDetailsDrawer({
         acknowledgedRef.current.add(key);
         void queryClient.invalidateQueries({ queryKey: ["piece-transfers", "notifications"] });
         void queryClient.invalidateQueries({ queryKey: ["piece-transfers", "unread-list"] });
+        void queryClient.invalidateQueries({ queryKey: ["piece-transfers", "inbox"] });
+        void queryClient.invalidateQueries({ queryKey: ["piece-transfers", "sent"] });
+        void queryClient.invalidateQueries({ queryKey: ["piece-transfers", "stats"] });
       }).catch(() => {
         // Keep unread state when acknowledgement failed; retry on next polling cycle.
       }).finally(() => pendingReadRef.current.delete(key));
     }, 200);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [explorerMode, transferId, latestMessageId, user?.id, transfer, messagesQuery.isFetching,
+  }, [explorerMode, transferId, latestMessageId, user?.id, transfer, messagesQuery.isSuccess, messagesQuery.isFetching,
       messagesQuery.dataUpdatedAt, queryClient, readSignal]);
 
 

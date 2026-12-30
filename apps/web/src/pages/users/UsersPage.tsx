@@ -1,3 +1,4 @@
+import { useNoticeRecord } from "../../features/notifications/use-notice-record";
 import { useChangedInputs } from "../../lib/use-changed-inputs";
 import { AgentAvatar } from "../../features/agents/AgentPhoto";
 import { getApiErrorMessage } from "../../features/auth/auth.api";
@@ -25,6 +26,7 @@ import {
   deleteManagedUser,
   forceLogoutManagedUser,
   getManagedUserStats,
+  getManagedUserById,
   getManagedUsers,
   resetManagedUserPassword,
   toggleManagedUserStatus,
@@ -89,6 +91,8 @@ export default function UsersPage() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<ManagedUser | null>(null);
   const [selectedUser, setSelectedUser] = useState<ManagedUser | null>(null);
+  const noticeUser = useNoticeRecord("user", getManagedUserById);
+  if (noticeUser.record) setSelectedUser(noticeUser.record);
   const [passwordUser, setPasswordUser] = useState<ManagedUser | null>(null);
   const [temporaryPassword, setTemporaryPassword] = useState<string | null>(
     null,
@@ -256,6 +260,8 @@ export default function UsersPage() {
 
   return (
     <section className="users-page">
+      {noticeUser.pending && <p className="workspace-notice-empty" role="status">Ouverture de la fiche...</p>}
+      {noticeUser.error && <p className="workspace-notice-error" role="alert">Cette fiche utilisateur est indisponible ou inaccessible.</p>}
       <header className="users-hero">
         <div>
           <h2>

@@ -121,3 +121,30 @@ test("HTTP middleware records one authorized successful action only, not rejecte
   assert.ok(events.every(event => String(event.recipientAgentId) === String(agentId)));
   assert.ok(!JSON.stringify(events).includes("secret"));
 });
+
+test("notice resource identification comes exclusively from the authorized response", () => {
+  const version = "2026-12-30T12:00:00.000Z";
+  const target = noticeTarget("leaves", { data: { leaveRequest: { id: String(id("8")), updatedAt: version, agentId } } });
+  assert.equal(String(target.resourceId), String(id("8")));
+  assert.equal(target.resourceVersion?.toISOString(), version);
+  assert.equal(noticeTarget("leaves", { id: String(id("9")), updatedAt: version }).resourceId, undefined);
+  assert.equal(noticeTarget("leaves", { data: { leaveRequest: { id: String(id("9")), updatedAt: "invalid" } } }).resourceVersion, undefined);
+});
+
+
+test("notification targets identify authorized records, not unrelated resource kinds or deleted items", () => {
+  const recordId = String(id("8"));
+  const action = (method: string, route: string) => ({ method, route, params: { id: recordId } });
+  assert.equal(String(noticeTarget("users", { data: { user: { id: recordId } } }).resourceId), recordId);
+  const session = noticeTarget("trainings", { data: { id: recordId } }, undefined, action("POST", "/sessions"));
+  assert.equal(session.resourceKind, "session");
+  assert.equal(String(session.resourceId), recordId);
+  const application = noticeTarget("recruitment", { data: { id: recordId } }, undefined, action("POST", "/applications"));
+  assert.equal(application.resourceKind, "application");
+  assert.equal(String(application.resourceId), recordId);
+  assert.equal(noticeTarget("reports", { data: { report: { id: recordId } } }, undefined, action("DELETE", "/:id")).resourceId, undefined);
+  assert.equal(noticeTarget("reports", {}, undefined, action("POST", "/preview")).resourceId, undefined);
+  const document = noticeTarget("employment-documents", {}, { id: recordId, agentId, kind: "certificat-stage" });
+  assert.equal(String(document.resourceId), recordId);
+  assert.equal(resolveNoticeModule("employment-documents", document), "certificats");
+});

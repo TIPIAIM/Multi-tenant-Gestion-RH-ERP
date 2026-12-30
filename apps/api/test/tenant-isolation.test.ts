@@ -46,7 +46,7 @@ const { SecurityAuditModel } = await import("../src/modules/audit/audit.model.js
 const EmploymentDocumentModel = mongoose.model("EmploymentDocument");
 
 const id = (value: string) => new Types.ObjectId(value.repeat(24));
-const tenant = (value: string, slug: string) => ({ _id: id(value), id: String(id(value)), slug, name: slug, legalName: slug, status: "ACTIVE" });
+const tenant = (value: string, slug: string) => ({ _id: id(value), id: String(id(value)), slug, name: slug, legalName: slug, status: "ACTIVE", saasModuleAccess: { backups: true } });
 const a = tenant("1", "company-a");
 const b = tenant("2", "company-b");
 const admin = { _id: id("3"), role: "TENANT_ADMIN" as const, tenantId: a._id, isActive: true, fullName: "Admin A" };

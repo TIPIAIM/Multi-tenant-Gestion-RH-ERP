@@ -1,4 +1,4 @@
-export const auditModules = ["auth","organisation","agents","tasks","attendance","admin-users","leaves","roadmaps","evaluations","reports","settings","piece-transfers","payroll","trainings","recruitment","backups","files","employment-documents","audit"] as const;
+export const auditModules = ["auth","organisation","agents","tasks","attendance","admin-users","leaves","roadmaps","evaluations","reports","settings","piece-transfers","payroll","trainings","recruitment","backups","files","employment-documents","audit","saas"] as const;
 export type AuditModule = typeof auditModules[number];
 export const auditRoles = ["TENANT_ADMIN","RH_MANAGER","DIRECTION","SERVICE_MANAGER","AGENT"] as const;
 export type AuditActor = { tenantId: string; userId: string; role: string };
@@ -33,7 +33,8 @@ export function buildAuditRecord(input: {
     (module === "piece-transfers" && path.length === 1 && resourceIds.length === 1);
   const denied = input.status === 401 || input.status === 403;
   const specialRead = path.some(s => /^(view|download|file|pdf|exports?|export[.]csv|export[.]json|history|admin|document-marks|documents)$/i.test(s));
-  if (method === "GET" && !denied && module !== "audit" &&
+  const supervisionJournal = module === "saas" && path.join("/") === "platform/supervision/journal";
+  if (method === "GET" && !denied && module !== "audit" && !supervisionJournal &&
     !(sensitive.has(module) && (listRead || specialRead || (resourceIds.length > 0 && module !== "piece-transfers")))) return null;
   // Only the server-declared route template is retained; never a raw URL/query,
   // body, headers, cookies, filenames, personal values or authentication tokens.

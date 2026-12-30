@@ -6,6 +6,7 @@
   min-width: 0;
   margin-inline: auto;
   container-type: inline-size;
+  container-name: saas-page;
   color: var(--ui-navy);
   font-size: var(--ui-font-body);
   line-height: 1.5;
@@ -176,6 +177,98 @@
   color: var(--tenant-link, var(--ui-primary));
   border-color: color-mix(in srgb, var(--ui-primary) 24%, var(--ui-border));
   font-weight: 650;
+}
+/* Main commercial navigation, independent of the horizontal CRM/finance sub-tabs.
+   Use the available workspace width, not the window width (the ERP sidebar can be open). */
+.saas-workspace, .saas-workspace-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--ui-page-gap);
+  min-width: 0;
+}
+.saas-workspace--operator > .saas-workspace-content { container-type: inline-size; }
+.saas-workspace-content > * { min-width: 0; }
+.saas-commercial-nav {
+  align-self: start;
+  min-width: 0;
+  padding: 4px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  box-shadow: var(--ui-shadow);
+}
+.saas-commercial-nav-list {
+  display: none;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  list-style: none;
+  padding: 4px 0 0;
+  margin: 0;
+  min-width: 0;
+}
+.saas-commercial-nav-list.is-expanded { display: grid; }
+.saas-commercial-nav-list > li { min-width: 0; margin: 0; padding: 0; }
+.saas-commercial-nav :is(.saas-commercial-nav-item, .saas-commercial-nav-toggle) {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 6px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius);
+  background: transparent;
+  color: var(--ui-navy);
+  text-align: left;
+  font-family: inherit;
+  font-size: var(--ui-font-label);
+  font-weight: 550;
+  line-height: 1.35;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+.saas-commercial-nav-label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.saas-commercial-nav :is(.saas-commercial-nav-icon,.saas-commercial-nav-chevron,.saas-commercial-nav-warning,.saas-alerts-tab-count) { flex: 0 0 auto; }
+.saas-page .saas-commercial-nav button > .saas-commercial-nav-icon { width: 16px; height: 16px; color: var(--ui-muted); }
+.saas-page .saas-commercial-nav button > .saas-commercial-nav-chevron { width: 14px; height: 14px; color: var(--ui-muted); transition: transform 150ms ease; }
+.saas-page .saas-commercial-nav button > .saas-commercial-nav-warning { width: 13px; height: 13px; color: var(--saas-danger); }
+.saas-commercial-nav :is(.saas-commercial-nav-item,.saas-commercial-nav-toggle):hover {
+  background: var(--ui-subtle);
+  border-color: color-mix(in srgb, var(--ui-primary) 22%, var(--ui-border));
+}
+.saas-commercial-nav .saas-commercial-nav-item.active,
+.saas-commercial-nav .saas-commercial-nav-toggle {
+  background: var(--ui-subtle);
+  color: var(--tenant-link, var(--ui-primary));
+  border-color: color-mix(in srgb, var(--ui-primary) 20%, var(--ui-border));
+  font-weight: 650;
+}
+.saas-commercial-nav .saas-commercial-nav-item.active { box-shadow: inset 2px 0 var(--ui-primary); }
+.saas-commercial-nav :is(.saas-commercial-nav-item.active,.saas-commercial-nav-toggle) > .saas-commercial-nav-icon { color: currentColor; }
+.saas-commercial-nav-toggle[aria-expanded="true"] > .saas-commercial-nav-chevron { transform: rotate(180deg); }
+@container saas-page (min-width: 920px) {
+  .saas-workspace--operator { grid-template-columns: 180px minmax(0, 1fr); align-items: start; }
+  .saas-commercial-nav {
+    position: sticky;
+    top: 76px;
+    max-height: calc(100dvh - 88px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding: 5px;
+  }
+  .saas-commercial-nav .saas-commercial-nav-toggle { display: none; }
+  .saas-commercial-nav-list, .saas-commercial-nav-list.is-expanded { display: grid; padding: 0; }
+}
+@media (pointer: fine) {
+  @container saas-page (min-width: 920px) {
+    .saas-commercial-nav .saas-commercial-nav-item { min-height: 36px; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .saas-commercial-nav :is(button, .saas-commercial-nav-chevron) { transition: none; }
 }
 .saas-primary, .saas-secondary, .saas-icon-btn {
   display: inline-flex;
@@ -378,3 +471,23 @@
   .saas-tabs button { padding-inline: 8px; }
 }
 
+
+/* The owner's dedicated shell uses the same type, palette and asymmetric radius,
+   without the nested tenant sidebar. */
+.saas-page--owner.saas-page--standalone .saas-content { max-width: 1600px; }
+.saas-page--owner .saas-header { min-height: 58px; }
+.saas-owner-header-actions { display: flex; align-items: center; gap: 6px; }
+.saas-owner-welcome { display: grid; gap: var(--ui-space-2); }
+.saas-owner-welcome h2 { font-size: var(--ui-font-section); }
+.saas-owner-shortcuts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--ui-space-2); }
+.saas-owner-shortcuts button { display: grid; grid-template-columns: 28px minmax(0,1fr) auto; align-items: center; gap: 6px; min-height: 47px; text-align: left; padding: 6px 8px; color: var(--ui-navy); font-size: var(--ui-font-label); font-weight: 600; border: 1px solid var(--ui-border); border-radius: 6px 0 6px 0; background: var(--ui-surface); cursor: pointer; }
+.saas-owner-shortcuts button > span:nth-child(2) { overflow-wrap: anywhere; min-width: 0; }
+.saas-owner-shortcuts button:hover { background: var(--ui-subtle); border-color: var(--ui-primary); }
+.saas-owner-shortcuts button:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
+@container (min-width: 760px) { .saas-owner-shortcuts { grid-template-columns: repeat(4,minmax(0,1fr)); } }
+@container saas-page (min-width: 920px) { .saas-page--owner .saas-workspace--operator { grid-template-columns: 196px minmax(0,1fr); } }
+@media (max-width: 360px) { .saas-owner-shortcuts { grid-template-columns: minmax(0,1fr); } }
+.saas-owner-event-detail { display: block; margin-top: 2px; overflow-wrap: anywhere; }
+@container saas-page (max-width: 919px) {
+  .saas-page--owner .saas-commercial-nav { position: sticky; top: 58px; z-index: 4; max-height: min(65dvh, 430px); overflow-y: auto; }
+}

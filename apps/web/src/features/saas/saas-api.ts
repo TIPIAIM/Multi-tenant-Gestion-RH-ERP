@@ -1,26 +1,38 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { useAuth } from "../auth/auth.context";
+import type { ModuleAccess } from "./module-access";
 
 export type LicenseStatus = "LEGACY" | "TRIAL" | "ACTIVE" | "GRACE" | "EXPIRED" | "SUSPENDED";
 export type License = { status: LicenseStatus; blocked: boolean; planName: string; maxUsers: number | null;
   startsAt: string | null; endsAt: string | null; graceEndsAt: string | null;
   awaitingSubscription?: boolean; canStartTrial?: boolean;
   reminder?: { days: number; status: LicenseStatus; kind: "TRIAL" | "PAID"; endsAt: string } | null };
-export type Account = { operator: boolean; owner?: boolean; admin: boolean; selfService?: boolean; tenant: { id: string; name: string }; license: License; activeUsers: number | null; supportContact?: string; paymentInstructions?: string };
+export type Account = { modules?: ModuleAccess; operator: boolean; supportEnabled?: boolean; owner?: boolean; admin: boolean; selfService?: boolean; tenant: { id: string; name: string }; license: License; activeUsers: number | null; supportContact?: string; paymentInstructions?: string };
 export type CommercialPolicy = { annualRebateBps: number; firstRebateBps: number; promotionBps: number; revision: number; taxRateBps: number };
 export type SubscriptionOptions = { plans: Plan[]; policy: CommercialPolicy; firstEligible: boolean };
 export type Plan = { id: string; name: string; description: string; monthlyPriceGnf: number; maxUsers: number; active: boolean };
 export type CommercialOverview = { counts: Record<LicenseStatus, number>; total: number; openAmountGnf: number; declaredCount: number; confirmedMonthGnf: number; monthStart: string;
   year: number; confirmedYearGnf: number; months: { month: number; amountGnf: number }[]; renewalsDueCount: number };
 export type FiscalAmounts = { count: number; amountGnf: number; htGnf: number; vatGnf: number; unallocatedGnf: number; unallocatedCount: number };
+export const costLabels = { HOSTING: "Hébergement", STORAGE: "Stockage", SUPPORT: "Assistance", MARKETING: "Marketing", SOFTWARE: "Logiciels", OTHER: "Autres" } as const;
+export type CostCategory = keyof typeof costLabels;
+export type OperatingCost = { id: string; label: string; category: CostCategory; amountHtGnf: number; spentAt: string; planId: string | null; planName: string | null;
+  reference: string; status: "RECORDED" | "VOID"; revision: number; voidReason?: string };
+export type CostLedger = { items: OperatingCost[]; total: number; page: number; limit: number };
+export type OperatingAnalysis = { totalCostHtGnf: number; costCount: number; sharedCostHtGnf: number; directCostHtGnf: number; balanceHtGnf: number | null;
+  months: { month: number; htGnf: number; costHtGnf: number; costCount: number; unallocatedCount: number }[];
+  offers: { id: string; name: string; htGnf: number; costHtGnf: number; costCount: number; unallocatedCount: number; contributionGnf: number | null; contributionRatePct: number | null }[];
+  categories: { category: CostCategory; amountHtGnf: number; count: number }[] };
 export type FinanceOverview = { year: number; asOf: string; totals: FiscalAmounts; currentMonth: (FiscalAmounts & { month: number }) | null;
   months: (FiscalAmounts & { month: number })[]; renewalsDue: number;
-  open: { status: "PENDING" | "DECLARED"; count: number; amountGnf: number; agedCount: number; agedAmountGnf: number }[];
+  open: { status: "PENDING" | "DECLARED"; count: number; amountGnf: number; agedCount: number; agedAmountGnf: number; recentCount?: number; recentAmountGnf?: number }[];
   recurring: { contracts: number; knownContracts: number; unallocatedContracts: number; mrrHtGnf: number; arrHtGnf: number };
   offers: (FiscalAmounts & { id: string; name: string })[];
-  activeOffers: { id: string; name: string; contracts: number; knownContracts: number; mrrHtGnf: number }[] };
-export type FinanceLedgerRow = { id: string; tenantId: string; reference: string; name: string; planName: string;
+  activeOffers: { id: string; name: string; contracts: number; knownContracts: number; mrrHtGnf: number }[];
+  operating?: OperatingAnalysis; methods?: { method: string; amountGnf: number; count: number }[];
+  discounts?: { grossHtGnf: number; rebatesGnf: number; knownCount: number; promotionalCount: number } };
+export type FinanceLedgerRow = { id: string; tenantId: string; reference: string; name: string; planName: string; clientAvailable?: boolean;
   status: "PAID" | "PENDING" | "DECLARED"; amountGnf: number; htGnf: number | null; vatGnf: number | null;
   createdAt: string; paidAt?: string; paymentMethod?: string };
 export type FinanceLedger = { items: FinanceLedgerRow[]; total: number; page: number; limit: number };
@@ -56,7 +68,7 @@ export function useSaasAccount() {
     queryKey: ["saas", "account", user?.tenantId, user?.id],
     queryFn: ({ signal }) => saasGet<Account>("/me", signal),
     enabled: Boolean(user && !user.mustChangePassword), staleTime: 30_000, retry: false,
-    refetchInterval: 60_000, refetchIntervalInBackground: false,
+    refetchInterval: 60_000, refetchIntervalInBackground: false, refetchOnWindowFocus: "always", refetchOnReconnect: "always",
   });
 }
 export const licenseLabels: Record<LicenseStatus, string> = {

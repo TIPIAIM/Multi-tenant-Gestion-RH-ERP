@@ -79,3 +79,15 @@ Les contrôles de cette étape n'ont pas utilisé de base ou de documents de pro
 Pour une recette avec les données fictives du menu (sans MongoDB ni Cloudinary), compiler le web avec VITE_API_URL=/api/v1 puis lancer la fixture avec RECETTE_NOTIFICATIONS=1. Les comptes et les données sont exclusivement fictifs.
 
 Résultat local : npm run check terminé (71 tests réussis, contrôle TypeScript, lint et build réussis). Recette navigateur : badges Agents/Tâches/Rapports/Attestations visibles, en menu ouvert et réduit ; Attestations 2 → zéro après lecture → 1 après nouvel événement sans recharger ; session Agent indépendante avec 3 avis Attestations, 2 avis de tâche pour 1 tâche distincte. La fixture n'implémente pas le contenu de la fiche tâche : cette consultation complète reste à vérifier sur une entreprise de test connectée. Aucune donnée réelle ni mise en production effectuée.
+
+## Recette finale — supervision et maintenance
+
+La recette commerciale locale (npm run recette:saas lorsqu'autorisé) simule désormais les cinq vues de Supervision et le cycle de Maintenance en mémoire. Les métriques, incidents, annonces et entreprises affichés par cette fixture sont exclusivement fictifs. Le dossier [RECETTE_LANCEMENT_SAAS.md](RECETTE_LANCEMENT_SAAS.md) contient la grille P0/P1, les montants de référence, la procédure GO/NO-GO, le retour arrière et le rythme d'exploitation.
+
+Parcours manuels proposés :
+1. Propriétaire fictif : ouvrir Supervision, changer de vue, filtrer et actualiser. Les sauvegardes de la fixture ne sont pas configurées ; aucune archive n'est créée.
+2. Maintenance : créer un brouillon (ou consulter ceux préchargés), publier vers toutes les entreprises ou A/B fictives, modifier le contenu, démarrer/résoudre une intervention ou annuler. Vérifier les dates, états et l'historique.
+3. Admin de l'entreprise A : ouvrir Informations de service. Compteur, annonce générale et annonce ciblée A sont consultables ; brouillon et annonce réservée à B ne doivent jamais apparaître. Se reconnecter comme propriétaire pour effectuer une nouvelle publication. Les changements sont effacés au redémarrage.
+4. Le compte propriétaire et A sont simulés ; la fixture fournit un destinataire B mais ne dispose pas d'un véritable second environnement authentifié. Ce scénario n'établit donc pas l'isolation de MongoDB. Les anomalies techniques y sont vides ; ouvrir et traiter des tickets réels requiert la préproduction isolée. Les liens CRM/finances non simulés continuent de signaler les limites de la fixture.
+
+La procédure n'a pas été exécutée sur l'infrastructure réelle et ne constitue pas une autorisation de déploiement.

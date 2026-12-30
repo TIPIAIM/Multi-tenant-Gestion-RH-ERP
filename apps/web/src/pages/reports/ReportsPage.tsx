@@ -1,3 +1,4 @@
+import { useNoticeLocation } from "../../features/notifications/use-notice-location";
 import DownloadControl from "../../components/DownloadControl";
 const reportDateFormatter0=new Intl.DateTimeFormat("fr-FR", {
     day: "2-digit",
@@ -113,6 +114,8 @@ export default function ReportsPage() {
     null,
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const noticeReportId = useNoticeLocation("report");
+  if (noticeReportId) setSelectedId(noticeReportId);
   const [toDelete, setToDelete] = useState<ManagementReport | null>(null);
 
   useEffect(() => {

@@ -1,5 +1,6 @@
 import type { HydratedDocument } from "mongoose";
 import type { SaasLicense } from "../saas/saas-policy.js";
+import type { ModuleAccessOverrides } from "../saas/saas-module-access.policy.js";
 
 export const tenantStatuses = [
   "ACTIVE",
@@ -30,6 +31,8 @@ export interface Tenant {
   saasInternal?: boolean;
   saasLicense?: SaasLicense;
   saasRevision?: number;
+  saasModuleAccess?: ModuleAccessOverrides;
+  saasModuleRevision?: number;
 }
 
 export type TenantDocument = HydratedDocument<Tenant>;

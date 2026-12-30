@@ -1,0 +1,101 @@
+/* Owner dashboard: mobile-first, use the ERP design tokens rather than a second palette. */
+.saas-strategy { --strategy-radius: 6px 0 6px 0; --strategy-secondary: color-mix(in srgb, var(--ui-primary) 48%, var(--ui-navy)); min-width: 0; }
+.saas-strategy :is(.saas-card, button, input, select, .saas-strategy-horizon) { border-radius: var(--strategy-radius); }
+.saas-strategy > *, .saas-strategy-summary > *, .saas-strategy-columns > * { min-width: 0; }
+.saas-strategy-nav { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; padding: 4px; background: var(--ui-surface); border: 1px solid var(--ui-border); border-radius: var(--strategy-radius); }
+.saas-strategy-nav button { display: flex; justify-content: center; align-items: center; gap: 5px; min-width: 0; min-height: 44px; padding: 5px 3px; font: inherit; font-size: var(--ui-font-label); font-weight: 550; color: var(--ui-muted); border: 1px solid transparent; background: none; cursor: pointer; transition: background-color 140ms, border-color 140ms; }
+.saas-strategy-nav button svg { flex: 0 0 15px; }
+.saas-strategy-nav button:hover, .saas-strategy-nav button.active { background: var(--ui-subtle); color: var(--tenant-link,var(--ui-primary)); border-color: color-mix(in srgb, var(--ui-primary) 20%, var(--ui-border)); }
+.saas-strategy-nav button.active { font-weight: 650; }
+.saas-strategy-metrics, .saas-strategy-horizons, .saas-strategy-columns { display: grid; min-width: 0; gap: var(--ui-space-2); }
+.saas-strategy-metrics { grid-template-columns: repeat(auto-fit,minmax(min(100%,164px),1fr)); }
+.saas-strategy-metric { display: grid; align-content: start; gap: 5px; min-width: 0; }
+.saas-strategy-metric > div { color: var(--ui-muted); font-size: var(--ui-font-label); display: flex; align-items: center; gap: 6px; min-width: 0; }
+.saas-strategy-metric > div svg { flex: 0 0 16px; color: var(--tenant-link,var(--ui-primary)); }
+.saas-strategy-metric > strong, .saas-strategy-break-even > strong { font-size: var(--ui-font-value); font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.saas-strategy-horizons { grid-template-columns: repeat(auto-fit,minmax(min(100%,152px),1fr)); }
+.saas-strategy-horizon { min-width: 0; display: grid; align-content: start; gap: 4px; padding: 10px; background: var(--ui-subtle); border: 1px solid var(--ui-border); }
+.saas-strategy-horizon > span { font-size: var(--ui-font-label); color: var(--ui-muted); display: flex; align-items: center; gap: 5px; }
+.saas-strategy-horizon > strong { font-size: var(--ui-font-section); line-height: 1.35; font-variant-numeric: tabular-nums; }
+.saas-strategy-columns { grid-template-columns: minmax(0,1fr); gap: var(--ui-page-gap); }
+.saas-strategy-goal { display: grid; gap: 5px; padding: 8px 0; border-bottom: 1px solid var(--ui-border); }
+.saas-strategy-goal-head,.saas-strategy-goal-values { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; font-size: var(--ui-font-label); min-width: 0; }
+.saas-strategy-goal-head { color: var(--ui-muted); }
+.saas-strategy-goal-head > strong { color: var(--tenant-link,var(--ui-primary)); }
+.saas-strategy-goal-values > strong { font-size: var(--ui-font-section); font-variant-numeric: tabular-nums; }
+.saas-strategy-goal progress { appearance: none; width: 100%; height: 6px; border: 0; border-radius: var(--strategy-radius); overflow: hidden; background: var(--ui-chart-grid); color: var(--ui-primary); }
+.saas-strategy-goal progress::-webkit-progress-bar { background: var(--ui-chart-grid); }
+.saas-strategy-goal progress::-webkit-progress-value { background: var(--ui-primary); border-radius: var(--strategy-radius); }
+.saas-strategy-goal progress::-moz-progress-bar { background: var(--ui-primary); border-radius: var(--strategy-radius); }
+.saas-strategy-break-even { display: grid; gap: 3px; padding: 10px; border: 1px solid var(--ui-border); background: var(--ui-subtle); border-radius: var(--strategy-radius); }
+.saas-strategy-break-even > span { color: var(--ui-muted); font-size: var(--ui-font-label); }
+.saas-strategy-facts { display: grid; min-width: 0; }
+.saas-strategy-facts > div { border-bottom: 1px solid var(--ui-border); display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 3px 8px; padding-block: 6px; font-size: var(--ui-font-label); }
+.saas-strategy-facts > div:last-child { border: 0; }
+.saas-strategy-facts small { display: block; }
+.saas-strategy-facts strong { font-variant-numeric: tabular-nums; }
+.strategy-negative { color: var(--saas-danger); }
+.strategy-positive { color: var(--saas-success); }
+.saas-strategy-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--ui-muted); font-size: var(--ui-font-meta); }
+.saas-strategy-legend span { display: flex; align-items: center; gap: 5px; }
+.saas-strategy-legend i { width: 9px; height: 9px; border-radius: 3px 0; flex: none; }
+.strategy-registration { background: var(--ui-primary); }
+.strategy-acquisition { background: var(--strategy-secondary); }
+.saas-strategy-chart-scroll,.saas-strategy-table-wrap { overflow-x: auto; scrollbar-width: thin; min-width: 0; }
+.saas-strategy-chart { display: grid; grid-template-columns: repeat(12,minmax(40px,1fr)); gap: 3px; min-width: 508px; padding-top: 4px; }
+.saas-strategy-chart-column { display: grid; justify-items: center; gap: 4px; min-width: 0; }
+.saas-strategy-chart-column > small { font-size: var(--ui-font-meta); text-align: center; }
+.saas-strategy-chart-track { width: 100%; min-width: 0; height: 88px; display: flex; align-items: end; justify-content: center; gap: 3px; border-bottom: 1px solid var(--ui-border); }
+.saas-strategy-chart-track > div { width: min(35%,15px); position: relative; border-radius: 4px 0 0 0; }
+.saas-strategy-table { width: 100%; min-width: 340px; border-collapse: collapse; font-size: var(--ui-font-label); font-variant-numeric: tabular-nums; }
+.saas-strategy-table :is(th,td) { border-bottom: 1px solid var(--ui-border); padding: 6px 8px; text-align: right; }
+.saas-strategy-table :is(th,td):first-child { text-align: left; }
+.saas-strategy-table thead th { background: var(--ui-subtle); font-size: var(--ui-font-meta); }
+.saas-strategy-table tbody th { font-weight: 550; }
+.saas-strategy-risk-summary { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,115px),1fr)); gap: 6px; }
+.saas-strategy-risk-summary > div { display: grid; align-content: start; gap: 3px; padding: 7px 9px; border: 1px solid var(--ui-border); border-radius: var(--strategy-radius); }
+.saas-strategy-risk-summary span { font-size: var(--ui-font-meta); color: var(--ui-muted); }
+.saas-strategy-risk-summary strong { font-size: var(--ui-font-section); font-variant-numeric: tabular-nums; }
+.saas-strategy-signals { display: grid; gap: 5px; }
+.saas-strategy-signal { display: grid; grid-template-columns: 16px minmax(0,1fr) 14px; align-items: center; gap: 8px; text-align: left; min-height: 44px; padding: 7px 9px; border: 1px solid var(--ui-border); background: var(--ui-subtle); color: var(--ui-navy); cursor: pointer; font: inherit; font-size: var(--ui-font-label); }
+.saas-strategy-signal:hover { border-color: var(--ui-primary); }
+.strategy-signal-danger > svg:first-child { color: var(--saas-danger); }
+.strategy-signal-warning > svg:first-child { color: var(--saas-warning); }
+.strategy-signal-info > svg:first-child { color: var(--ui-primary); }
+.saas-strategy-signal > svg:last-child { color: var(--ui-muted); }
+.saas-strategy-risk-filters { display: grid; align-items: end; gap: 8px; min-width: 0; }
+.saas-strategy-risk-filters .saas-search { align-items: center; min-width: 0; }
+.saas-strategy-risk-list { display: grid; gap: 6px; list-style: none; padding: 0; margin: 0; }
+.saas-strategy-risk-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; gap: 8px; padding: 9px; border: 1px solid var(--ui-border); border-radius: var(--strategy-radius); }
+.saas-strategy-risk-company { min-width: 0; display: flex; align-items: flex-start; gap: 7px; }
+.saas-strategy-risk-company > div { display: grid; gap: 3px; min-width: 0; }
+.saas-strategy-risk-company strong { font-size: var(--ui-font-label); line-height: 1.35; }
+.saas-strategy-company-icon { display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 28px; background: var(--ui-subtle); color: var(--ui-primary); border-radius: var(--strategy-radius); }
+.saas-strategy-priority, .saas-strategy-risk-tags > span { width: fit-content; max-width: 100%; padding: 2px 6px; border: 1px solid var(--ui-border); border-radius: var(--strategy-radius); font-size: var(--ui-font-meta); line-height: 1.4; color: var(--ui-muted); overflow-wrap: anywhere; }
+.strategy-priority-3 { color: var(--saas-danger); background: color-mix(in srgb, var(--saas-danger) 8%, var(--ui-surface)); border-color: color-mix(in srgb, var(--saas-danger) 30%, var(--ui-border)); }
+.strategy-priority-2 { color: var(--saas-warning); background: color-mix(in srgb, var(--saas-warning) 8%, var(--ui-surface)); }
+.saas-strategy-risk-tags { display: flex; flex-wrap: wrap; gap: 4px; grid-column: 1 / -1; }
+.saas-strategy-risk-dates { min-width: 0; display: grid; gap: 2px; grid-column: 1 / -1; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: baseline; }
+.saas-strategy-risk-dates strong { font-size: var(--ui-font-label); font-variant-numeric: tabular-nums; }
+.saas-strategy-risk-row > .saas-icon-btn { grid-column: 2; grid-row: 1; }
+.saas-strategy-fieldset { display: grid; gap: 8px; padding: 10px; background: var(--ui-subtle); border: 1px solid var(--ui-border); border-radius: var(--strategy-radius); }
+.saas-strategy-fieldset .saas-form-grid { gap: 8px 12px; }
+.saas-strategy-month-select { width: min(100%,280px); }
+.saas-strategy-notice,.saas-strategy-error,.saas-strategy-empty { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; padding: 8px; }
+.saas-strategy-notice { background: color-mix(in srgb, var(--saas-success) 7%, var(--ui-surface)); border: 1px solid var(--ui-border); border-radius: var(--strategy-radius); color: var(--saas-success); }
+.saas-strategy-notice.is-error { background: color-mix(in srgb, var(--saas-danger) 7%, var(--ui-surface)); color: var(--saas-danger); }
+.saas-strategy-notice > span,.saas-strategy-error > p,.saas-strategy-empty > p { min-width: 0; flex: 1 1 150px; font-size: var(--ui-font-label); }
+.saas-strategy-error { color: var(--saas-danger); }
+@container (min-width: 560px) {
+  .saas-strategy-nav { width: max-content; max-width: 100%; grid-template-columns: repeat(3,minmax(110px,1fr)); }
+  .saas-strategy-risk-filters { grid-template-columns: minmax(140px,.5fr) minmax(0,1.5fr); }
+  .saas-strategy-chart { min-width: 0; }
+}
+@container (min-width: 740px) {
+  .saas-strategy-columns { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .saas-strategy-risk-row { grid-template-columns: minmax(150px,1.05fr) minmax(145px,1.2fr) minmax(104px,.8fr) auto; align-items: center; }
+  .saas-strategy-risk-tags,.saas-strategy-risk-dates,.saas-strategy-risk-row > .saas-icon-btn { grid-column: auto; grid-row: auto; }
+  .saas-strategy-risk-dates { grid-template-columns: minmax(0,1fr); }
+}
+@media (pointer: fine) and (min-width: 768px) { .saas-strategy-nav button,.saas-strategy-signal { min-height: 36px; } }
+@media (prefers-reduced-motion: reduce) { .saas-strategy-nav button { transition: none; } }

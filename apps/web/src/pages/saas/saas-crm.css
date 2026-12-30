@@ -1,0 +1,75 @@
+/* CRM de RH Plateforme : les variables de charte existantes restent prioritaires. */
+.saas-page .crm-module { min-width: 0; --crm-border: var(--ui-border, #dbe2e6); --crm-radius: 6px 0 6px 0; }
+.saas-page .crm-module .saas-card, .saas-page .crm-module :is(.saas-primary,.saas-secondary,.saas-icon-btn,select,textarea,input) { border-radius: var(--crm-radius); }
+.crm-module :is(button, input,select,textarea) { max-width: 100%; }
+.crm-module :is(button,select,input,textarea):focus-visible { outline: 2px solid var(--ui-primary, #176c8a); outline-offset: 2px; }
+.crm-inline, .crm-meta, .crm-row-meta, .crm-detail-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.crm-inline svg, .crm-meta svg { flex-shrink: 0; }
+.crm-end { justify-content: flex-end; }
+.crm-form { min-width: 0; }
+.crm-form label, label.crm-form, .crm-status-form label { display: grid; gap: 4px; min-width: 0; color: var(--ui-navy); font-size: var(--ui-font-label); }
+.crm-module textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 64px; }
+.crm-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-space-2, 8px); }
+.crm-kpi { display: grid; align-content: start; gap: 5px; min-width: 0; text-align: left; color: var(--ui-navy); font: inherit; }
+button.crm-kpi { cursor: pointer; }
+button.crm-kpi:hover { border-color: var(--ui-primary); }
+.crm-kpi > span, .crm-stage > span { color: var(--ui-muted); font-size: var(--ui-font-label); line-height: 1.35; }
+.crm-kpi > strong { font-size: clamp(1.05rem, 2vw, 1.45rem); line-height: 1.25; font-variant-numeric: tabular-nums; }
+.crm-retention { display: grid; gap: var(--ui-space-2, 8px); }
+.crm-retention > div { display: grid; gap: 3px; }
+.crm-pipeline { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.crm-stage { display: grid; align-content: start; text-align: left; min-width: 0; gap: 4px; padding: 9px; border: 1px solid var(--crm-border); border-radius: var(--crm-radius); background: var(--ui-surface); color: var(--ui-navy); font: inherit; cursor: pointer; }
+.crm-stage > strong { font-variant-numeric: tabular-nums; }
+.crm-stage.is-selected, .crm-row.is-selected { background: var(--ui-subtle); border-color: var(--ui-primary); }
+.crm-tabs { overflow-x: auto; }
+.crm-split { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--ui-page-gap, 12px); }
+.crm-index, .crm-detail { align-content: start; min-width: 0; }
+.crm-split:not(.has-selection) .crm-detail, .crm-split.has-selection .crm-index { display: none; }
+.crm-list, .crm-picker-list { display: grid; gap: 6px; min-width: 0; }
+.crm-picker-list { max-height: 250px; overflow-y: auto; scrollbar-width: thin; }
+.crm-row { display: flex; text-align: left; align-items: center; justify-content: space-between; gap: 7px; width: 100%; min-width: 0; background: var(--ui-surface); border: 1px solid var(--crm-border); color: var(--ui-navy); border-radius: var(--crm-radius); padding: 9px; font: inherit; cursor: pointer; }
+.crm-row:hover:not(:disabled) { border-color: var(--ui-primary); }
+.crm-row:disabled { opacity: .6; cursor: not-allowed; }
+.crm-row > div { display: grid; gap: 3px; overflow-wrap: anywhere; min-width: 0; }
+.crm-row > svg { flex-shrink: 0; color: var(--ui-muted); }
+.crm-row strong { font-weight: 650; font-size: var(--ui-font-label); }
+.crm-badge { display: inline-flex; width: fit-content; align-items: center; font-size: var(--ui-font-meta); font-weight: 600; line-height: 1.3; padding: 3px 6px; border-radius: var(--crm-radius); color: var(--ui-navy); background: var(--ui-subtle); overflow-wrap: anywhere; }
+.crm-badge--success { background: #e8f6ef; color: #16633c; }
+.crm-badge--warning { background: #fff3dc; color: #85510b; }
+.crm-badge--danger { background: #fce8e6; color: #963b32; }
+.crm-detail-title { justify-content: space-between; align-items: flex-start; }
+.crm-detail-title > div { min-width: 0; overflow-wrap: anywhere; }
+.crm-meta { color: var(--ui-muted); font-size: var(--ui-font-label); }
+.crm-linked { display: grid; gap: 5px; border: 1px solid var(--crm-border); padding: 10px; border-radius: var(--crm-radius); }
+.crm-disclosure { border: 1px solid var(--crm-border); border-radius: var(--crm-radius); padding: 10px; }
+.crm-disclosure > summary { cursor: pointer; font-weight: 600; margin-bottom: 6px; }
+.crm-filters { display: grid; gap: 6px; }
+.crm-timeline { display: grid; gap: 0; }
+.crm-timeline article { border-left: 2px solid var(--crm-border); padding: 8px 10px; overflow-wrap: anywhere; }
+.crm-timeline article + article { border-top: 1px solid var(--crm-border); }
+.crm-prewrap, .crm-message p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.crm-message-list { display: grid; align-content: start; gap: 8px; max-height: 460px; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; padding: 5px; }
+.crm-message { max-width: 92%; min-width: 0; justify-self: start; background: var(--ui-subtle); border: 1px solid var(--crm-border); border-radius: var(--crm-radius); padding: 8px 10px; }
+.crm-message--mine { justify-self: end; background: color-mix(in srgb, var(--ui-primary) 8%, var(--ui-surface)); border-color: color-mix(in srgb, var(--ui-primary) 20%, var(--crm-border)); }
+.crm-message > div { display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; margin-bottom: 4px; font-size: var(--ui-font-meta); }
+.crm-reply, .crm-status-form { display: grid; align-items: end; gap: 8px; min-width: 0; }
+.crm-reply { grid-template-columns: minmax(0,1fr) auto; }
+.crm-status-form { grid-template-columns: repeat(2, minmax(0,1fr)) auto; }
+@container (min-width: 620px) {
+  .crm-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .crm-retention { grid-template-columns: 1fr 1fr; }
+  .crm-retention > small { grid-column: 1 / -1; }
+  .crm-pipeline { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container (min-width: 900px) {
+  .crm-split { grid-template-columns: minmax(245px, .65fr) minmax(0, 1.35fr); }
+  .crm-split:not(.has-selection) .crm-detail, .crm-split.has-selection .crm-index { display: grid; }
+  .crm-pipeline { grid-template-columns: repeat(7, minmax(0,1fr)); }
+  .crm-list { max-height: 60vh; overflow-y: auto; scrollbar-width: thin; }
+}
+@media (max-width: 480px) {
+  .crm-reply { grid-template-columns: minmax(0,1fr); }
+  .crm-reply > button { justify-self: end; }
+  .crm-status-form { grid-template-columns: minmax(0,1fr) auto; }
+  .crm-status-form > label:first-child { grid-column: 1 / -1; }
+}

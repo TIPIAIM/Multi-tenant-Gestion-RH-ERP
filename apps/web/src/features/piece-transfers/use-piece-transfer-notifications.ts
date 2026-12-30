@@ -6,9 +6,9 @@ import { notificationPollingInterval } from "../notifications/polling-interval";
 export function usePieceTransferNotifications() {
   const { user } = useAuth();
   return useQuery({
-    queryKey: ["piece-transfers", "notifications", user?.id],
+    queryKey: ["piece-transfers", "notifications", user?.tenantId, user?.id],
     queryFn: ({ signal }) => getPieceTransferNotifications({ page: 1, limit: 1 }, signal),
-    enabled: Boolean(user?.id),
+    enabled: Boolean(user?.tenantId && user?.id),
     staleTime: 10_000,
     retry: false,
     refetchInterval: current => notificationPollingInterval(current.state, 15_000),

@@ -75,13 +75,13 @@ export function mayManageClient(tenantId: string, accounts = operatorAccounts())
   return !accounts.some(account => account.startsWith(`${tenantId.toLowerCase()}:`));
 }
 
-export function newRegistrationLicense(): SaasLicense | undefined {
+export function newRegistrationLicense(now = new Date()): SaasLicense | undefined {
   // Activation is explicit, only after the owner has been configured.
   if (!operatorAccounts().length) return undefined;
-  if (process.env.SAAS_ENABLE_NEW_TRIALS === "true") return trialLicense(30, 10);
-  // A self-service registration must not silently receive unlimited access if trials are disabled.
-  if (saasSelfServiceEnabled()) return { ...trialLicense(0, 1), planName: "Souscription requise" };
-  return undefined;
+  if (process.env.SAAS_ENABLE_NEW_TRIALS === "true") return trialLicense(30, 10, now);
+  // In managed SaaS mode, disabling self-service must not turn public registration
+  // into an unlimited legacy license. The owner may still issue the first invoice or trial.
+  return { ...trialLicense(0, 1, now), planName: "Souscription requise" };
 }
 
 export function saasSelfServiceEnabled() {

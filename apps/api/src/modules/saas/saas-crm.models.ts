@@ -11,7 +11,7 @@ export const ticketCategories = ["SUBSCRIPTION", "PAYMENT", "TECHNICAL", "TRAINI
 export interface Relationship {
   companyName: string; contactName?: string; email?: string; phone?: string;
   source: typeof prospectSources[number]; stage: typeof prospectStages[number];
-  tenantId?: Types.ObjectId; relation: typeof relationshipStates[number]; relationReason?: string; lostReason?: string;
+  tenantId?: Types.ObjectId; relation: typeof relationshipStates[number]; relationReason?: string; relationChangedAt?: Date; lostReason?: string;
   nextFollowUpAt?: Date | null; lastActivityAt: Date; revision: number; createdBy: Types.ObjectId; createdAt: Date; updatedAt: Date;
 }
 const relationshipSchema = new Schema<Relationship>({
@@ -19,13 +19,14 @@ const relationshipSchema = new Schema<Relationship>({
   contactName: { type: String, maxlength: 120 }, email: { type: String, maxlength: 180 }, phone: { type: String, maxlength: 40 },
   source: { type: String, enum: [...prospectSources], required: true }, stage: { type: String, enum: [...prospectStages], required: true },
   tenantId: { type: Schema.Types.ObjectId }, relation: { type: String, enum: [...relationshipStates], default: "NORMAL", required: true },
-  relationReason: { type: String, maxlength: 500 }, lostReason: { type: String, maxlength: 500 },
+  relationReason: { type: String, maxlength: 500 }, relationChangedAt: Date, lostReason: { type: String, maxlength: 500 },
   nextFollowUpAt: Date, lastActivityAt: { type: Date, required: true }, revision: { type: Number, required: true, default: 0, min: 0 },
   createdBy: { type: Schema.Types.ObjectId, required: true },
 }, { timestamps: true, versionKey: false });
 relationshipSchema.index({ tenantId: 1 }, { unique: true, partialFilterExpression: { tenantId: { $type: "objectId" } } });
 relationshipSchema.index({ stage: 1, updatedAt: -1, _id: -1 });
 relationshipSchema.index({ nextFollowUpAt: 1, stage: 1 });
+relationshipSchema.index({ stage: 1, relation: 1 });
 relationshipSchema.index({ updatedAt: -1, _id: -1 });
 export const SaasRelationshipModel = (mongoose.models.SaasRelationship as Model<Relationship> | undefined) ?? mongoose.model<Relationship>("SaasRelationship", relationshipSchema);
 
@@ -50,6 +51,7 @@ ticketSchema.index({ tenantId: 1, lastMessageAt: -1, _id: -1 });
 ticketSchema.index({ tenantId: 1, status: 1, lastMessageAt: -1, _id: -1 });
 ticketSchema.index({ status: 1, lastMessageAt: -1, _id: -1 });
 ticketSchema.index({ lastMessageAt: -1, _id: -1 });
+ticketSchema.index({ category: 1, priority: 1, lastMessageAt: -1, _id: -1 });
 export const SaasSupportTicketModel = (mongoose.models.SaasSupportTicket as Model<SupportTicket> | undefined) ?? mongoose.model<SupportTicket>("SaasSupportTicket", ticketSchema);
 
 export interface SupportMessage { ticketId: Types.ObjectId; tenantId: Types.ObjectId; author: "CUSTOMER" | "SUPPORT"; actorId: Types.ObjectId; body: string; createdAt: Date }

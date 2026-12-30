@@ -1,18 +1,20 @@
 import { useChangedInputs } from "../lib/use-changed-inputs";
 import { WorkspaceNoticePanel } from "../features/notifications/WorkspaceNotices";
+import TaskNotificationsPanel from "../pages/tasks/TaskNotificationsPanel";
 import { noticeModule, useWorkspaceNotices } from "../features/notifications/workspace-notices";
 import { modulePath } from "../config/module-path";
 import LeaveNotificationToasts from "../features/leaves/LeaveNotificationToasts";
 import RoadmapNotificationToasts from "../features/roadmaps/RoadmapNotificationToasts";
 import TaskNotificationToasts from "../features/tasks/TaskNotificationToasts";
 import { useTaskNoticePopups } from "../features/tasks/task-popup-query";
-import { unreadTaskCount } from "../features/tasks/task-popup-state";
+
 import ConnectedUserAvatar from "../features/auth/ConnectedUserAvatar";
 import { featureForPath } from "../features/settings/module-access";
 import { useTenantSettings } from "../features/settings/settings.context";
 import { appearanceVariables } from "../features/settings/settings.appearance";
 import CommunicationMentionNotice from "../features/piece-transfers/CommunicationMentionNotice";
 import { useSaasAccount } from "../features/saas/saas-api";
+import { isModuleAllowedForPath } from "../features/saas/module-access";
 //FADES-RH-COM
 import { 
     useEffect,
@@ -58,8 +60,10 @@ import {
     const workspaceNotices = useWorkspaceNotices(user, Boolean(publishedSettings && showNotificationPopups));
     const taskPopups = useTaskNoticePopups(user?.tenantId, user?.id, Boolean(user?.role === "AGENT" && showNotificationPopups && publishedSettings?.featureFlags.tasks));
     const activeNoticeModule = noticeModule(location.pathname);
-    const noticeData = showNotificationPopups && !workspaceNotices.isError ? workspaceNotices.data : undefined;
-    const activeNotices = activeNoticeModule ? noticeData?.[activeNoticeModule] : undefined;
+    const noticeStatus = (workspaceNotices.error as { response?: { status?: number } } | null)?.response?.status;
+    const taskStatus = (taskPopups.error as { response?: { status?: number } } | null)?.response?.status;
+    const noticeData = showNotificationPopups && noticeStatus !== 401 && noticeStatus !== 403 ? workspaceNotices.data : undefined;
+    const activeNotices = activeNoticeModule && isModuleAllowedForPath(location.pathname, saasAccount.data?.modules) ? noticeData?.[activeNoticeModule] : undefined;
     const notificationsQuery = usePieceTransferNotifications();
     const unreadMessages = notificationsQuery.data?.unreadMessages ?? 0;
     const unreadCommunications = notificationsQuery.data?.unreadCommunications ?? 0;
@@ -203,7 +207,7 @@ import {
     }
     const accountRoleLabel = saasAccount.data?.owner ? "Propriétaire SaaS" : roleLabels[user.role];
     const navigationGroups = getNavigationGroups(user.role).map(group => ({ ...group,
-      items: group.items.filter(item => { const feature = featureForPath(item.to); return item.available && (!feature || publishedSettings?.featureFlags[feature] === true); })
+      items: group.items.filter(item => { const feature = featureForPath(item.to); return item.available && isModuleAllowedForPath(item.to, saasAccount.data?.modules) && (!feature || publishedSettings?.featureFlags[feature] === true); })
     })).filter(group => group.items.length > 0);
     if (user.role === "TENANT_ADMIN" && saasAccount.data) {
       navigationGroups.push({ label: "Commercial", items: [{
@@ -246,7 +250,11 @@ import {
         setIsPreviewSuppressed(true); setIsSidebarCollapsed(true);
       }
     }
-    function moduleDestination(path: string): string { return path === "/piece-transfers" && unreadMessages > 0 ? `${path}?unread=1` : path; }
+    function moduleDestination(path: string): string {
+      if (path === "/piece-transfers" && unreadMessages > 0) return `${path}?unread=1`;
+      if (path === "/tasks" && user?.role === "AGENT" && showNotificationPopups && (taskPopups.data?.unreadCount ?? 0) > 0) return `${path}?notifications=1`;
+      return path;
+    }
     function resetModuleSearch(): void { setModuleQuery(""); setIsSearchFocused(false); setIsSidebarOpen(false); }
     function focusModule(index: number): void {
       const links = Array.from(navigationRef.current?.querySelectorAll<HTMLAnchorElement>('a[href]') ?? []);
@@ -367,7 +375,7 @@ import {
                         ? saasAccount.data?.license.reminder : null;
                       // For agents, use the existing personal-task unread source, not a duplicate activity counter.
                       const count = module === "tasks" && user.role === "AGENT"
-                        ? (showNotificationPopups && publishedSettings?.featureFlags.tasks && !taskPopups.isError ? unreadTaskCount(taskPopups.data) : 0)
+                        ? (showNotificationPopups && publishedSettings?.featureFlags.tasks && taskStatus !== 401 && taskStatus !== 403 ? taskPopups.data?.unreadCount ?? 0 : 0)
                         : notices?.unread ?? 0;
                       const moduleLabel = subscriptionReminder ? `${item.label} · ${subscriptionReminder.days > 0 ? `échéance dans ${subscriptionReminder.days} jours` : "échéance dépassée"}` : count > 0 ? `${item.label} · ${count} notification${count > 1 ? "s" : ""} non lue${count > 1 ? "s" : ""}` : item.label;
 
@@ -499,7 +507,8 @@ import {
               {publishedSettings?.featureFlags.tasks !== false && <TaskNotificationToasts />}
               <RoadmapNotificationToasts />
               <LeaveNotificationToasts />
-              {activeNoticeModule && activeNotices && activeNotices.unread > 0 && <WorkspaceNoticePanel key={activeNoticeModule} module={activeNoticeModule} notices={activeNotices} />}
+              {activeNoticeModule === "tasks" && user && ["AGENT", "DIRECTION", "SERVICE_MANAGER", "RH_MANAGER", "TENANT_ADMIN"].includes(user.role) && publishedSettings?.featureFlags.tasks && <TaskNotificationsPanel />}
+              {activeNoticeModule && activeNotices && !(activeNoticeModule === "tasks" && user?.role === "AGENT") && <WorkspaceNoticePanel key={`${user?.tenantId}:${user?.id}:${activeNoticeModule}`} module={activeNoticeModule} notices={activeNotices} />}
             </>}
             <Suspense fallback={<span className="ui-sr-only" role="status">Chargement du module…</span>}>
               <Outlet />

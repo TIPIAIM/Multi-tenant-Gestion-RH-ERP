@@ -97,6 +97,11 @@ const billingSchema = new Schema<Billing>({
 }, { timestamps: true, versionKey: false });
 billingSchema.index({ tenantId: 1, createdAt: -1 });
 billingSchema.index({ status: 1, paidAt: 1 });
+billingSchema.index({ status: 1, paidAt: -1, _id: -1 });
+billingSchema.index({ open: 1, createdAt: -1, _id: -1 });
+billingSchema.index({ open: 1, status: 1, createdAt: -1, _id: -1 });
+billingSchema.index({ status: 1, periodEnd: 1, periodStart: 1 });
+billingSchema.index({ tenantId: 1, status: 1, periodStart: -1, paidAt: -1, _id: -1 });
 billingSchema.index({ tenantId: 1, status: 1 });
 billingSchema.index({ open: 1, status: 1 });
 billingSchema.index({ tenantId: 1, open: 1 }, { unique: true, partialFilterExpression: { open: true } });
@@ -120,6 +125,7 @@ const eventSchema = new Schema<Event>({
   details: { type: Schema.Types.Mixed, default: {} },
 }, { timestamps: { createdAt: true, updatedAt: false }, versionKey: false });
 eventSchema.index({ tenantId: 1, createdAt: -1 });
+eventSchema.index({ createdAt: -1, _id: -1 });
 // Exactly one committed initial-catalog import, even on concurrent deployments.
 eventSchema.index({ action: 1, targetId: 1 }, { unique: true, partialFilterExpression: { action: "CATALOG_INITIALIZED" } });
 export const SaasEventModel = (mongoose.models.SaasEvent as Model<Event> | undefined) ??

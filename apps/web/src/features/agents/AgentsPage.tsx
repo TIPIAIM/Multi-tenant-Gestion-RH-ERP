@@ -1,3 +1,4 @@
+import { useNoticeLocation } from "../notifications/use-notice-location";
 import { useChangedInputs } from "../../lib/use-changed-inputs";
 const agentDateFormatter0=new Intl.DateTimeFormat("fr-FR", {
     day: "2-digit",
@@ -119,6 +120,8 @@ export default function AgentsPage() {
   const [editingAgent, setEditingAgent] = useState<Agent | null>(null);
 
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
+  const noticeAgentId = useNoticeLocation("agent");
+  if (noticeAgentId) setSelectedAgentId(noticeAgentId);
 
   const [agentToDelete, setAgentToDelete] = useState<Agent | null>(null);
 

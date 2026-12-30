@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { useTaskNoticePopups } from "./task-popup-query";
+import { useTaskNoticePopups, type TaskPopupSnapshot } from "./task-popup-query";
 import { BellPlus, CheckCircle2, X } from "lucide-react";
 import { api } from "../../lib/api";
 import { useAuth } from "../auth/auth.context";
@@ -42,8 +42,8 @@ function TaskPopupSession({ tenantId, userId }: { tenantId: string; userId: stri
   if (useChangedInputs([query.data, dismissed, denied, pendingKey])) {
     if (denied) setItems([]);
     else if (query.data) {
-      const incoming = query.data;
-      setItems(current => mergeTaskPopups(current, incoming, dismissed));
+      const incoming = query.data.items;
+      setItems(mergeTaskPopups([], incoming, dismissed));
     }
   }
   useEffect(() => { writeArray(pendingKey, items, true); }, [items, pendingKey]);
@@ -70,10 +70,10 @@ function TaskPopupSession({ tenantId, userId }: { tenantId: string; userId: stri
     if (wasFocused && next.length) requestAnimationFrame(() => closeFocus.current.get(taskPopupKey(next[0]!))?.focus());
   }
 
-  if (!items.length || denied) return null;
+  if (!query.data || !items.length || denied) return null;
   return createPortal(
     <section className="task-popup-stack" aria-label="Notifications de tâches">
-      {items.map(item => {
+      {items.slice(0, 3).map(item => {
         const key = taskPopupKey(item);
         return (
           <article key={key} className={`task-popup task-popup--${item.kind.toLowerCase()}`}>
@@ -86,10 +86,13 @@ function TaskPopupSession({ tenantId, userId }: { tenantId: string; userId: stri
             <Link className="task-popup-link" to={`/tasks?task=${encodeURIComponent(item.taskId)}`}
               aria-label={`Ouvrir la tâche : ${item.title}`}
               onClick={() => {
-                // La lecture met à jour le badge ; seule la croix ferme le pop-up.
-                void api.patch(`/tasks/notifications/${item.id}/read`).then(() =>
-                  client.invalidateQueries({ queryKey: ["tasks", "notifications", tenantId, userId] })
-                ).catch(() => { /* La navigation reste disponible si la lecture échoue. */ });
+                void api.patch(`/tasks/notifications/${item.id}/read`).then(async () => {
+                  const queryKey = ["tasks", "notifications", tenantId, userId];
+                  await client.cancelQueries({ queryKey });
+                  client.setQueryData<TaskPopupSnapshot>([...queryKey, "popups"], current => current ? { ...current, items: current.items.filter(value => taskPopupKey(value) !== key) } : current);
+                  setItems(current => current.filter(value => taskPopupKey(value) !== key));
+                  void client.invalidateQueries({ queryKey });
+                }).catch(() => { /* Keep unread state when the server cannot confirm. */ });
               }}>
               <span className="task-popup-kind">{item.kind === "ASSIGNED" ? "Nouvelle attribution" : "Tâche terminée"}</span>
               <strong>{item.title}</strong>

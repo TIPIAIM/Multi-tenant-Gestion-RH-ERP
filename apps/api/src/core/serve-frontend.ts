@@ -2,6 +2,7 @@ import express, {type Express} from "express";
 import {existsSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {extname,relative,resolve,sep} from "node:path";
+import {isStaging} from "../config/staging.js";
 
 /** À appeler après les routes API et avant notFoundMiddleware. */
 export function serveFrontend(app:Express):void {
@@ -17,7 +18,8 @@ export function serveFrontend(app:Express):void {
   setHeaders(response,filePath){
    const assetPath=relative(directory,filePath).split(sep).join("/");
    // Only fingerprinted Vite assets are safe to cache across releases.
-   if(/^assets\/[^/]+-[A-Za-z0-9_-]{8,}\.(?:js|css|woff2?|png|jpe?g|webp|avif|svg|gif|ico)$/i.test(assetPath)){
+   if(isStaging()) response.setHeader("Cache-Control","private, no-store");
+   else if(/^assets\/[^/]+-[A-Za-z0-9_-]{8,}\.(?:js|css|woff2?|png|jpe?g|webp|avif|svg|gif|ico)$/i.test(assetPath)){
     response.setHeader("Cache-Control","public, max-age=31536000, immutable");
    } else if(assetPath==="index.html"){
     response.setHeader("Cache-Control","no-cache");
@@ -41,7 +43,7 @@ export function serveFrontend(app:Express):void {
     if (encoding && variants[encoding]) {
      response.type(extname(original));
      response.setHeader("Content-Encoding",encoding);
-     response.setHeader("Cache-Control","public, max-age=31536000, immutable");
+     response.setHeader("Cache-Control",isStaging()?"private, no-store":"public, max-age=31536000, immutable");
      return response.sendFile(variants[encoding], {acceptRanges:false}, error=>{if(error)next(error);});
     }
    }
@@ -50,7 +52,7 @@ export function serveFrontend(app:Express):void {
  });
  app.get("/{*page}",(request,response,next)=>{
   if(request.path==="/api"||request.path.startsWith("/api/")||extname(request.path)||!request.accepts("html"))return next();
-  response.setHeader("Cache-Control","no-cache");
+  response.setHeader("Cache-Control",isStaging()?"private, no-store":"no-cache");
   response.sendFile(index);
  });
 }

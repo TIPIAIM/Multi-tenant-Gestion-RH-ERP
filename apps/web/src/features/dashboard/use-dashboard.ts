@@ -2,6 +2,8 @@ import { useCurrentTime } from "../../lib/use-current-time";
 import { useQuery } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { useAuth } from "../auth/auth.context";
+import { useSaasAccount } from "../saas/saas-api";
+import { isModuleAllowedForPath } from "../saas/module-access";
 import { useTenantSettings } from "../settings/settings.context";
 import { getAttendanceSeries,dashboardApi } from "./dashboard.api";
 import { periodRange, type Period } from "./dashboard.utils";
@@ -14,6 +16,8 @@ export function useDashboard(
   const { user } = useAuth(),
     settingsState = useTenantSettings(),
     settings = settingsState.settings;
+  const account = useSaasAccount();
+  const moduleAccess = account.data?.modules;
   const flags = settings?.featureFlags,
     ready =
       !!user &&
@@ -25,10 +29,10 @@ export function useDashboard(
     tasks: ready && !!flags?.tasks,
     attendance: ready && !!flags?.attendance,
     leaves: ready && !!flags?.leave,
-    training: ready && !!flags?.training,
+    training: ready && !!flags?.training && isModuleAllowedForPath("/trainings", moduleAccess),
     recruitment:
       ready &&
-      !!flags?.recruitment &&
+      !!flags?.recruitment && isModuleAllowedForPath("/recruitment", moduleAccess) &&
       ["TENANT_ADMIN", "RH_MANAGER"].includes(user?.role ?? ""),
   };
   const base = ["dashboard-business", user?.tenantId, user?.id, user?.role];
@@ -104,6 +108,7 @@ export function useDashboard(
   return {
     user,
     settingsState,
+    moduleAccess,
     enabled,
     range,
     year,

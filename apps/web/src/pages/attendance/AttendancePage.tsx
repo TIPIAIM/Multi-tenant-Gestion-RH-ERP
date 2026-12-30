@@ -1,3 +1,4 @@
+import { useNoticeRecord } from "../../features/notifications/use-notice-record";
 import { useTenantSettings } from "../../features/settings/settings.context";
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import {
@@ -25,6 +26,7 @@ import {
   createManualAttendance,
   deleteAttendance,
   getAttendanceStats,
+  getAttendanceById,
   getAttendances,
   updateAttendance,
 } from "../../features/attendance/attendance.api";
@@ -95,6 +97,8 @@ export default function AttendancePage() {
     null,
   );
 
+  const noticeAttendance = useNoticeRecord("attendance", getAttendanceById);
+  if (noticeAttendance.record) setAttendanceToView(noticeAttendance.record);
   const currentRole = user?.role ?? "";
   const { settings } = useTenantSettings();
   const manualAttendanceAllowed = settings?.attendance?.allowManualAttendance !== false;
@@ -332,6 +336,8 @@ export default function AttendancePage() {
 
   return (
     <section className="attendance-page">
+      {noticeAttendance.pending && <p className="workspace-notice-empty" role="status">Ouverture du pointage...</p>}
+      {noticeAttendance.error && <p className="workspace-notice-error" role="alert">Ce pointage est indisponible ou inaccessible.</p>}
       <header className="attendance-hero">
         <div>
           <h2>

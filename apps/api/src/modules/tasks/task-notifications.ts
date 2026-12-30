@@ -404,12 +404,13 @@ taskNotificationRouter.get("/popups", handle(async (request, response) => {
   const where: QueryFilter<TaskNotice> = { $and: [filter, { readAt: null }, occurredBefore(asOf), { $or: [
     { kind: "COMPLETED" }, { kind: "ASSIGNED", assignmentKey: { $in: keys } },
   ] }] };
-  const [items, total] = await Promise.all([
-    TaskNoticeModel.find(where).sort({ occurredAt: 1, createdAt: 1, _id: 1 })
+  const [items, total, unreadCount] = await Promise.all([
+    TaskNoticeModel.find(where).sort({ occurredAt: -1, createdAt: -1, _id: -1 })
       .skip((page - 1) * 100).limit(100).lean().exec(),
     TaskNoticeModel.countDocuments(where).exec(),
+    TaskNoticeModel.distinct("taskId", where).exec().then(ids => ids.length),
   ]);
-  response.json({ success: true, data: { page, limit: 100, total, asOf: asOf.toISOString(),
+  response.json({ success: true, data: { page, limit: 100, total, unreadCount, asOf: asOf.toISOString(),
     items: items.map(item => ({ id: String(item._id), taskId: String(item.taskId),
       kind: item.kind, title: item.title, message: item.message,
       createdAt: (item.occurredAt ?? item.createdAt).toISOString(),
@@ -434,9 +435,9 @@ taskNotificationRouter.post("/task/:taskId/read", handle(async (request, respons
   }
   if (agent && task.assignedToAgentId === String(agent._id)) await syncAssignedTaskNotices(tenantId, agent._id);
   const filter = await restrictToVisibleTasks(scope, { taskId });
-  await TaskNoticeModel.updateMany({ $and: [filter, { taskId, readAt: null }, occurredBefore(before)] },
+  const result = await TaskNoticeModel.updateMany({ $and: [filter, { taskId, readAt: null }, occurredBefore(before)] },
     { $set: { readAt: new Date() } }).exec();
-  publishTaskNotificationChange(String(tenantId));
+  if (result.modifiedCount > 0) publishTaskNotificationChange(String(tenantId));
   response.json({ success: true, data: { taskId } });
 }));
 

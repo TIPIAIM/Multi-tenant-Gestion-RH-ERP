@@ -190,3 +190,7 @@ export async function countPayroll(period: string, options: PayrollListFilters, 
   if (response.data.data.listVersion !== "payroll-table-1") throw new Error("Le service de paie nécessite une mise à jour. Contactez le support de la plateforme.");
   return { total: response.data.data.total };
 }
+
+export async function getPayrollById(id: string, signal?: AbortSignal): Promise<Payroll> {
+  return (await api.get<{ data: { payroll: Payroll } }>(`/payroll/${id}`, { signal })).data.data.payroll;
+}

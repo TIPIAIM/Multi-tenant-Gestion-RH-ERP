@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Award, CalendarDays, ClipboardCheck, Clock3, GraduationCap, MapPinned, FileBarChart2, Users, UsersRound, Building2, Wallet, BriefcaseBusiness, FileCheck2, FileBadge, Settings2, Files, DatabaseBackup } from "lucide-react";
 import { api } from "../../lib/api";
-import type { NoticeModule } from "./workspace-notice-state";
+import type { WorkspaceNoticeData } from "./workspace-notice-state";
 import { notificationPollingInterval } from "./polling-interval";
-export { noticeModule, type NoticeModule } from "./workspace-notice-state";
+export { noticeModule, type NoticeModule, type Notices } from "./workspace-notice-state";
 
-export type Notices = { unread: number; snapshot: string; items: { _id: string; actorName?: string; title: string; createdAt: string }[] };
+export const workspaceNoticesKey = (user?: { id: string; tenantId?: string | null; role: string } | null) => ["workspace-notices", user?.tenantId, user?.id, user?.role] as const;
 export const workspaceNoticeIcons = {
   tasks: ClipboardCheck, attendance: Clock3, leaves: CalendarDays,
   evaluations: Award, trainings: GraduationCap, roadmaps: MapPinned,
@@ -16,9 +16,9 @@ export const workspaceNoticeIcons = {
 
 export function useWorkspaceNotices(user?: { id: string; tenantId?: string | null; role: string } | null, enabled = true) {
   return useQuery({
-    queryKey: ["workspace-notices", user?.tenantId, user?.id, user?.role],
+    queryKey: workspaceNoticesKey(user),
     enabled: Boolean(user && enabled),
-    queryFn: async ({ signal }) => (await api.get<{ data: Partial<Record<NoticeModule, Notices>> }>("/workspace-notices", { signal })).data.data,
+    queryFn: async ({ signal }) => (await api.get<{ data: WorkspaceNoticeData }>("/workspace-notices", { signal })).data.data,
     retry: false,
     refetchInterval: current => notificationPollingInterval(current.state, 10_000),
     refetchIntervalInBackground: false,

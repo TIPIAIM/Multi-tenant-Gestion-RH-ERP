@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { getNavigationGroups, roleLabels } from "../../config/navigation";
 import { featureForPath } from "../../features/settings/module-access";
+import { isModuleAllowedForPath } from "../../features/saas/module-access";
 import { getApiErrorMessage } from "../../features/auth/auth.api";
 import { useDashboard } from "../../features/dashboard/use-dashboard";
 import {
@@ -249,7 +250,7 @@ export default function DashboardHomePage() {
           .filter(
             (item) =>
               item.available &&
-              item.to !== "/dashboard" &&
+              item.to !== "/dashboard" && isModuleAllowedForPath(item.to, d.moduleAccess) &&
               (!featureForPath(item.to) ||
                 enabledFlags[featureForPath(item.to)!]),
           )

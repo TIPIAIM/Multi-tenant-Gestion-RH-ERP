@@ -1,3 +1,4 @@
+import { useNoticeRecord } from "../notifications/use-notice-record";
 import { useChangedInputs } from "../../lib/use-changed-inputs";
 const payrollDateFormatter1 = new Intl.DateTimeFormat("fr-FR", {
                           month: "short",
@@ -46,6 +47,7 @@ import { useAuth } from "../auth/auth.context";
 import { getApiErrorMessage } from "../auth/auth.api";
 import {
   listPayroll,
+  getPayrollById,
   countPayroll,
   savePayroll,
   searchPayrollAgents,
@@ -136,6 +138,8 @@ export default function PayrollPage() {
   const [editor, setEditor] = useState<Payroll | "new" | null>(null);
   const [documentBusy, setDocumentBusy] = useState(false);
   const [selected, setSelected] = useState<Payroll | null>(null);
+  const noticePayroll = useNoticeRecord("payroll", getPayrollById);
+  if (noticePayroll.record) setSelected(noticePayroll.record);
   const [confirmation, setConfirmation] = useState<{
     row: Payroll;
     action: "APPROVE" | "PAY" | "CANCEL";
@@ -271,6 +275,8 @@ export default function PayrollPage() {
   usePayrollDialog(Boolean(selected || confirmation), closeDialog);
   return (
     <div className="payroll-page" aria-label="Gestion de la paie">
+      {noticePayroll.pending && <p className="workspace-notice-empty" role="status">Ouverture du bulletin...</p>}
+      {noticePayroll.error && <p className="workspace-notice-error" role="alert">Ce bulletin est indisponible ou inaccessible.</p>}
       <header className="payroll-hero payroll-table-hero">
         <div>
           <h2>

@@ -38,6 +38,7 @@ import { backupRouter } from "./modules/backups/backup.routes.js";
 
 import { filesRouter } from "./modules/files/files.routes.js";
 import { serveFrontend } from "./core/serve-frontend.js";
+import { isStaging, stagingAccessGate } from "./config/staging.js";
 export const app = express();
 
 app.disable("x-powered-by");
@@ -47,6 +48,7 @@ if (env.nodeEnv === "production") {
 }
 
 app.use(helmet());
+if (isStaging()) app.use(stagingAccessGate(process.env.RH_STAGING_ACCESS_KEY!));
 
 app.use(
   cors({
@@ -76,6 +78,7 @@ app.get("/api/v1/health", (_request, response) => {
   response.status(200).json({
     success: true,
     service: "fades-rh-api",
+    ...(isStaging() ? { environment: "staging" } : {}),
     message: "API opérationnelle",
     database: getDatabaseStatus(),
     timestamp: new Date().toISOString(),
@@ -90,6 +93,7 @@ app.get("/api/v1/ready", async (_request, response) => {
   response.status(result.ready ? 200 : 503).json({
     success: result.ready,
     service: "fades-rh-api",
+    ...(isStaging() ? { environment: "staging" } : {}),
     database: result.database,
     timestamp: new Date().toISOString(),
   });

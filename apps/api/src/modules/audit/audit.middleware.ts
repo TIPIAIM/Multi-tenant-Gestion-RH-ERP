@@ -4,7 +4,12 @@ import { SecurityAuditModel } from "./audit.model.js";
 import { buildAuditRecord, type AuditRecord } from "./audit.policy.js";
 const pending = new Set<Promise<unknown>>();
 let lastWarning = 0;
+let dropped = 0;
+let lastFailureAt: string | null = null;
+export const getAuditCaptureStatus = () => ({ pending: pending.size, dropped, lastFailureAt });
 function warn(reason: string) {
+  dropped++;
+  lastFailureAt = new Date().toISOString();
   if (Date.now() - lastWarning < 60000) return;
   lastWarning = Date.now();
   console.warn(JSON.stringify({event:"security_audit_write_unavailable",reason}));

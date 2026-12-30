@@ -1,3 +1,4 @@
+import { useNoticeLocation } from "../../features/notifications/use-notice-location";
 import DownloadControl from "../../components/DownloadControl";
 const evaluationDateFormatter = new Intl.DateTimeFormat("fr-FR", {
     day: "2-digit",
@@ -175,6 +176,8 @@ export default function EvaluationsPage() {
   const [selectedEvaluationId, setSelectedEvaluationId] = useState<
     string | null
   >(null);
+  const noticeEvaluationId = useNoticeLocation("evaluation");
+  if (noticeEvaluationId) setSelectedEvaluationId(noticeEvaluationId);
   const viewTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   function closeEvaluationDetails(): void {

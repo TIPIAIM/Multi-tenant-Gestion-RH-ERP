@@ -107,7 +107,7 @@ function Session({ tenantId, userId }: { tenantId: string; userId: string }) {
       <span className="task-popup-announcement" role="status" aria-live="polite" aria-atomic="true">Congés : {item.message}</span>
       <span className="task-popup-icon" aria-hidden="true"><CalendarDays size={16} /></span>
       <Link className="task-popup-link" to={`/leaves?request=${encodeURIComponent(item.requestId)}`}
-        aria-label={`Consulter la demande : ${item.message}`}>
+        aria-label={`Consulter la demande : ${item.message}`} onClick={() => close(item)}>
         <span className="task-popup-kind">Congés · suivi de validation</span>
         <strong>{item.title}</strong>
         <span className="task-popup-message">{item.message}</span>

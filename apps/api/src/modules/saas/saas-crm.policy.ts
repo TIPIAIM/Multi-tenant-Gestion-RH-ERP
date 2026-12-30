@@ -4,9 +4,9 @@ import { prospectSources, prospectStages, relationshipStates, ticketCategories, 
 export const crmId = z.string().regex(/^[a-f\d]{24}$/i);
 const text = (max: number) => z.string().trim().max(max);
 const followUpDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
-  const date = new Date(`${value}T00:00:00.000Z`);
+  const date = new Date(value + "T00:00:00.000Z");
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}).transform(value => new Date(`${value}T00:00:00.000Z`));
+}).transform(value => new Date(value + "T00:00:00.000Z"));
 export const followUpInput = followUpDate.nullable();
 const contactFields = {
   companyName: text(180).min(2), contactName: text(120).default(""),
@@ -35,7 +35,7 @@ export function relationshipTransition(current: Pick<Relationship, "stage" | "te
   return null;
 }
 
-export function ticketReplyStatus(ticket: Pick<SupportTicket, "status">, owner: boolean) {
+export function ticketReplyStatus(ticket: Pick<SupportTicket, "status">, owner: boolean): SupportTicket["status"] | null {
   if (ticket.status === "RESOLVED") return null;
   if (!owner && ticket.status === "WAITING_CUSTOMER") return "OPEN";
   if (owner && ticket.status === "OPEN") return "IN_PROGRESS";
@@ -51,7 +51,7 @@ export function literalSearch(value: string) { return value.replace(/[.*+?^${}()
 export function followUpFilter(value: "ALL" | "DUE" | "UPCOMING", now = new Date()) {
   const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const tomorrow = new Date(start.getTime() + 86_400_000);
-  if (value === "DUE") return { nextFollowUpAt: { $lt: tomorrow, $type: "date" }, stage: { $ne: "LOST" } };
-  if (value === "UPCOMING") return { nextFollowUpAt: { $gte: tomorrow, $lt: new Date(start.getTime() + 8 * 86_400_000) }, stage: { $ne: "LOST" } };
+  if (value === "DUE") return { nextFollowUpAt: { $lt: tomorrow, $type: "date" as const }, stage: { $ne: "LOST" as const } };
+  if (value === "UPCOMING") return { nextFollowUpAt: { $gte: tomorrow, $lt: new Date(start.getTime() + 8 * 86_400_000) }, stage: { $ne: "LOST" as const } };
   return {};
 }

@@ -51,5 +51,9 @@ test("self-service registration never grants unlimited access if trials are disa
   assert.equal(newRegistrationLicense()?.maxUsers, 10);
   process.env.SAAS_ENABLE_NEW_TRIALS = "false";
   process.env.SAAS_ENABLE_SELF_SERVICE = "false";
+  const manuallyManaged = newRegistrationLicense()!;
+  assert.equal(isAwaitingSubscription(manuallyManaged), true);
+  assert.equal(licenseBlocksAccess(manuallyManaged), true);
+  delete process.env.SAAS_OPERATOR_ACCOUNTS;
   assert.equal(newRegistrationLicense(), undefined);
 });

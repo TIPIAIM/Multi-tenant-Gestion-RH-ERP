@@ -45,3 +45,24 @@ test("discussion search tolerates French accents but treats special characters l
   assert.equal(discussionSearchPattern("plan (1).pdf").test("plan (1).pdf"), true);
   assert.equal(discussionSearchPattern(".*").test("un message"), false);
 });
+
+test("reading a root and one reply preserves subsequent messages and personal unread counts", () => {
+  const transfers = [{ _id: "thread", senderUserId: "sender", status: "ACTIVE" }];
+  const joined = new Date("2026-12-30T10:00:00Z");
+  const recipients = [
+    { transferId: "thread", recipientUserId: "reader", status: "ACTIVE", isRead: true, addedAt: joined, firstReadAt: joined },
+    { transferId: "thread", recipientUserId: "other", status: "ACTIVE", isRead: false, addedAt: joined },
+  ];
+  const messages = [
+    { _id: "a", transferId: "thread", senderUserId: "sender", status: "ACTIVE", createdAt: new Date("2026-12-30T11:00:00Z") },
+    { _id: "b", transferId: "thread", senderUserId: "other", status: "ACTIVE", createdAt: new Date("2026-12-30T11:01:00Z") },
+    { _id: "c", transferId: "thread", senderUserId: "reader", status: "ACTIVE", createdAt: new Date("2026-12-30T11:02:00Z") },
+  ];
+  const counts = computeCommunicationReadStats(transfers, recipients, messages, [
+    { transferId: "thread", userId: "reader", lastReadMessageAt: messages[0]!.createdAt, lastReadMessageId: "a" },
+  ]);
+  assert.equal(counts.get("reader")?.messagesUnread, 1);
+  assert.equal(counts.get("reader")?.unreadCommunications, 1);
+  assert.equal(counts.get("other")?.messagesUnread, 3);
+  assert.equal(counts.get("sender")?.messagesUnread, 2);
+});

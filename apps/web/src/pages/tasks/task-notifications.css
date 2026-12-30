@@ -128,3 +128,13 @@
 .task-notices button { border: 0; border-radius: 10px; color: var(--tenant-primary, #046242); }
 .task-notices button:hover:not(:disabled) { background: var(--tenant-primary, #046242); color: #fff; }
 .task-notices button svg { flex-shrink: 0; }
+
+/* Compact module notifications; preserve touch targets and the RH chart. */
+.task-notices { margin-bottom: 10px; padding: 6px 10px; border-radius: 6px 0 6px 0; font-size: .8125rem; }
+.task-notices button { border-radius: 6px 0 6px 0; font-size: .8125rem; gap: 6px; padding: 6px 9px; }
+.task-notices ul { max-height: 18rem; overflow-y: auto; gap: 4px; margin: 8px 0; }
+.task-notices li button { gap: 3px; line-height: 1.35; }
+.task-notices-filter { font-size: .75rem; }
+@media (pointer: fine) {
+  .task-notices button { min-height: 34px; }
+}

@@ -2,13 +2,16 @@
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 import type { SignOptions } from "jsonwebtoken";
+import { isStaging, validateStagingConfig } from "./staging.js";
 
 const currentFile = fileURLToPath(import.meta.url);
 const currentDirectory = dirname(currentFile);
 
 const envFilePath = resolve(currentDirectory, "../../.env");
 
-dotenv.config({ path: envFilePath });
+// Never inherit the local (potentially production) .env while starting staging.
+if (!isStaging()) dotenv.config({ path: envFilePath });
+validateStagingConfig();
 
 function getRequiredEnv(name: string): string {
   const value = process.env[name]?.trim();

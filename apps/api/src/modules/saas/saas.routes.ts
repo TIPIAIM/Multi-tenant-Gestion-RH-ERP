@@ -11,6 +11,17 @@ import { SaasBillingModel, SaasEventModel, SaasPlanModel, type Billing } from ".
 import { createSaasPlanSchema, updateSaasPlanSchema, saasAccountCapacity, saasPaymentMethodSchema } from "./saas-catalog-policy.js";
 import { annualEncashments, DAY_MS, discountFields, renewalReminder, RENEWAL_WINDOW_DAYS } from "./saas-commercial.js";
 import { financeLedgerSchema, financeQuerySchema, getFinanceLedger, getFinanceOverview } from "./saas-finance.js";
+import { costInput, costEdit, costVoid, costListQuery, createOperatingCost, editOperatingCost, voidOperatingCost, listOperatingCosts } from "./saas-finance-costs.js";
+import { crmOperatorRouter, crmCustomerRouter } from "./saas-crm.routes.js";
+import { saasAlertsRouter } from "./saas-alerts.routes.js";
+import { editableStrategyMonth, strategyMonth, strategyRiskQuerySchema, strategySettingsQuerySchema, strategySettingsSchema } from "./saas-strategy.policy.js";
+import { getStrategyOverview, getStrategyRisks } from "./saas-strategy.service.js";
+import { getStrategySettings, updateStrategySettings } from "./saas-strategy.settings.js";
+import { getSupervisionOverview, getSupervisionCompanies, getSupervisionBackups, getSupervisionIncidents, getSupervisionJournal } from "./saas-supervision.service.js";
+import { supervisionCompanyQuery, supervisionIncidentQuery, supervisionJournalQuery } from "./saas-supervision.policy.js";
+import { maintenanceOwnerRouter, serviceCustomerRouter } from "./saas-maintenance.routes.js";
+import { effectiveModuleAccess } from "./saas-module-access.policy.js";
+import { saasModuleAccessRouter } from "./saas-module-access.routes.js";
 import { calculateSubscription, commercialRulesSchema, MAX_TOTAL_GNF, subscriptionTermSchema } from "./saas-pricing.js";
 import { COMMERCIAL_SETTINGS_ID, getCommercialPolicy, SaasCommercialSettingsModel } from "./saas-commercial-settings.js";
 import { receiptIssuerName, renderSaasInvoice, renderSaasReceipt } from "./saas-receipt.js";
@@ -103,8 +114,10 @@ saasRouter.get("/me", handle(async (request, response) => {
   const operator = isSaasOperator(auth(request));
   response.json({ success: true, data: { operator, owner: operator && request.tenant!.saasInternal === true, admin,
     tenant: { id: tenantId(request), name: request.tenant!.name },
-    selfService: admin && !operator && !request.tenant!.saasInternal && saasSelfServiceEnabled(),
+    modules: effectiveModuleAccess(request.tenant!.saasModuleAccess),
+    selfService: admin && !operator && !request.tenant!.saasInternal && mayManageClient(tenantId(request)) && saasSelfServiceEnabled(),
     license: licenseView(request.tenant!.saasLicense),
+    supportEnabled: admin && !operator && !request.tenant!.saasInternal && operatorAccounts().length > 0 && mayManageClient(tenantId(request)),
     activeUsers: admin ? await activeUsers(tenantId(request)) : null,
     supportContact: (process.env.SAAS_SUPPORT_CONTACT ?? "").trim().slice(0, 200),
     paymentInstructions: admin ? (process.env.SAAS_PAYMENT_INSTRUCTIONS ?? "").trim().slice(0, 1200) : "" } });
@@ -170,6 +183,44 @@ saasRouter.post("/invoices/:id/declare", requireAdmin, handle(async (request, re
 const platform = Router();
 platform.use(requireOperator);
 saasRouter.use("/platform", platform);
+platform.use("/crm", crmOperatorRouter);
+platform.use("/alerts", saasAlertsRouter);
+// Global corporate planning is stricter than ordinary delegated commercial access.
+const requireOwner: RequestHandler = (request, _response, next) => request.tenant?.saasInternal === true ? next() : next(forbid("Réservé au compte propriétaire de la plateforme."));
+platform.use("/maintenance", requireOwner, maintenanceOwnerRouter);
+platform.use("/module-access", requireOwner, saasModuleAccessRouter);
+saasRouter.use("/service", serviceCustomerRouter);
+platform.get("/supervision", requireOwner, handle(async (_request, response) => {
+  response.set("Cache-Control", "private, no-store").json({ success: true, data: await getSupervisionOverview() });
+}));
+platform.get("/supervision/companies", requireOwner, handle(async (request, response) => {
+  response.set("Cache-Control", "private, no-store").json({ success: true, data: await getSupervisionCompanies(supervisionCompanyQuery.parse(request.query)) });
+}));
+platform.get("/supervision/backups", requireOwner, handle(async (request, response) => {
+  response.set("Cache-Control", "private, no-store").json({ success: true, data: await getSupervisionBackups(supervisionCompanyQuery.parse(request.query)) });
+}));
+platform.get("/supervision/incidents", requireOwner, handle(async (request, response) => {
+  response.set("Cache-Control", "private, no-store").json({ success: true, data: await getSupervisionIncidents(supervisionIncidentQuery.parse(request.query)) });
+}));
+platform.get("/supervision/journal", requireOwner, handle(async (request, response) => {
+  response.set("Cache-Control", "private, no-store").json({ success: true, data: await getSupervisionJournal(supervisionJournalQuery.parse(request.query)) });
+}));
+platform.get("/strategy", requireOwner, handle(async (_request, response) => {
+  response.set("Cache-Control", "private, no-store").json({ success: true, data: await getStrategyOverview() });
+}));
+platform.get("/strategy/risks", requireOwner, handle(async (request, response) => {
+  response.set("Cache-Control", "private, no-store").json({ success: true, data: await getStrategyRisks(strategyRiskQuerySchema.parse(request.query)) });
+}));
+platform.get("/strategy/settings", requireOwner, handle(async (request, response) => {
+  const now = new Date(), month = strategySettingsQuerySchema.parse(request.query).month ?? strategyMonth(now);
+  if (!editableStrategyMonth(month, now)) throw new AppError("Choisissez le mois courant ou l'un des 12 prochains mois.", 400, "SAAS_STRATEGY_MONTH");
+  response.set("Cache-Control", "private, no-store").json({ success: true, data: await getStrategySettings(month) });
+}));
+platform.patch("/strategy/settings", requireOwner, handle(async (request, response) => {
+  const settings = await updateStrategySettings(strategySettingsSchema.parse(request.body), auth(request).userId);
+  response.set("Cache-Control", "private, no-store").json({ success: true, data: settings });
+}));
+saasRouter.use("/support/tickets", requireAdmin, crmCustomerRouter);
 platform.get("/finance", handle(async (request, response) => {
   const input = financeQuerySchema.parse(request.query);
   const now = new Date();
@@ -185,6 +236,37 @@ platform.get("/finance/ledger", handle(async (request, response) => {
   if (year > now.getUTCFullYear()) throw new AppError("L'année ne peut pas être future.", 400, "SAAS_FINANCE_YEAR");
   response.setHeader("Cache-Control", "private, no-store");
   response.json({ success: true, data: await getFinanceLedger({ ...input, year }, now) });
+}));
+platform.get("/finance/ledger/export", handle(async (request, response) => {
+  const input = financeLedgerSchema.parse(request.query);
+  const now = new Date(); const year = input.year ?? now.getUTCFullYear();
+  if (year > now.getUTCFullYear()) throw new AppError("L'année ne peut pas être future.", 400, "SAAS_FINANCE_YEAR");
+  response.setHeader("Cache-Control", "no-store");
+  response.json({ success: true, data: await getFinanceLedger({ ...input, year }, now, true) });
+}));
+platform.get("/finance/costs", handle(async (request, response) => {
+  const input = costListQuery.parse(request.query);
+  const now = new Date();
+  if (input.year > now.getUTCFullYear()) throw new AppError("L'année ne peut pas être future.", 400, "SAAS_FINANCE_YEAR");
+  response.json({ success: true, data: await listOperatingCosts(input, now) });
+}));
+platform.get("/finance/costs/export", handle(async (request, response) => {
+  const input = costListQuery.parse(request.query); const now = new Date();
+  if (input.year > now.getUTCFullYear()) throw new AppError("L'année ne peut pas être future.", 400, "SAAS_FINANCE_YEAR");
+  response.setHeader("Cache-Control", "no-store");
+  response.json({ success: true, data: await listOperatingCosts(input, now, true) });
+}));
+platform.post("/finance/costs", handle(async (request, response) => {
+  const result = await createOperatingCost(costInput.parse(request.body), auth(request).userId);
+  response.status(201).json({ success: true, data: result });
+}));
+platform.patch("/finance/costs/:id", handle(async (request, response) => {
+  const result = await editOperatingCost(id.parse(request.params.id), costEdit.parse(request.body), auth(request).userId);
+  response.json({ success: true, data: result });
+}));
+platform.post("/finance/costs/:id/void", handle(async (request, response) => {
+  const result = await voidOperatingCost(id.parse(request.params.id), costVoid.parse(request.body), auth(request).userId);
+  response.json({ success: true, data: result });
 }));
 platform.get("/overview", handle(async (_request, response) => {
   const now = new Date();

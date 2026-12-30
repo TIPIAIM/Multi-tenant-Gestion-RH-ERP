@@ -11,6 +11,7 @@ archive.index({tenantId:1,scheduledDay:1},{unique:true,partialFilterExpression:{
 archive.index({tenantId:1,origin:1,snapshotAt:-1});
 const operation=new Schema<Operation>({tenantId:{type:oid,required:true},actorId:oid,actorName:String,kind:String,status:{type:String,enum:["RUNNING","COMPLETED","FAILED"]},phase:String,modules:[String],scheduledDay:String,sourceId:oid,resultId:oid,safetyId:oid,inserted:{type:Number,default:0},skipped:{type:Number,default:0},details:[{_id:false,module:String,restored:Number,existing:Number}],message:String,heartbeatAt:Date},{timestamps:true});operation.index({tenantId:1,createdAt:-1});
 operation.index({tenantId:1,scheduledDay:1,createdAt:-1});
+operation.index({status:1,updatedAt:-1});
 const lease=new Schema<Lease>({_id:String,owner:String,expiresAt:Date,revision:{type:Number,default:0}},{versionKey:false});
 const preview=new Schema<Preview>({records:[String],modules:[String],tenantId:oid,actorId:oid,archiveId:oid,tokenHash:String,expiresAt:Date});preview.index({expiresAt:1},{expireAfterSeconds:0});preview.index({tenantId:1,tokenHash:1},{unique:true});
 const audit=new Schema<BackupAuditEntry>({tenantId:{type:oid,required:true},actorId:oid,actorName:String,archiveId:oid,action:String},{timestamps:{createdAt:true,updatedAt:false}});audit.index({tenantId:1,createdAt:-1});

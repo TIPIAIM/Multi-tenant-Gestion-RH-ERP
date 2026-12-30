@@ -94,7 +94,7 @@ function Session({ tenantId, userId }: { tenantId: string; userId: string }) {
       <span className="task-popup-announcement" role="status" aria-live="polite" aria-atomic="true">Objectif réalisé : {item.message}</span>
       <span className="task-popup-icon" aria-hidden="true"><ListChecks size={16} /></span>
       <Link className="task-popup-link" to={`/roadmaps?roadmap=${encodeURIComponent(item.taskId)}&item=${encodeURIComponent(item.itemId)}`}
-        aria-label={`Consulter l’objectif réalisé : ${item.message}`}>
+        aria-label={`Consulter l’objectif réalisé : ${item.message}`} onClick={() => close(item)}>
         <span className="task-popup-kind">Feuille de route · réalisation soumise</span>
         <strong>{item.title}</strong>
         <span className="task-popup-message">{item.message}</span>

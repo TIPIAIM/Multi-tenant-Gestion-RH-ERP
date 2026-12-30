@@ -147,6 +147,21 @@ payrollRouter.get(
   }),
 );
 payrollRouter.get("/", listPayrollController);
+payrollRouter.get("/:id", handle(async (req, res) => {
+  const c = await actor(req);
+  const id = payrollId.parse(req.params.id);
+  const row = await PayrollModel.findOne({ _id: id, tenantId: c.tenantId }).lean().exec();
+  if (!row) throw new AppError("Bulletin introuvable.", 404, "PAYROLL_NOT_FOUND");
+  if (!c.manager) {
+    const linked = !c.user.agentId || String(c.user.agentId) === String(row.agentId);
+    const own = linked && await AgentModel.exists({
+      _id: row.agentId, tenantId: c.tenantId, ...(c.user.agentId ? {} : { userId: c.user._id }),
+    });
+    if (!own) throw new AppError("Accès interdit.", 403, "PAYROLL_FORBIDDEN");
+    assertPayrollShareable(row);
+  }
+  res.set("Cache-Control", "private, no-store").json({ success: true, data: { payroll: serialize(row) } });
+}));
 payrollRouter.post(
   "/",
   handle(async (req, res) => {
