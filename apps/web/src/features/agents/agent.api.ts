@@ -5,6 +5,7 @@ import type {
   Agent,
   AgentListParams,
   AgentListResult,
+  AgentReference,
   AgentScope,
   AgentStats,
   CreateAgentInput,
@@ -57,6 +58,16 @@ export async function getAgents(
     { params },
   );
 
+  return response.data.data;
+}
+
+export async function getAgentReferences(
+  module: "tasks" | "attendance" | "leaves" | "evaluations" | "attestations" | "certificats",
+  params: AgentListParams,
+): Promise<{ items: AgentReference[]; pagination: AgentListResult["pagination"] }> {
+  const response = await api.get<ApiSuccess<{ items: AgentReference[]; pagination: AgentListResult["pagination"] }>>(
+    "/references/" + module + "/agents", { params },
+  );
   return response.data.data;
 }
 

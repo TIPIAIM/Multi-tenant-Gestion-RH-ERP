@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { once } from "node:events";
 import express from "express";
 import mongoose, { Types, type ClientSession } from "mongoose";
-import { effectiveModuleAccess, managedModuleForApiPath, moduleAccessChange, isModuleAllowed, type ModuleAccessOverrides } from "../src/modules/saas/saas-module-access.policy.js";
+import { effectiveModuleAccess, managedModules, managedModuleForApiPath, moduleAccessChange, isModuleAllowed, type ModuleAccessOverrides } from "../src/modules/saas/saas-module-access.policy.js";
 
 test("manual backups are denied by default while existing business modules retain their access", () => {
   assert.equal(effectiveModuleAccess().backups, false);
@@ -15,7 +15,16 @@ test("manual backups are denied by default while existing business modules retai
   assert.equal(managedModuleForApiPath("/api/v1/saas/platform/supervision/backups"), undefined);
   assert.equal(managedModuleForApiPath("/api/v1/backups-other"), undefined);
   assert.equal(moduleAccessChange.safeParse({ module: "backups", enabled: true, revision: 0, reason: "Accord" }).success, true);
-  assert.equal(moduleAccessChange.safeParse({ module: "tasks", enabled: false, revision: 0, reason: "Accord" }).success, false);
+    assert.equal(managedModules.length, 20);
+  for (const module of managedModules) {
+    assert.equal(moduleAccessChange.safeParse({ module, enabled: false, revision: 0, reason: "Accord" }).success, true);
+    assert.equal(isModuleAllowed(module, { [module]: false }), false);
+    assert.equal(isModuleAllowed(module, { [module]: true }), true);
+  }
+  assert.equal(managedModuleForApiPath("/api/v1/admin-users/options/agents"), "users");
+  assert.equal(managedModuleForApiPath("/api/v1/settings/public?x=1"), undefined);
+  assert.equal(managedModuleForApiPath("/api/v1/settings/draft/branding"), "settings");
+  assert.equal(managedModuleForApiPath("/api/v1/auth/me"), undefined);
   assert.equal(moduleAccessChange.safeParse({ module: "backups", enabled: "true", revision: 0, reason: "Accord" }).success, false);
   assert.equal(moduleAccessChange.safeParse({ module: "backups", enabled: true, revision: 0, reason: "Accord", tenantId: "forged" }).success, false);
 });
@@ -112,11 +121,16 @@ test("HTTP owner-only permissions are isolated, revision-checked, audited, and a
   assert.equal((await patch(a._id, false, 2, "payroll")).status, 200);
   assert.equal((await call("/payroll", "a")).status, 403);
   assert.equal((await call("/tasks", "a")).status, 200);
-  assert.equal(audit.length, 3);
+  assert.equal((await patch(a._id, false, 3, "tasks")).status, 200);
+  assert.equal((await call("/tasks", "a")).status, 403);
+  assert.equal((await call("/tasks", "b")).status, 200);
+  assert.equal((await patch(a._id, true, 4, "tasks")).status, 200);
+  assert.equal((await call("/tasks", "a")).status, 200);
+  assert.equal(audit.length, 5);
   assert.equal((await call(route + "/" + a._id + "/history", "a")).status, 403);
   const history = await call(route + "/" + a._id + "/history", "owner");
   assert.equal(history.status, 200);
-  assert.equal((await history.json()).data.length, 3);
+  assert.equal((await history.json()).data.length, 5);
   const otherHistory = await call(route + "/" + b._id + "/history", "owner");
   assert.equal(otherHistory.status, 200);
   assert.equal((await otherHistory.json()).data.length, 0);

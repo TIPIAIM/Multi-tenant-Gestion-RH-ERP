@@ -1,13 +1,15 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { KeyRound, LockKeyhole, Wrench, Activity, ArrowLeft, Bell, Building2, CalendarClock, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CreditCard, Download, FileText, LayoutDashboard, LogOut, Pencil, Plus, Receipt, RefreshCw, Save, Search, ShieldCheck, TrendingUp, Users, Wallet, X, type LucideIcon } from "lucide-react";
+import { KeyRound, LockKeyhole, Wrench, Activity, ArrowLeft, Bell, Building2, CalendarClock, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CreditCard, Download, FileText, LayoutDashboard, LogOut, Pencil, Plus, Receipt, RefreshCw, Save, Search, ShieldCheck, Smartphone, Landmark, Copy, TrendingUp, Users, Wallet, X, type LucideIcon } from "lucide-react";
 import { useAuth } from "../../features/auth/auth.context";
 import { useTenantSettings } from "../../features/settings/settings.context";
 import { appearanceVariables } from "../../features/settings/settings.appearance";
 import { saasGet, saasPost, saasPatch, useSaasAccount, licenseLabels, invoiceLabels, paymentLabels, newPaymentLabels, money, dateLabel, downloadSaasReceipt,
-  type License, type Plan, type Invoice, type Client, type ClientDetail, type CommercialOverview, type Followup } from "../../features/saas/saas-api";
+  type OrangeMoneyConfig, type License, type Plan, type Invoice, type Client, type ClientDetail, type CommercialOverview, type Followup } from "../../features/saas/saas-api";
 import "./saas-page.css";
+import "./saas-customer.css";
+import { normalizePayerPhone, orangeMoneyCode, formatGuineanPhone } from "../../features/saas/saas-orange-money";
 import "./saas-alerts.css";
 import { defaultAlertFilters, useCommercialAlerts, type AlertFilters, type AlertTarget } from "../../features/saas/saas-alerts-api";
 import { CommercialRulesPanel, DurationOptions, InvoicePricing, PricingBreakdown, SubscriptionOffers } from "./SaasCommercialForms";
@@ -86,67 +88,125 @@ function CommercialSummary({ userKey }: { userKey: string }) {
   </section>;
 }
 
-function PaymentForm({ invoice, platform, run, busy, onClose }: { invoice: Invoice; platform: boolean; run: Run; busy: boolean; onClose: () => void }) {
+function OrangeMoneyInstructions({ invoice, config }: { invoice: Invoice; config?: OrangeMoneyConfig | null }) {
+  const [copied, setCopied] = useState("");
+  const code = config?.shortcutEnabled ? orangeMoneyCode(config.recipient, invoice.amountGnf) : null;
+  async function copy(value: string, label: string) {
+    try { await navigator.clipboard.writeText(value); setCopied(label + " copié."); }
+    catch { setCopied("Copie indisponible. Sélectionnez le texte manuellement."); }
+  }
+  if (!config || !/^6\d{8}$/.test(config.recipient)) return <div className="saas-alert" role="status"><CircleAlert size={16}/><p>Coordonnées Orange Money indisponibles. Contactez le fournisseur pour les confirmer avant tout versement.</p></div>;
+  return <section className="saas-orange-instructions" aria-label="Instructions Orange Money">
+    <div className="saas-section-heading"><h4><Smartphone size={16} aria-hidden="true"/> Effectuez d'abord le transfert</h4><span className="saas-orange-label">Orange Money</span></div>
+    <div className="saas-orange-details">
+      <div><small>Numéro bénéficiaire</small><strong>{formatGuineanPhone(config.recipient)}</strong><button type="button" className="saas-icon-btn" aria-label="Copier le numéro bénéficiaire" title="Copier le numéro" onClick={() => void copy(config.recipient, "Numéro")}><Copy size={15}/></button></div>
+      <div><small>Montant exact TTC</small><strong>{money(invoice.amountGnf)}</strong><button type="button" className="saas-icon-btn" aria-label="Copier le montant en GNF" title="Copier le montant" onClick={() => void copy(String(invoice.amountGnf), "Montant")}><Copy size={15}/></button></div>
+    </div>
+    <ol className="saas-payment-steps">
+      <li><span>Composez sur votre téléphone {code ? "la séquence suivante" : "le menu Orange Money"} :</span><code className="saas-ussd-code">{code ?? "*144#"}</code>
+        {code ? <small>Remplacez VOTRE_CODE_SECRET par votre code personnel uniquement dans le composeur de votre téléphone.</small> : <small>Choisissez le transfert d'argent et saisissez le numéro et le montant ci-dessus.</small>}</li>
+      <li>Vérifiez le destinataire et le montant affichés par Orange Money avant de confirmer. Conservez le SMS de confirmation.</li>
+      <li>Après le transfert réussi, renseignez uniquement le numéro qui a effectué le paiement ci-dessous.</li>
+    </ol>
+    <div className="saas-payment-security"><LockKeyhole size={15} aria-hidden="true"/><small>Ne saisissez jamais votre code secret ou OTP sur RH Plateforme. Nous ne vous le demanderons pas.</small></div>
+    {copied && <small role="status">{copied}</small>}
+  </section>;
+}
+
+function PaymentForm({ invoice, platform, orangeMoney, paymentInstructions, run, busy, onClose }: { invoice: Invoice; platform: boolean; orangeMoney?: OrangeMoneyConfig | null; paymentInstructions?: string; run: Run; busy: boolean; onClose: () => void }) {
   const [method, setMethod] = useState<keyof typeof newPaymentLabels>("MOBILE_MONEY");
   const [provider, setProvider] = useState("");
   const [reference, setReference] = useState("");
+  const [phone, setPhone] = useState("");
+  const [transferred, setTransferred] = useState(false);
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
-  return <form className="saas-inline-form" onSubmit={async event => {
+  const orange = !platform && method === "MOBILE_MONEY";
+  const normalizedPhone = normalizePayerPhone(phone);
+  const valid = orange ? Boolean(normalizedPhone && transferred) : provider.trim().length >= 2 && reference.trim().length >= 3 && Boolean(paymentDate);
+  return <form className="saas-inline-form saas-payment-form" onSubmit={async event => {
     event.preventDefault();
-    const ok = await run(() => saasPost(`${platform ? "/platform" : ""}/invoices/${invoice.id}/declare`,
-      { revision: invoice.revision, method, provider, reference, amountGnf: invoice.amountGnf, paymentDate }), "Déclaration enregistrée. Une validation est nécessaire.");
+    if (!valid || busy) return;
+    const common = { revision: invoice.revision, method, amountGnf: invoice.amountGnf };
+    const payload = orange ? { ...common, payerPhone: normalizedPhone } : { ...common, provider, reference, paymentDate };
+    const ok = await run(() => saasPost(`${platform ? "/platform" : ""}/invoices/${invoice.id}/declare`, payload), "Déclaration enregistrée. Votre règlement est en attente de vérification.");
     if (ok) onClose();
   }}>
-    <div className="saas-section-heading"><h4>Déclarer un règlement</h4><IconAction icon={X} label="Fermer le formulaire" onClick={onClose} /></div>
+    <div className="saas-section-heading"><h4>Déclarer votre règlement</h4><IconAction icon={X} label="Fermer le formulaire" disabled={busy} onClick={onClose} /></div>
+    <fieldset className="saas-payment-methods" disabled={busy}>
+      <legend>Mode de règlement</legend>
+      {(["MOBILE_MONEY", "BANK_TRANSFER"] as const).map(value => {
+        const Icon = value === "MOBILE_MONEY" ? Smartphone : Landmark;
+        return <label className={method === value ? "is-selected" : ""} key={value}><Icon size={18} aria-hidden="true"/><span>{value === "MOBILE_MONEY" && !platform ? "Orange Money" : newPaymentLabels[value]}</span><input type="radio" name={"payment-method-" + invoice.id} checked={method === value} onChange={() => { setMethod(value); setProvider(""); setReference(""); setTransferred(false); }} /></label>;
+      })}
+    </fieldset>
+    {orange ? <>
+      <OrangeMoneyInstructions invoice={invoice} config={orangeMoney}/>
+      <label>Saisissez votre numéro de téléphone
+        <div className="saas-phone-field"><span>+224</span><input type="tel" inputMode="tel" autoComplete="tel-national" required disabled={busy} maxLength={30} value={phone} onChange={e => setPhone(e.target.value)} placeholder="6XX XXX XXX" aria-describedby={"payer-hint-" + invoice.id} aria-invalid={phone.length > 0 && !normalizedPhone} /></div>
+        <small id={"payer-hint-" + invoice.id}>Numéro utilisé pour le transfert, et non le numéro bénéficiaire.</small>
+      </label>
+      {phone.length > 0 && !normalizedPhone && <small className="saas-payment-error" role="status">Indiquez un numéro mobile guinéen valide (9 chiffres).</small>}
+      <label className="saas-check"><input required type="checkbox" checked={transferred} disabled={busy} onChange={e => setTransferred(e.target.checked)}/> J'ai effectué le transfert et reçu une confirmation Orange Money.</label>
+    </> : <>
+    {method === "BANK_TRANSFER" && !platform && <p className="saas-payment-instructions saas-muted">{paymentInstructions || "Demandez les coordonnées bancaires au fournisseur avant tout virement."}</p>}
     <div className="saas-form-grid">
-      <label>Mode de paiement<select value={method} onChange={e => { setMethod(e.target.value as typeof method); setProvider(""); }}>{Object.entries(newPaymentLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
       <label>{method === "MOBILE_MONEY" ? "Opérateur Mobile Money" : "Banque"}<input required minLength={2} maxLength={80} value={provider} onChange={e => setProvider(e.target.value)} placeholder={method === "MOBILE_MONEY" ? "Nom de l'opérateur" : "Nom de la banque"} /></label>
       <label>Référence de transaction / reçu<input required minLength={3} maxLength={120} value={reference} onChange={e => setReference(e.target.value)} /></label>
       <label>Date du règlement<input required type="date" max={new Date().toISOString().slice(0, 10)} value={paymentDate} onChange={e => setPaymentDate(e.target.value)} /></label>
-    </div>
-    <div className="saas-form-footer"><span>Montant à vérifier : <strong>{money(invoice.amountGnf)}</strong></span><button className="saas-primary" disabled={busy} type="submit"><Save size={16} aria-hidden="true" /> Enregistrer</button></div>
+    </div></>}
+    <div className="saas-form-footer"><span>À vérifier : <strong>{money(invoice.amountGnf)}</strong></span><button className="saas-primary" disabled={busy || !valid} type="submit"><CheckCircle2 size={16} aria-hidden="true" /> {busy ? "Enregistrement…" : "Déclarer le paiement"}</button></div>
+    <small>La déclaration ne vaut pas confirmation de paiement. La licence sera activée après vérification.</small>
   </form>;
 }
-
-function InvoiceList({ invoices, platform, busy, run }: { invoices: Invoice[]; platform: boolean; busy: boolean; run: Run }) {
+function InvoiceList({ invoices, platform, busy, run, orangeMoney, paymentInstructions }: { invoices: Invoice[]; platform: boolean; busy: boolean; run: Run; orangeMoney?: OrangeMoneyConfig | null; paymentInstructions?: string }) {
   const [editing, setEditing] = useState<{ id: string; mode: "declare" | "confirm" | "reject" | "cancel" } | null>(null);
   const [reason, setReason] = useState("");
   const [verified, setVerified] = useState(false);
+  const [verifiedReference, setVerifiedReference] = useState("");
+  const [verifiedDate, setVerifiedDate] = useState("");
   function choose(id: string, mode: "declare" | "confirm" | "reject" | "cancel") {
-    setEditing({ id, mode }); setReason(""); setVerified(false);
+    setEditing({ id, mode }); setReason(""); setVerified(false); setVerifiedReference(""); setVerifiedDate("");
   }
   return <div className="saas-invoices">
     {invoices.length === 0 && <div className="saas-card saas-empty"><Receipt size={24} aria-hidden="true" /><p>Aucun appel de paiement enregistré.</p></div>}
     {invoices.map(invoice => <article className="saas-card saas-invoice" key={invoice.id}>
       <div className="saas-invoice-head"><div><strong>{invoice.planName} · {invoice.months} mois</strong><small>{invoice.reference} · {dateLabel(invoice.createdAt)}</small></div>
         <div className="saas-invoice-value"><strong>{money(invoice.amountGnf)}</strong><Status status={invoice.status} label={invoiceLabels[invoice.status]} /></div></div>
-      {invoice.paymentReference && <div className="saas-invoice-meta">{invoice.paymentProvider} · {paymentLabels[invoice.paymentMethod as keyof typeof paymentLabels] ?? invoice.paymentMethod} · réf. {invoice.paymentReference} · {dateLabel(invoice.paymentDate)}</div>}
-      <InvoicePricing invoice={invoice} />
+      {invoice.paymentPayerPhone && <div className="saas-payer-info"><Smartphone size={16} aria-hidden="true"/><div><small>Numéro payeur · Orange Money</small><strong>+224 {formatGuineanPhone(invoice.paymentPayerPhone)}</strong>{invoice.status === "DECLARED" && <small>Déclaré le {dateLabel(invoice.declaredAt ?? null)} · À vérifier</small>}</div></div>}
+      {invoice.paymentReference && <div className="saas-invoice-meta">{invoice.paymentProvider} · {paymentLabels[invoice.paymentMethod as keyof typeof paymentLabels] ?? invoice.paymentMethod} · réf. {invoice.paymentReference} · {dateLabel(invoice.paymentDate ?? null)}</div>}
+      {!platform && invoice.status === "DECLARED" && <p className="saas-payment-pending"><CalendarClock size={15} aria-hidden="true"/> Paiement déclaré. Nous vérifions votre encaissement ; ne payez pas une deuxième fois.</p>}
+      {platform || invoice.status === "PENDING" ? <InvoicePricing invoice={invoice} /> : <details className="saas-disclosure"><summary>Détail du montant</summary><InvoicePricing invoice={invoice} /></details>}
       {invoice.status === "PAID" && <div className="saas-invoice-meta"><CheckCircle2 size={15} /> Règlement confirmé le {dateLabel(invoice.paidAt)} · période du {dateLabel(invoice.periodStart)} au {dateLabel(invoice.periodEnd)}</div>}
       {invoice.note && <div className="saas-invoice-meta">{invoice.note}</div>}
       <div className="saas-actions">
         {invoice.status !== "CANCELLED" && <IconAction icon={FileText} label={invoice.status === "PAID" ? "Télécharger la facture PDF" : "Télécharger la facture pro forma PDF"} disabled={busy} onClick={() => void run(() => downloadSaasReceipt(invoice.id, platform, false), "Facture PDF préparée.")} />}
         {invoice.status === "PAID" && <IconAction icon={Download} label="Télécharger le reçu PDF" disabled={busy} onClick={() => void run(() => downloadSaasReceipt(invoice.id, platform), "Reçu PDF préparé.")} />}
-        {invoice.status === "PENDING" && <button type="button" disabled={busy} onClick={() => choose(invoice.id, "declare")} className="saas-secondary"><Receipt size={16} aria-hidden="true" /> Déclarer le paiement</button>}
+        {invoice.status === "PENDING" && <button type="button" disabled={busy} onClick={() => choose(invoice.id, "declare")} className={platform ? "saas-secondary" : "saas-primary"}><Receipt size={16} aria-hidden="true" /> {platform ? "Déclarer le paiement" : "Effectuer le règlement"}</button>}
         {platform && invoice.status === "DECLARED" && <><button type="button" disabled={busy} className="saas-primary" onClick={() => choose(invoice.id, "confirm")}><CheckCircle2 size={16} aria-hidden="true" /> Vérifier et confirmer</button>
           <button type="button" disabled={busy} className="saas-secondary" onClick={() => choose(invoice.id, "reject")}><X size={16} aria-hidden="true" /> Rejeter</button></>}
         {platform && (invoice.status === "PENDING" || invoice.status === "DECLARED") && <button type="button" disabled={busy} className="saas-secondary saas-danger" onClick={() => choose(invoice.id, "cancel")}>Annuler</button>}
       </div>
       {editing?.id === invoice.id && (editing.mode === "declare"
-        ? <PaymentForm invoice={invoice} platform={platform} run={run} busy={busy} onClose={() => setEditing(null)} />
+        ? <PaymentForm invoice={invoice} platform={platform} orangeMoney={orangeMoney} paymentInstructions={paymentInstructions} run={run} busy={busy} onClose={() => setEditing(null)} />
         : <form className="saas-inline-form" onSubmit={async event => {
           event.preventDefault(); const mode = editing.mode;
           const ok = await run(() => saasPost(`/platform/invoices/${invoice.id}/${mode}`,
-            mode === "confirm" ? { revision: invoice.revision } : { revision: invoice.revision, reason }),
+            mode === "confirm" ? { revision: invoice.revision, ...(invoice.paymentPayerPhone ? { reference: verifiedReference.trim(), paymentDate: verifiedDate } : {}) } : { revision: invoice.revision, reason }),
           mode === "confirm" ? "Paiement confirmé et licence mise à jour." : "Appel de paiement mis à jour.");
           if (ok) setEditing(null);
         }}>
           <div className="saas-section-heading"><h4>{editing.mode === "confirm" ? "Confirmation du règlement" : editing.mode === "reject" ? "Rejet de la déclaration" : "Annulation de l'appel"}</h4>
             <IconAction icon={X} label="Fermer le formulaire" onClick={() => setEditing(null)} /></div>
-          {editing.mode === "confirm" ? <label className="saas-check"><input required type="checkbox" checked={verified} onChange={e => setVerified(e.target.checked)} />
-            J'ai vérifié l'encaissement réel de {money(invoice.amountGnf)} et la référence auprès du prestataire.</label>
+          {editing.mode === "confirm" ? <>
+            {invoice.paymentPayerPhone && <div className="saas-form-grid">
+              <label>Référence réelle Orange Money<input required minLength={3} maxLength={120} value={verifiedReference} onChange={e => { setVerifiedReference(e.target.value); setVerified(false); }} placeholder="Référence relevée dans votre historique" /></label>
+              <label>Date effective du transfert<input required type="date" max={new Date().toISOString().slice(0, 10)} value={verifiedDate} onChange={e => { setVerifiedDate(e.target.value); setVerified(false); }} /></label>
+            </div>}
+            <label className="saas-check"><input required type="checkbox" checked={verified} onChange={e => setVerified(e.target.checked)} />
+            J'ai vérifié l'encaissement réel de {money(invoice.amountGnf)}{invoice.paymentPayerPhone ? " depuis le numéro payeur affiché" : ""}, ainsi que la référence auprès du prestataire.</label>
+          </>
             : <label>Motif<input required minLength={3} maxLength={250} value={reason} onChange={e => setReason(e.target.value)} /></label>}
-          <button type="submit" className="saas-primary" disabled={busy || (editing.mode === "confirm" && !verified)}>Confirmer l'action</button>
+          <button type="submit" className="saas-primary" disabled={busy || (editing.mode === "confirm" && (!verified || Boolean(invoice.paymentPayerPhone && (verifiedReference.trim().length < 3 || !verifiedDate || normalizePayerPhone(verifiedReference) === invoice.paymentPayerPhone))))}>Confirmer l'action</button>
         </form>)}
     </article>)}
   </div>;
@@ -373,8 +433,21 @@ export default function SaasPage({ standalone = false }: { standalone?: boolean 
       setNotice({ error: true, text: message ?? "Impossible d'effectuer cette opération. Veuillez réessayer." }); return false;
     } finally { setBusy(false); }
   };
+  const currentInvoices = (invoices.data ?? []).filter(invoice => invoice.status === "PENDING" || invoice.status === "DECLARED");
+  const currentInvoiceRef = useRef<HTMLElement>(null);
+  const previousInvoice = useRef<string | null | undefined>(undefined);
+  const currentInvoiceId = currentInvoices[0]?.id ?? null;
+  useEffect(() => {
+    if (!invoices.isSuccess) return;
+    if (previousInvoice.current === null && currentInvoiceId && currentInvoiceRef.current) {
+      currentInvoiceRef.current.scrollIntoView({ block: "start", behavior: "auto" });
+      currentInvoiceRef.current.focus({ preventScroll: true });
+    }
+    previousInvoice.current = currentInvoiceId;
+  }, [invoices.isSuccess, currentInvoiceId, userKey]);
+  const pastInvoices = (invoices.data ?? []).filter(invoice => invoice.status !== "PENDING" && invoice.status !== "DECLARED");
   const Container = standalone ? "main" : "section";
-  return <Container className={`saas-page${standalone ? " saas-page--standalone" : ""}${account.data?.owner ? " saas-page--owner" : ""}`} style={standalone && settings ? appearanceVariables(settings.branding) : undefined} aria-label={account.data?.operator ? "Administration SaaS" : "Abonnement"}>
+  return <Container className={`saas-page${standalone ? " saas-page--standalone" : ""}${account.data?.owner ? " saas-page--owner" : account.data && !account.data.operator ? " saas-page--customer" : ""}`} style={standalone && settings ? appearanceVariables(settings.branding) : undefined} aria-label={account.data?.operator ? "Administration SaaS" : "Abonnement"}>
     {standalone && <header className="saas-header"><div className="saas-header-title"><div className="saas-header-icon">{account.data?.owner ? <ShieldCheck size={16} aria-hidden="true" /> : <CreditCard size={16} aria-hidden="true" />}</div><div><h1>{account.data?.owner ? "Espace propriétaire" : "Abonnement"}</h1><small>{account.data?.owner ? user?.fullName : account.data?.tenant.name ?? "Plateforme RH"}</small></div></div>
       <div className="saas-owner-header-actions">{account.data?.owner && <IconAction icon={KeyRound} label="Modifier le mot de passe" onClick={() => navigate("/change-password")} />}<IconAction icon={LogOut} label="Déconnexion" onClick={() => void logout()} /></div></header>}
     <div className="saas-content">
@@ -405,15 +478,23 @@ export default function SaasPage({ standalone = false }: { standalone?: boolean 
         </section> : tab === "mine" || !account.data.operator ? <div className="saas-stack">
           {account.data.operator && <h2>Mon abonnement</h2>}
           <LicenseCards license={account.data.license} activeUsers={account.data.activeUsers} />
-          {!account.data.owner && <Suspense fallback={null}><SaasServiceBulletin userKey={userKey} /></Suspense>}
+          {account.data.admin && invoices.isSuccess && currentInvoices.length > 0 && <section className="saas-customer-current saas-stack" aria-label="Règlement en cours" ref={currentInvoiceRef} tabIndex={-1}>
+            <div className="saas-section-heading"><h2>Votre règlement en cours</h2><span className="saas-muted">GNF</span></div>
+            <InvoiceList invoices={currentInvoices} platform={false} orangeMoney={account.data.orangeMoney} paymentInstructions={account.data.paymentInstructions} run={run} busy={busy} />
+          </section>}
           {account.data.selfService && account.data.admin && invoices.isSuccess && <SubscriptionOffers userKey={userKey} invoices={invoices.data} activeUsers={account.data.activeUsers} run={run} busy={busy} />}
-          {account.data.supportContact && <section className="saas-card"><h3>Contact commercial</h3><p>{account.data.supportContact}</p></section>}
+          {account.data.admin && <section className="saas-customer-history saas-stack" aria-label="Historique des paiements">
+            <div className="saas-section-heading"><h2>Historique des paiements</h2><small>{pastInvoices.length} document(s)</small></div>
+            {invoices.isLoading ? <p role="status">Chargement…</p> : invoices.isError ? <div className="saas-card"><p role="alert">Impossible de charger les appels de paiement.</p><button className="saas-secondary" type="button" onClick={() => void invoices.refetch()}>Réessayer</button></div>
+              : <InvoiceList invoices={pastInvoices} platform={false} orangeMoney={account.data.orangeMoney} paymentInstructions={account.data.paymentInstructions} run={run} busy={busy} />}
+          </section>}
+          <div className="saas-customer-help">
+            {account.data.admin && account.data.paymentInstructions && <details className="saas-card saas-disclosure"><summary>Autres modalités de règlement</summary><p className="saas-payment-instructions">{account.data.paymentInstructions}</p></details>}
+            {account.data.supportContact && <section className="saas-card"><h3>Contact commercial</h3><p>{account.data.supportContact}</p></section>}
+          </div>
           {account.data.admin && account.data.supportEnabled && <Suspense fallback={<p className="saas-muted" role="status">Chargement de l’assistance.</p>}><SaasCustomerSupportLauncher userKey={userKey} /></Suspense>}
-          {account.data.admin && account.data.paymentInstructions && <section className="saas-card"><h3>Modalités de règlement</h3><p className="saas-payment-instructions">{account.data.paymentInstructions}</p></section>}
-          {account.data.admin && <><div className="saas-section-heading"><h2>Appels de paiement et règlements</h2><span className="saas-muted">GNF</span></div>
-            {invoices.isLoading ? <p>Chargement…</p> : invoices.isError ? <p role="alert">Impossible de charger les appels de paiement.</p> : <InvoiceList invoices={invoices.data ?? []} platform={false} run={run} busy={busy} />}
-            {account.data.license.status === "LEGACY" && <details className="saas-card saas-disclosure"><summary>Identifiants techniques du compte</summary><p>Entreprise : <code>{account.data.tenant.id}</code></p><p>Compte : <code>{user?.id}</code></p></details>}
-          </>}
+          {!account.data.owner && <Suspense fallback={null}><SaasServiceBulletin userKey={userKey} /></Suspense>}
+          {account.data.admin && account.data.license.status === "LEGACY" && <details className="saas-card saas-disclosure"><summary>Identifiants techniques du compte</summary><p>Entreprise : <code>{account.data.tenant.id}</code></p><p>Compte : <code>{user?.id}</code></p></details>}
         </div> : tab === "modules" && account.data.owner && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement des accès.</p>}><SaasModuleAccessPanel userKey={userKey} /></Suspense> : tab === "maintenance" && account.data.owner && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement de la maintenance.</p>}><SaasMaintenancePanel userKey={userKey} onTicket={id => openAlertTarget({ area: "support", id })} /></Suspense> : tab === "supervision" && account.data.owner && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement de la supervision.</p>}><SaasSupervisionPanel userKey={userKey} onCompany={id => openAlertTarget({ area: "clients", id })} /></Suspense> : tab === "strategy" && account.data.owner && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement du pilotage.</p>}><SaasStrategyPanel userKey={userKey} onFinance={() => setTab("finance")} onAlerts={() => { setAlertFilters({ ...defaultAlertFilters, kind: "PAYMENT" }); setTab("alerts"); }} onCompany={id => openAlertTarget({ area: "clients", id })} /></Suspense> : tab === "alerts" && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement des notifications.</p>}><SaasAlertsPanel query={alerts} filters={alertFilters} onFilter={setAlertFilters} openTarget={openAlertTarget} /></Suspense> : tab === "crm" && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement du CRM.</p>}><SaasCrmPanel userKey={userKey} initialTarget={alertTarget && alertTarget.area !== "clients" ? alertTarget : null} /></Suspense> : tab === "finance" && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement des finances.</p>}><SaasFinancePanel userKey={userKey} onRenewals={() => { setAlertTarget(null); setClientFollowup("renewal"); setTab("clients"); }} onPromotions={() => { setAlertTarget(null); setTab("plans"); }} onRetention={() => { setAlertTarget(null); setTab("crm"); }} onCompany={id => openAlertTarget({ area: "clients", id })} /></Suspense> : plans.isError ? <p role="alert">Impossible de charger le catalogue des offres.</p> : plans.isLoading ? <p>Chargement…</p> :
           tab === "plans" ? <div className="saas-stack"><CommercialRulesPanel userKey={userKey} run={run} busy={busy} /><Plans plans={plans.data ?? []} run={run} busy={busy} /></div> : <Clients plans={plans.data ?? []} run={run} busy={busy} userKey={userKey} initialFollowup={clientFollowup} initialSelected={alertTarget?.area === "clients" ? alertTarget.id : undefined} />}
         </div>

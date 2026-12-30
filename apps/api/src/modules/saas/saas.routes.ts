@@ -8,7 +8,7 @@ import { TenantModel } from "../tenants/tenant.model.js";
 import type { Tenant } from "../tenants/tenant.types.js";
 import { UserModel } from "../users/user.model.js";
 import { SaasBillingModel, SaasEventModel, SaasPlanModel, type Billing } from "./saas.models.js";
-import { createSaasPlanSchema, updateSaasPlanSchema, saasAccountCapacity, saasPaymentMethodSchema } from "./saas-catalog-policy.js";
+import { createSaasPlanSchema, updateSaasPlanSchema, saasAccountCapacity } from "./saas-catalog-policy.js";
 import { annualEncashments, DAY_MS, discountFields, renewalReminder, RENEWAL_WINDOW_DAYS } from "./saas-commercial.js";
 import { financeLedgerSchema, financeQuerySchema, getFinanceLedger, getFinanceOverview } from "./saas-finance.js";
 import { costInput, costEdit, costVoid, costListQuery, createOperatingCost, editOperatingCost, voidOperatingCost, listOperatingCosts } from "./saas-finance-costs.js";
@@ -27,17 +27,10 @@ import { COMMERCIAL_SETTINGS_ID, getCommercialPolicy, SaasCommercialSettingsMode
 import { receiptIssuerName, renderSaasInvoice, renderSaasReceipt } from "./saas-receipt.js";
 import { canStartTrial, isAwaitingSubscription, isSaasOperator, licenseBlocksAccess, licenseStatus, mayManageClient, operatorAccounts, paidTerm, paymentKey, saasSelfServiceEnabled, trialLicense, type LicenseStatus, type SaasLicense } from "./saas-policy.js";
 
+import { ORANGE_MONEY_PROVIDER, normalizeGuineanMobile, orangeMoneyInstructions, paymentDeclarationSchema, paymentConfirmationSchema } from "./saas-payment.policy.js";
+
 const id = z.string().regex(/^[a-f\d]{24}$/i);
 const seats = saasAccountCapacity;
-const declaration = z.object({ revision: z.number().int().min(0),
-  method: saasPaymentMethodSchema,
-  provider: z.string().trim().min(2).max(80), reference: z.string().trim().min(3).max(120),
-  amountGnf: z.number().int().min(1).max(MAX_TOTAL_GNF),
-  paymentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
-    const date = new Date(`${value}T00:00:00.000Z`);
-    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value && date.getTime() <= Date.now();
-  }, "Date de paiement invalide.").transform(value => new Date(`${value}T00:00:00.000Z`)),
-}).strict();
 const revisionSchema = z.object({ revision: z.number().int().min(0) }).strict();
 const reasonSchema = revisionSchema.extend({ reason: z.string().trim().min(3).max(250) }).strict();
 const subscribeSchema = z.object({ planId: id, months: subscriptionTermSchema, expectedTotalGnf: z.number().int().min(1).max(MAX_TOTAL_GNF) }).strict();
@@ -83,9 +76,9 @@ async function audit(request: Request, action: string, targetId: string, client:
 }
 function invoiceView(invoice: Billing & { _id: unknown }) {
   const { _id, reference, planName, months, amountGnf, maxUsers, status, revision, createdAt,
-    paymentMethod, paymentProvider, paymentReference, paymentDate, paidAt, periodStart, periodEnd, note, grossAmountGnf, discountGnf, discountReason } = invoice;
+    paymentMethod, paymentProvider, paymentReference, paymentPayerPhone, paymentDate, declaredAt, paidAt, periodStart, periodEnd, note, grossAmountGnf, discountGnf, discountReason } = invoice;
   return { id: String(_id), reference, planName, months, amountGnf, maxUsers, status, revision, createdAt,
-    paymentMethod, paymentProvider, paymentReference, paymentDate, paidAt, periodStart, periodEnd, note,
+    paymentMethod, paymentProvider, paymentReference, paymentPayerPhone, paymentDate, declaredAt, paidAt, periodStart, periodEnd, note,
     grossAmountGnf: grossAmountGnf ?? amountGnf, discountGnf: discountGnf ?? 0, discountReason,
     annualRebateBps: invoice.annualRebateBps, firstRebateBps: invoice.firstRebateBps, promotionBps: invoice.promotionBps,
     automaticDiscountGnf: invoice.automaticDiscountGnf, manualDiscountGnf: invoice.manualDiscountGnf, netHtGnf: invoice.netHtGnf,
@@ -109,6 +102,7 @@ function requireSelfService(request: Request) {
 
 export const saasRouter = Router();
 saasRouter.use(requireAuth, tenantContextMiddleware);
+saasRouter.use((_request, response, next) => { response.set("Cache-Control", "private, no-store"); next(); });
 saasRouter.get("/me", handle(async (request, response) => {
   const admin = auth(request).role === "TENANT_ADMIN";
   const operator = isSaasOperator(auth(request));
@@ -120,6 +114,7 @@ saasRouter.get("/me", handle(async (request, response) => {
     supportEnabled: admin && !operator && !request.tenant!.saasInternal && operatorAccounts().length > 0 && mayManageClient(tenantId(request)),
     activeUsers: admin ? await activeUsers(tenantId(request)) : null,
     supportContact: (process.env.SAAS_SUPPORT_CONTACT ?? "").trim().slice(0, 200),
+    orangeMoney: admin && !operator ? orangeMoneyInstructions() : null,
     paymentInstructions: admin ? (process.env.SAAS_PAYMENT_INSTRUCTIONS ?? "").trim().slice(0, 1200) : "" } });
 }));
 saasRouter.get("/invoices", requireAdmin, handle(async (request, response) => {
@@ -161,7 +156,7 @@ saasRouter.get("/invoices/:id/document", requireAdmin, handle(async (request, re
 
 async function declarePayment(request: Request, platform: boolean) {
   const invoiceId = id.parse(request.params.id);
-  const input = declaration.parse(request.body);
+  const input = paymentDeclarationSchema.parse(request.body);
   await mongoose.connection.transaction(async session => {
     const row = await SaasBillingModel.findOne({ _id: invoiceId, ...(platform ? {} : { tenantId: tenantId(request) }) }).session(session).exec();
     if (!row) throw notFound();
@@ -169,8 +164,19 @@ async function declarePayment(request: Request, platform: boolean) {
     if (row.status !== "PENDING" || row.revision !== input.revision) throw conflict("L'appel de paiement a déjà changé ; actualisez la page.");
     if (row.amountGnf !== input.amountGnf) throw conflict("Le montant doit correspondre exactement au montant de l'appel de paiement.");
     row.status = "DECLARED";
-    row.paymentMethod = input.method; row.paymentProvider = input.provider; row.paymentReference = input.reference;
-    row.paymentDate = input.paymentDate; row.declaredAt = new Date(); row.note = undefined;
+    row.paymentMethod = input.method;
+    if ("payerPhone" in input) {
+      row.paymentProvider = ORANGE_MONEY_PROVIDER;
+      row.paymentPayerPhone = input.payerPhone;
+      row.paymentReference = undefined;
+      row.paymentDate = undefined;
+    } else {
+      row.paymentProvider = input.provider;
+      row.paymentReference = input.reference;
+      row.paymentDate = input.paymentDate;
+      row.paymentPayerPhone = undefined;
+    }
+    row.declaredAt = new Date(); row.note = undefined;
     row.revision += 1; await row.save({ session });
     await audit(request, "PAYMENT_DECLARED", invoiceId, String(row.tenantId), { amountGnf: input.amountGnf, method: input.method }, session);
   });
@@ -488,13 +494,20 @@ platform.post("/invoices/:id/declare", handle(async (request, response) => {
 }));
 platform.post("/invoices/:id/confirm", handle(async (request, response) => {
   const invoiceId = id.parse(request.params.id);
-  const input = revisionSchema.parse(request.body);
+  const input = paymentConfirmationSchema.parse(request.body);
   await mongoose.connection.transaction(async session => {
     const row = await SaasBillingModel.findById(invoiceId).session(session).exec();
     if (!row || !mayManageClient(String(row.tenantId))) throw notFound();
-    if (row.status !== "DECLARED" || row.revision !== input.revision || !row.paymentMethod || !row.paymentProvider || !row.paymentReference) {
+    if (row.status !== "DECLARED" || row.revision !== input.revision || !row.paymentMethod || !row.paymentProvider) {
       throw conflict("La déclaration a changé ou n'est pas prête à être confirmée.");
     }
+    // A phone number is never proof of payment or a transaction identifier.
+    // The operator records the actual reference and date observed in the provider's ledger.
+    const reference = row.paymentPayerPhone ? input.reference : row.paymentReference;
+    const paymentDate = row.paymentPayerPhone ? input.paymentDate : row.paymentDate;
+    if (!reference || !paymentDate) throw conflict("Renseignez la référence réelle et la date du règlement vérifié.");
+    if (row.paymentPayerPhone && normalizeGuineanMobile(reference) === row.paymentPayerPhone)
+      throw conflict("La référence de transaction doit être distincte du numéro payeur.");
     const tenant = await TenantModel.findOne({ _id: row.tenantId, status: "ACTIVE" }).session(session).exec();
     if (!tenant) throw notFound();
     requireCommercialTenant(tenant);
@@ -504,7 +517,7 @@ platform.post("/invoices/:id/confirm", handle(async (request, response) => {
       throw conflict("L'offre actuelle doit expirer avant de changer d'offre ou de capacité.");
     }
     if (await activeUsers(String(row.tenantId), session) > row.maxUsers) throw conflict("La licence ne couvre pas les comptes actifs ; choisissez une capacité suffisante.");
-    const key = paymentKey(row.paymentMethod, row.paymentProvider, row.paymentReference);
+    const key = paymentKey(row.paymentMethod, row.paymentProvider, reference);
     if (await SaasBillingModel.exists({ paymentKey: key }).session(session)) throw conflict("Cette référence de paiement a déjà été confirmée.");
     tenant.saasLicense = { kind: "PAID", planId: row.planId, planName: row.planName, maxUsers: row.maxUsers,
       startsAt: tenant.saasLicense?.kind === "PAID" && new Date(tenant.saasLicense.endsAt) > now ? tenant.saasLicense.startsAt : term.startsAt,
@@ -512,6 +525,7 @@ platform.post("/invoices/:id/confirm", handle(async (request, response) => {
     tenant.saasRevision = (tenant.saasRevision ?? 0) + 1;
     await tenant.save({ session });
     row.status = "PAID"; row.open = false; row.paidAt = now; row.paymentKey = key;
+    row.paymentReference = reference; row.paymentDate = paymentDate;
     row.receiptClientName ??= (tenant.legalName || tenant.name).slice(0, 180);
     row.receiptIssuer ??= receiptIssuerName();
     row.periodStart = term.startsAt; row.periodEnd = term.endsAt; row.revision += 1;
@@ -532,7 +546,7 @@ for (const action of ["reject", "cancel"] as const) {
       row.note = input.reason; row.revision += 1;
       if (action === "reject") {
         row.paymentMethod = undefined; row.paymentProvider = undefined; row.paymentReference = undefined;
-        row.paymentDate = undefined; row.declaredAt = undefined;
+        row.paymentDate = undefined; row.declaredAt = undefined; row.paymentPayerPhone = undefined;
       }
       await row.save({ session });
       await audit(request, action === "reject" ? "PAYMENT_REJECTED" : "BILLING_CANCELLED", invoiceId, String(row.tenantId), { reason: input.reason }, session);

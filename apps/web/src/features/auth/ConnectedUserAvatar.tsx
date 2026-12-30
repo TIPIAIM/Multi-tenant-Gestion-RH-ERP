@@ -4,15 +4,19 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../auth/auth.context";
 import { api } from "../../lib/api";
 import { getAgentById, getAgentScope } from "../agents/agent.api";
+import { useSaasAccount } from "../saas/saas-api";
+import { isModuleAllowedForPath } from "../saas/module-access";
 import "./connected-user-avatar.css";
 
 function ConnectedUserAvatar() {
   const { user } = useAuth();
+  const account = useSaasAccount();
+  const agentsAllowed = isModuleAllowedForPath("/agents", account.data?.modules);
   const accountKey = `${user?.tenantId ?? ""}:${user?.id ?? ""}`;
   const scope = useQuery({
     queryKey: ["agents", "scope", user?.tenantId, user?.id],
     queryFn: getAgentScope,
-    enabled: Boolean(user && !user.agentId),
+    enabled: Boolean(agentsAllowed && user && !user.agentId),
     staleTime: 60_000,
     retry: false,
     refetchOnWindowFocus: true,
@@ -21,13 +25,13 @@ function ConnectedUserAvatar() {
   const agent = useQuery({
     queryKey: ["agent", agentId, user?.tenantId, user?.id],
     queryFn: () => getAgentById(agentId!),
-    enabled: Boolean(user && agentId),
+    enabled: Boolean(agentsAllowed && user && agentId),
     staleTime: 30_000,
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
     retry: false,
   });
-  const hasPhoto = Boolean(agentId && agent.data?.hasPhoto && !agent.isError);
+  const hasPhoto = Boolean(agentsAllowed && agentId && agent.data?.hasPhoto && !agent.isError);
   const photo = useQuery({
     queryKey: [
       "agent-photo",

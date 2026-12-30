@@ -1,0 +1,89 @@
+/* Abonnement client : densité RH, mise en page mobile-first, aucune modification de la console propriétaire. */
+.saas-page--customer.saas-page--standalone .saas-content{max-width:1240px}
+.saas-page--customer .saas-stat,.saas-customer-plan,.saas-customer-checkout,.saas-customer-current .saas-invoice,.saas-customer-history .saas-invoice{border-radius:6px 0 6px 0}
+.saas-customer-offers,.saas-customer-offers-header,.saas-customer-checkout-copy,.saas-customer-checkout-total{display:grid;gap:10px;min-width:0}
+.saas-customer-offers-header h2{font-size:clamp(17px,2.2cqi,23px);letter-spacing:-.026em}
+.saas-customer-offers-header p{font-size:var(--ui-font-label);color:var(--ui-muted);margin-top:3px}
+.saas-customer-rebates{display:flex;flex-wrap:wrap;gap:5px 12px;align-items:center}
+.saas-customer-rebates span,.saas-checkout-security{display:flex;align-items:center;gap:6px;font-size:var(--ui-font-meta);color:var(--saas-success)}
+.saas-customer-rebates svg,.saas-checkout-security svg,.saas-customer-plan-action svg{flex-shrink:0}
+.saas-customer-durations,.saas-payment-methods{border:0;padding:0;margin:0;min-width:0}
+.saas-customer-durations legend,.saas-payment-methods legend{font-size:var(--ui-font-label);font-weight:600;margin-bottom:6px}
+.saas-customer-durations>div{display:flex;flex-wrap:wrap;gap:5px;background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:6px 0 6px 0;padding:4px;width:fit-content;max-width:100%}
+.saas-customer-durations label{position:relative;display:flex;align-items:center;justify-content:center;padding:7px 10px;min-height:36px;cursor:pointer;color:var(--ui-muted);border:1px solid transparent;border-radius:6px 0 6px 0;font-size:var(--ui-font-meta);white-space:nowrap}
+.saas-customer-durations label.is-selected{border-color:var(--ui-primary);background:var(--ui-subtle);color:var(--ui-primary)}
+.saas-customer-durations input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;pointer-events:none}
+.saas-customer-durations label:focus-within{outline:2px solid var(--ui-primary);outline-offset:2px}
+.saas-customer-plans{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.saas-page label.saas-customer-plan{display:flex;flex-direction:column;position:relative;gap:10px;padding:16px;min-width:0;cursor:pointer;border:1px solid var(--ui-border);border-top:3px solid var(--ui-border);font-weight:400;transition:background .18s,border-color .18s,box-shadow .18s}
+.saas-page label.saas-customer-plan.is-selected{border-color:var(--ui-primary);background:color-mix(in srgb,var(--ui-primary) 3%,var(--ui-surface));box-shadow:0 0 0 1px var(--ui-primary)}
+.saas-page label.saas-customer-plan:hover:not(.is-unavailable){border-color:var(--ui-primary)}
+.saas-page label.saas-customer-plan:focus-within{outline:2px solid var(--ui-primary);outline-offset:2px}
+.saas-page label.saas-customer-plan.is-unavailable{cursor:not-allowed;opacity:.68}
+.saas-customer-plan-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.saas-customer-plan-heading>strong{font-size:var(--ui-font-section);font-weight:700}
+.saas-page .saas-customer-plan-heading input[type=radio],.saas-page .saas-payment-methods input[type=radio]{width:16px;height:16px;min-height:16px;min-width:16px;margin:0;flex:0 0 16px;accent-color:var(--ui-primary)}
+.saas-customer-price{display:grid;gap:1px}
+.saas-customer-price>strong{font-size:clamp(18px,2.4cqi,25px);font-weight:750;letter-spacing:-.045em;line-height:1.2;font-variant-numeric:tabular-nums}
+.saas-customer-capacity{display:flex;align-items:center;gap:7px;padding:9px 0;border-block:1px solid var(--ui-border);font-size:var(--ui-font-label)}
+.saas-customer-capacity svg{flex:0 0 auto;color:var(--ui-primary)}
+.saas-customer-capacity strong{font-weight:700}
+.saas-customer-plan-description{font-size:var(--ui-font-meta);color:var(--ui-muted)}
+.saas-customer-plan-total{margin-top:auto;display:grid;gap:4px;padding-top:8px}
+.saas-customer-plan-total>strong{font-size:var(--ui-font-section);font-weight:700;font-variant-numeric:tabular-nums;line-height:1.3}
+.saas-page .saas-customer-savings{color:var(--saas-success)}
+.saas-customer-plan-action{display:flex;justify-content:center;align-items:center;gap:7px;min-height:38px;padding:7px;font-size:var(--ui-font-label);font-weight:650;color:var(--ui-primary);border:1px solid var(--ui-border);border-radius:6px 0 6px 0;text-align:center}
+.saas-customer-plan.is-selected .saas-customer-plan-action{background:var(--ui-primary);color:white;border-color:var(--ui-primary)}
+.saas-customer-plan.is-unavailable .saas-customer-plan-action{color:var(--ui-muted)}
+.saas-customer-checkout{display:grid;align-items:start;gap:16px;padding:16px;background:var(--ui-surface)}
+.saas-customer-checkout-copy>strong{font-size:var(--ui-font-section)}
+.saas-customer-checkout-total>.saas-primary{width:100%;justify-content:center;min-height:42px;font-size:var(--ui-font-label)}
+.saas-customer-checkout-total .saas-price-breakdown{background:var(--ui-subtle)}
+.saas-customer-current .saas-invoice{border-left:3px solid var(--ui-primary)}
+.saas-customer-help{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.saas-payment-methods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.saas-page .saas-payment-methods label{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:52px;border:1px solid var(--ui-border);border-radius:6px 0 6px 0;padding:9px;cursor:pointer;background:var(--ui-surface)}
+.saas-payment-methods label>span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.saas-page .saas-payment-methods label.is-selected{border-color:var(--ui-primary);background:var(--ui-subtle);color:var(--ui-primary)}
+.saas-payment-methods label:focus-within{outline:2px solid var(--ui-primary);outline-offset:2px}
+.saas-orange-instructions{border:1px solid #e7b989;border-left:3px solid #d66c0a;background:color-mix(in srgb,#ee8214 5%,var(--ui-surface));border-radius:6px 0 6px 0;display:grid;gap:12px;padding:12px;min-width:0}
+.saas-orange-instructions h4{display:flex;gap:6px;align-items:center}
+.saas-orange-label{font-size:var(--ui-font-meta);font-weight:650;color:#ad4e08}
+.saas-orange-details{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}
+.saas-orange-details>div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 8px;border:1px solid var(--ui-border);border-radius:6px 0 6px 0;background:var(--ui-surface);padding:9px}
+.saas-orange-details small{grid-column:1}
+.saas-orange-details strong{grid-column:1;font-size:var(--ui-font-section);font-variant-numeric:tabular-nums;line-height:1.2}
+.saas-orange-details button{grid-column:2;grid-row:1/3}
+.saas-payment-steps{margin:0;padding-left:22px;display:grid;gap:9px;font-size:var(--ui-font-label)}
+.saas-payment-steps li::marker{font-weight:700;color:#ad4e08}
+.saas-ussd-code{display:block;margin:7px 0;padding:9px;max-width:100%;white-space:normal;overflow-wrap:anywhere;border:1px solid var(--ui-border);border-radius:6px 0 6px 0;background:var(--ui-surface);font-size:var(--ui-font-label);font-weight:650;user-select:all}
+.saas-payment-security{display:flex;align-items:flex-start;gap:7px;padding-top:8px;border-top:1px solid var(--ui-border)}
+.saas-payment-security svg{flex-shrink:0;color:var(--ui-primary)}
+.saas-phone-field{display:flex;align-items:center;min-width:0;border:1px solid var(--ui-border);border-radius:6px 0 6px 0;background:var(--ui-surface);padding-left:10px}
+.saas-phone-field:focus-within{outline:2px solid var(--ui-primary);outline-offset:2px}
+.saas-phone-field>span{font-size:var(--ui-font-label);font-weight:600;padding-right:9px;border-right:1px solid var(--ui-border)}
+.saas-page .saas-phone-field>input{border:0;outline:none;box-shadow:none;min-width:0;background:transparent;flex:1 1 auto}
+.saas-page .saas-payment-error{color:var(--ui-danger)}
+.saas-payer-info{display:flex;align-items:center;gap:9px;background:var(--ui-subtle);border:1px solid var(--ui-border);border-radius:6px 0 6px 0;padding:9px}
+.saas-payer-info>svg{color:var(--ui-primary);flex:none}
+.saas-payer-info>div{display:grid;gap:3px;min-width:0}
+.saas-payer-info strong{font-variant-numeric:tabular-nums;font-size:var(--ui-font-label)}
+.saas-payment-pending{display:flex;align-items:flex-start;gap:6px;background:var(--ui-subtle);padding:8px;border-radius:6px 0 6px 0;color:var(--ui-muted);font-size:var(--ui-font-label)}
+.saas-payment-pending>svg{flex:0 0 auto;color:var(--saas-warning)}
+@container saas-page (min-width:540px){
+  .saas-customer-plans,.saas-orange-details,.saas-customer-help{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container saas-page (min-width:760px){
+  .saas-customer-offers-header{grid-template-columns:minmax(0,1fr) auto;align-items:end}
+  .saas-customer-rebates{justify-content:flex-end;max-width:320px}
+  .saas-customer-checkout{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}
+  .saas-customer-plans{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container saas-page (min-width:1060px){
+  .saas-customer-plans{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(prefers-reduced-motion:reduce){.saas-page label.saas-customer-plan{transition:none}}
+.saas-customer-current{scroll-margin-top:76px}
+@container saas-page (min-width:760px) and (max-width:1059px){
+  .saas-customer-plans:has(> :nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+}

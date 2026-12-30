@@ -308,11 +308,24 @@ test("two-tenant HTTP isolation: middleware, directory, cross-tenant IDs and fil
   assert.equal(foreignDownload.status, 404);
   await foreignDownload.text();
   assert.equal(employmentDetail.mock.callCount(), 1);
+  // Attestations and certificates must be separately revocable even on the shared API.
+  Object.assign(a.saasModuleAccess, { attestations: false });
+  const disabledAttestation = await fetch(base + "/employment-documents?category=attestation", { headers });
+  assert.equal(disabledAttestation.status, 403);
+  await disabledAttestation.text();
+  const enabledCertificate = await fetch(base + "/employment-documents?category=certificat", { headers: headersFor(employee) });
+  assert.equal(enabledCertificate.status, 200);
+  await enabledCertificate.text();
+  const disabledPreview = await fetch(base + "/employment-documents/preview", { method: "POST", headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ agentId: String(id("c")), kind: "attestation-travail", director: "Direction A", notes: "" }) });
+  assert.equal(disabledPreview.status, 403);
+  await disabledPreview.text();
+  Object.assign(a.saasModuleAccess, { attestations: true });
   // Attempt to share a document from another company: no storage or communication call.
   const foreignShare = await fetch(`${base}/employment-documents/${foreignId}/share`, { method: "POST", headers });
   assert.equal(foreignShare.status, 409);
   await foreignShare.text();
-  assert.equal(employmentShare.mock.callCount(), 1);
+  assert.equal(employmentShare.mock.callCount(), 0); // category lookup rejects before any write
 
   for (const route of ["/admin-users/options/agents", "/admin-users/agent-options"]) {
     const response = await fetch(`${base}${route}`, { headers });
@@ -457,6 +470,32 @@ test("two-tenant HTTP isolation: middleware, directory, cross-tenant IDs and fil
   const population = await fetch(`${base}/tasks/notifications/popups`, { headers });
   assert.equal(population.status, 200);
   assert.equal((await population.json()).data.items[0].taskId, ownId);
+
+  // Disable the directory, not tasks: a task selector still has a scoped, minimal reference.
+  Object.assign(a.saasModuleAccess, { agents: false });
+  const forbiddenDirectory = await fetch(base + "/agents", { headers });
+  assert.equal(forbiddenDirectory.status, 403);
+  await forbiddenDirectory.text();
+  const referenceRow = { _id: id("c"), firstName: "Personnel", lastName: "A", matricule: "A-01", jobTitle: "Test",
+    directionId: id("1"), serviceId: null, userId: null, employmentStatus: "ACTIVE", contractType: "PERMANENT",
+    employmentStartDate: new Date(0), email: "private@example.test", documents: ["private"] };
+  t.mock.method(AgentModel, "find", (filter: Record<string, unknown>) => {
+    assert.equal(String(filter.tenantId), a.id);
+    return query([referenceRow]);
+  });
+  t.mock.method(AgentModel, "countDocuments", (filter: Record<string, unknown>) => {
+    assert.equal(String(filter.tenantId), a.id);
+    return query(1);
+  });
+  const references = await fetch(base + "/references/tasks/agents", { headers });
+  assert.equal(references.status, 200);
+  const referenceItems = (await references.json()).data.items;
+  assert.equal(referenceItems[0].fullName, "Personnel A");
+  assert.equal(referenceItems[0].email, undefined);
+  assert.equal(referenceItems[0].documents, undefined);
+  Object.assign(a.saasModuleAccess, { tasks: false });
+  assert.equal((await fetch(base + "/references/tasks/agents", { headers })).status, 403);
+  Object.assign(a.saasModuleAccess, { agents: true, tasks: true });
 
   // Controlled loopback-only load: true application routes and JWT/session
   // middleware, mocked database, two companies, no external network or writes.

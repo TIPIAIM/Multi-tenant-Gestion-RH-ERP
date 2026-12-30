@@ -26,8 +26,8 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../../features/auth/auth.context";
 import { getApiErrorMessage } from "../../features/auth/auth.api";
-import { getAgents } from "../../features/agents/agent.api";
-import type { Agent } from "../../features/agents/agent.types";
+import { getAgentReferences } from "../../features/agents/agent.api";
+import type { AgentReference } from "../../features/agents/agent.types";
 import {
   cancelLeaveRequest,
   createLeaveRequest,
@@ -87,7 +87,7 @@ type ReviewAction = {
 type RequestModalProps = {
   request?: LeaveRequest | null;
   canChooseAgent: boolean;
-  agents: Agent[];
+  agents: AgentReference[];
   isSubmitting: boolean;
   errorMessage: string | null;
   onClose: () => void;
@@ -520,7 +520,7 @@ function LeaveDecisionModal({
 }
 
 type BalanceModalProps = {
-  agents: Agent[];
+  agents: AgentReference[];
   balance?: LeaveBalance | null;
   isSubmitting: boolean;
   errorMessage: string | null;
@@ -1139,7 +1139,7 @@ export default function LeavesPage() {
   const agentsQuery = useQuery({
     queryKey: ["agents", "leaves"],
     queryFn: () =>
-      getAgents({
+      getAgentReferences("leaves", {
         page: 1,
         limit: 100,
         employmentStatus: "ACTIVE",

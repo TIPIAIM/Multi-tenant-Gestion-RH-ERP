@@ -1,3 +1,4 @@
+import { assertManagedModuleAccess } from "../saas/saas-module-access.policy.js";
 import { Types } from "mongoose";
 import { AppError } from "../../core/errors/app-error.js";
 import { AgentModel } from "../agents/agent.model.js";
@@ -132,6 +133,7 @@ export async function sharePayroll(input: {
 }) {
   if (!["TENANT_ADMIN", "RH_MANAGER"].includes(input.actor.role))
     throw new AppError("Action réservée aux RH.", 403, "PAYROLL_FORBIDDEN");
+  assertManagedModuleAccess("piece-transfers", input.tenant.saasModuleAccess);
   const tenantId = input.tenant._id;
   const row = await PayrollModel.findOne({ _id: input.payrollId, tenantId })
     .select("+stampImage +signatureImage")

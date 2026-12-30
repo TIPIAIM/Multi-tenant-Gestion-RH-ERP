@@ -200,7 +200,7 @@ export default function AgentsPage() {
 
   const organizationQuery = useQuery({
     queryKey: ["organization-tree"],
-    queryFn: getOrganizationTree,
+    queryFn: () => getOrganizationTree("agents"),
     staleTime: 1000 * 60 * 5,
   });
 

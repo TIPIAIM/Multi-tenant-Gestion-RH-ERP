@@ -104,8 +104,10 @@ import mongoose, {
       // Owner-only entitlements. Absence preserves existing business modules but denies manual backups.
       saasModuleAccess: {
         type: new Schema({
-          backups: Boolean, payroll: Boolean, trainings: Boolean, recruitment: Boolean,
-          evaluations: Boolean, reports: Boolean,
+          dashboard: Boolean, organisation: Boolean, agents: Boolean, users: Boolean, files: Boolean,
+          "piece-transfers": Boolean, tasks: Boolean, roadmaps: Boolean, payroll: Boolean, attendance: Boolean,
+          leaves: Boolean, reports: Boolean, evaluations: Boolean, attestations: Boolean, certificats: Boolean,
+          trainings: Boolean, recruitment: Boolean, settings: Boolean, audit: Boolean, backups: Boolean,
         }, { _id: false }),
         default: undefined,
       },

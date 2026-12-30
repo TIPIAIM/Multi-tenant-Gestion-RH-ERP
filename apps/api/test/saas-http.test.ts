@@ -100,7 +100,7 @@ test("SaaS HTTP: tenant isolation, restricted owner, declaration does not renew,
     _id: oid("9"), tenantId: b._id, reference: "RH-TEST", planId: String(oid("a")), planName: "Essentiel",
     months: 1, amountGnf: 500000, maxUsers: 1, status: "PENDING", open: true, revision: 0,
     paymentMethod: undefined as string | undefined, paymentProvider: undefined as string | undefined,
-    paymentReference: undefined as string | undefined, paymentDate: undefined as Date | undefined,
+    paymentReference: undefined as string | undefined, paymentPayerPhone: undefined as string | undefined, paymentDate: undefined as Date | undefined,
     save: async () => {},
   };
   t.mock.method(SaasBillingModel, "find", (filter: Record<string, unknown>) => {
@@ -115,6 +115,7 @@ test("SaaS HTTP: tenant isolation, restricted owner, declaration does not renew,
   const issued: Record<string, unknown>[] = [];
   t.mock.method(SaasBillingModel, "create", async (items: Record<string, unknown>[]) => { issued.push(...items); return items; });
   t.mock.method(SaasEventModel, "create", async () => []);
+  t.mock.method(SaasEventModel, "find", (filter: Record<string, unknown>) => { assert.equal(String(filter.tenantId), b.id); return query([]); });
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve, reject) => server.close(err => err ? reject(err) : resolve())));
@@ -280,14 +281,42 @@ test("SaaS HTTP: tenant isolation, restricted owner, declaration does not renew,
   response = await post(`/saas/invoices/${row._id}/declare`, adminB, { ...declaration, method: "CASH" });
   assert.equal(response.status, 400); await response.text();
   assert.equal(row.status, "PENDING");
-  response = await post(`/saas/invoices/${row._id}/declare`, adminB, declaration);
+  const phoneDeclaration = { revision: 0, method: "MOBILE_MONEY", payerPhone: "+224 621 000 001", amountGnf: 500000 };
+  response = await post(`/saas/invoices/${row._id}/declare`, adminA, phoneDeclaration);
+  assert.equal(response.status, 404); await response.text();
+  response = await post(`/saas/invoices/${row._id}/declare`, adminB, { ...phoneDeclaration, payerPhone: "6210000019" });
+  assert.equal(response.status, 400); await response.text();
+  response = await post(`/saas/invoices/${row._id}/declare`, adminB, { ...phoneDeclaration, pin: "1234" });
+  assert.equal(response.status, 400); await response.text();
+  response = await post(`/saas/invoices/${row._id}/declare`, adminB, phoneDeclaration);
   assert.equal(response.status, 200); await response.text();
   assert.equal(row.status, "DECLARED");
+  assert.equal(row.paymentPayerPhone, "621000001");
+  assert.equal(row.paymentProvider, "Orange Money");
+  assert.equal(row.paymentReference, undefined);
+  assert.equal(row.paymentDate, undefined);
   assert.equal(licenseStatus(b.saasLicense), "EXPIRED");
-  response = await post(`/saas/platform/invoices/${row._id}/confirm`, adminB, { revision: 1 });
+  response = await get("/saas/invoices", adminB);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).data[0].paymentPayerPhone, "621000001");
+  response = await get(`/saas/platform/clients/${b.id}`, adminA);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).data.invoices[0].paymentPayerPhone, "621000001");
+  const confirmation = { revision: 1, reference: "OM-TEST-2026", paymentDate: "2026-01-01" };
+  response = await post(`/saas/platform/invoices/${row._id}/confirm`, adminB, confirmation);
   assert.equal(response.status, 403); await response.text();
   response = await post(`/saas/platform/invoices/${row._id}/confirm`, adminA, { revision: 1 });
+  assert.equal(response.status, 409); await response.text();
+  response = await post(`/saas/platform/invoices/${row._id}/confirm`, adminA, { ...confirmation, reference: "+224 621 000 001" });
+  assert.equal(response.status, 409); await response.text();
+  const paymentExists = t.mock.method(SaasBillingModel, "exists", (filter: Record<string, unknown>) => query(filter.paymentKey ? { _id: oid("a") } : null));
+  response = await post(`/saas/platform/invoices/${row._id}/confirm`, adminA, confirmation);
+  assert.equal(response.status, 409); await response.text();
+  assert.equal(row.status, "DECLARED");
+  paymentExists.mock.restore();
+  response = await post(`/saas/platform/invoices/${row._id}/confirm`, adminA, confirmation);
   assert.equal(response.status, 200); await response.text();
+  assert.equal(row.paymentReference, "OM-TEST-2026");
   assert.equal(row.status, "PAID");
   assert.equal(licenseStatus(b.saasLicense), "ACTIVE");
   response = await get("/saas/subscription-options", adminB);

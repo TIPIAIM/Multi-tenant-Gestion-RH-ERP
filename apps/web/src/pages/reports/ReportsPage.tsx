@@ -129,7 +129,7 @@ export default function ReportsPage() {
 
   const organizationQuery = useQuery({
     queryKey: ["organization-tree"],
-    queryFn: getOrganizationTree,
+    queryFn: () => getOrganizationTree("reports"),
     staleTime: 5 * 60_000,
   });
   const scopeQuery = useQuery({

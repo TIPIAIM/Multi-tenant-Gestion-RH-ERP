@@ -217,10 +217,10 @@ export default function DashboardHomePage() {
         : d.user?.role === "SERVICE_MANAGER"
           ? "Vue service"
           : "Vue organisation";
-  const tasks = d.tasks.data,
-    attendance = d.attendance.data,
-    agents = d.agents.data,
-    leaves = d.leaves.data;
+  const tasks = d.enabled.tasks ? d.tasks.data : undefined,
+    attendance = d.enabled.attendance ? d.attendance.data : undefined,
+    agents = d.enabled.agents ? d.agents.data : undefined,
+    leaves = d.enabled.leaves ? d.leaves.data : undefined;
   const taskValues = useMemo(
     () => (tasks ? taskDistribution(tasks) : undefined),
     [tasks],

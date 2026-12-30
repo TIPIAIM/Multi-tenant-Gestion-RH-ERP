@@ -53,6 +53,7 @@ export interface Billing {
   paymentMethod?: string;
   paymentProvider?: string;
   paymentReference?: string;
+  paymentPayerPhone?: string;
   paymentDate?: Date;
   paymentKey?: string;
   declaredAt?: Date;
@@ -92,6 +93,7 @@ const billingSchema = new Schema<Billing>({
   open: { type: Boolean, default: true },
   revision: { type: Number, default: 0 },
   paymentMethod: String, paymentProvider: String, paymentReference: String,
+  paymentPayerPhone: { type: String, match: /^6\d{8}$/ },
   paymentDate: Date, paymentKey: String, declaredAt: Date, paidAt: Date,
   periodStart: Date, periodEnd: Date, note: String,
 }, { timestamps: true, versionKey: false });

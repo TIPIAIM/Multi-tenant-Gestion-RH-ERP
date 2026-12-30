@@ -434,7 +434,7 @@ export default function CreateWorkspacePage() {
                 </button>
               ) : (
                 <button type="submit" className="workspace-primary-button" disabled={submitting || !form.termsAccepted}>
-                  {submitting ? <><LoaderCircle size={18} className="is-spinning" /> Création sécurisée...</> : <>Créer mon espace <Sparkles size={18} /></>}
+                  {submitting ? <><LoaderCircle size={18} className="is-spinning" /> Création sécurisée...</> : <>Créer mon espace</>}
                 </button>
               )}
             </footer>

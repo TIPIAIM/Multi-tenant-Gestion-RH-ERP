@@ -2,6 +2,9 @@ import type {LucideIcon} from "lucide-react";
 import {Award,Wallet,Send,Building2,CalendarDaysIcon,CheckSquare2,Clock3Icon,FileBarChart2,LayoutDashboard,MapPinned,Settings2,Users,UsersRound,GraduationCap,BriefcaseBusiness,} from "lucide-react";
 import type {UserRole} from "../features/auth/auth.types";
 import { modulePath } from "./module-path";
+import { featureForPath } from "../features/settings/module-access";
+import type { FeatureFlagSettings } from "../features/settings/settings.types";
+import { isModuleAllowedForPath, type ModuleAccess } from "../features/saas/module-access";
 import { Files, DatabaseBackup, FileBadge, FileCheck2, ShieldCheck } from "lucide-react";
 
 export type NavigationItem={label:string;to:string;icon:LucideIcon;roles:readonly UserRole[];available:boolean;badge?:string};
@@ -64,4 +67,15 @@ export function canAccessModulePath(role: UserRole, pathname: string): boolean {
   const path = modulePath(pathname);
   if (path === "/") return allRoles.includes(role);
   return navigationGroups.some(group => group.items.some(item => item.available && item.to === path && item.roles.includes(role)));
+}
+
+export function getAccessibleNavigationGroups(role: UserRole, flags?: FeatureFlagSettings, access?: Partial<ModuleAccess>) {
+  return getNavigationGroups(role).map(group => ({ ...group, items: group.items.filter(item => {
+    const feature = featureForPath(item.to);
+    return item.available && isModuleAllowedForPath(item.to, access) && (!feature || flags?.[feature] === true);
+  }) })).filter(group => group.items.length > 0);
+}
+
+export function firstAvailableModule(role: UserRole, flags?: FeatureFlagSettings, access?: Partial<ModuleAccess>) {
+  return getAccessibleNavigationGroups(role, flags, access)[0]?.items[0]?.to ?? "/abonnement";
 }

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CreditCard, Save, Settings2 } from "lucide-react";
+import { ArrowRight, CheckCircle2, CreditCard, Save, Settings2, ShieldCheck, Users } from "lucide-react";
 import { money, saasGet, saasPatch, saasPost, type CommercialPolicy, type SubscriptionOptions, type Invoice } from "../../features/saas/saas-api";
 import { previewSubscription } from "../../features/saas/saas-pricing-preview";
 
@@ -71,7 +71,7 @@ export function SubscriptionOffers({ userKey, invoices, activeUsers, run, busy }
   const [months, setMonths] = useState(1);
   const open = invoices.some(row => row.status === "PENDING" || row.status === "DECLARED");
   const query = useQuery({ queryKey: ["saas", "subscription-options", userKey], queryFn: ({ signal }) => saasGet<SubscriptionOptions>("/subscription-options", signal), enabled: !open, retry: false });
-  if (open) return <section className="saas-card"><h3>Souscription en cours</h3><p>Consultez votre appel de paiement ci-dessous pour finaliser le règlement.</p></section>;
+  if (open) return null;
   if (query.isLoading) return <section className="saas-card"><small>Chargement des offres…</small></section>;
   if (query.isError || !query.data) return <section className="saas-card"><p role="alert">Offres momentanément indisponibles.</p><button className="saas-secondary" onClick={() => void query.refetch()}>Réessayer</button></section>;
   const { plans, policy, firstEligible } = query.data;
@@ -84,19 +84,49 @@ export function SubscriptionOffers({ userKey, invoices, activeUsers, run, busy }
     const ok = await run(() => saasPost("/subscription", { planId: plan.id, months, expectedTotalGnf: amounts.amountGnf }), "Appel de paiement créé. Déclarez votre règlement pour faire activer votre licence.");
     if (ok) setPlanId(""); else await query.refetch();
   }
-  return <section className="saas-card saas-stack"><div className="saas-section-heading"><h2>Choisir une offre</h2><CreditCard size={16} aria-hidden="true" /></div>
-    {plans.length === 0 ? <p>Aucune offre disponible actuellement.</p> : <form className="saas-stack" onSubmit={submit}>
-      <fieldset className="saas-offer-fieldset"><legend className="ui-sr-only">Offres disponibles</legend><div className="saas-plan-grid">
-        {plans.map(item => <label className={`saas-card saas-offer-choice ${planId === item.id ? "is-selected" : ""}`} key={item.id}>
-          <div className="saas-section-heading"><strong>{item.name}</strong><input type="radio" name="subscription-plan" value={item.id} checked={planId === item.id} disabled={activeUsers !== null && activeUsers > item.maxUsers} onChange={() => setPlanId(item.id)} /></div>
-          <strong className="saas-price">{money(item.monthlyPriceGnf)} <small>HT / mois</small></strong><small>{item.maxUsers} comptes actifs maximum</small>
-          {activeUsers !== null && activeUsers > item.maxUsers && <small>Capacité insuffisante</small>}
-        </label>)}
+  const durations = [1, 3, 6, 12, 24, 36] as const;
+  return <section className="saas-customer-offers" aria-labelledby="saas-offers-heading">
+    <header className="saas-customer-offers-header">
+      <div><h2 id="saas-offers-heading">Choisissez votre abonnement</h2><p>Une offre adaptée à la taille de votre équipe.</p></div>
+      <div className="saas-customer-rebates">
+        {firstEligible && policy.firstRebateBps > 0 && <span><CheckCircle2 size={14}/>{percent(policy.firstRebateBps)} premier abonnement</span>}
+        {policy.annualRebateBps > 0 && <span><CheckCircle2 size={14}/>{percent(policy.annualRebateBps)} dès 12 mois</span>}
+        {policy.promotionBps > 0 && <span><CheckCircle2 size={14}/>{percent(policy.promotionBps)} de rabais promotionnel</span>}
+      </div>
+    </header>
+    {plans.length === 0 ? <p className="saas-card">Aucune offre disponible actuellement.</p> : <form className="saas-stack" onSubmit={submit}>
+      <fieldset className="saas-customer-durations" disabled={busy}><legend>Durée de l'abonnement</legend>
+        <div>{durations.map(duration => <label className={duration === months ? "is-selected" : ""} key={duration}><input type="radio" name="billing-duration" value={duration} checked={months === duration} onChange={() => setMonths(duration)}/><span>{duration === 12 ? "12 mois · annuel" : duration + " mois"}</span></label>)}</div>
+      </fieldset>
+      <fieldset className="saas-offer-fieldset" disabled={busy}><legend className="ui-sr-only">Offres disponibles</legend><div className="saas-customer-plans">
+        {plans.map(item => {
+          const selected = planId === item.id;
+          const capacityInsufficient = activeUsers !== null && activeUsers > item.maxUsers;
+          const estimate = previewSubscription(item.monthlyPriceGnf, months, policy, firstEligible);
+          return <label className={`saas-card saas-customer-plan ${selected ? "is-selected" : ""}${capacityInsufficient ? " is-unavailable" : ""}`} key={item.id}>
+            <div className="saas-customer-plan-heading"><strong>{item.name}</strong><input type="radio" name="subscription-plan" value={item.id} checked={selected} disabled={capacityInsufficient || !estimate} onChange={() => setPlanId(item.id)}/></div>
+            <div className="saas-customer-price"><strong>{money(item.monthlyPriceGnf)}</strong><small>HT / mois</small></div>
+            <div className="saas-customer-capacity"><Users size={17} aria-hidden="true"/><span><strong>{item.maxUsers.toLocaleString("fr-FR")}</strong> comptes actifs maximum</span></div>
+            {item.description && <p className="saas-customer-plan-description">{item.description}</p>}
+            <div className="saas-customer-plan-total">
+              <small>Total TTC · {months} mois</small><strong>{estimate ? money(estimate.amountGnf) : "Sur devis"}</strong>
+              {estimate && estimate.automaticDiscountGnf > 0 && <small className="saas-customer-savings">Rabais HT : − {money(estimate.automaticDiscountGnf)}</small>}
+            </div>
+            <span className="saas-customer-plan-action">{capacityInsufficient ? "Capacité insuffisante" : selected ? <><CheckCircle2 size={15}/> Offre sélectionnée</> : <>Choisir cette offre <ArrowRight size={15}/></>}</span>
+          </label>;
+        })}
       </div></fieldset>
-      <label>Durée de souscription<select value={months} onChange={e => setMonths(Number(e.target.value))}><DurationOptions /></select></label>
-      {amounts && <PricingBreakdown amounts={amounts} />}
-      <small>Activation après vérification de votre paiement par le propriétaire.</small>
-      <div className="saas-form-footer saas-form-footer--end"><button type="submit" className="saas-primary" disabled={busy || !amounts || !fits}><CreditCard size={16} aria-hidden="true" /> Souscrire</button></div>
+      <section className="saas-card saas-customer-checkout" aria-label="Récapitulatif de souscription">
+        <div className="saas-customer-checkout-copy">
+          <h3>Récapitulatif de votre abonnement</h3>
+          {plan && amounts ? <><strong>{plan.name} · {months} mois</strong><small>Jusqu'à {plan.maxUsers.toLocaleString("fr-FR")} comptes actifs</small></> : <p className="saas-muted">Sélectionnez une offre pour connaître le total à régler.</p>}
+          <div className="saas-checkout-security"><ShieldCheck size={16} aria-hidden="true"/><small>Règlement par Orange Money ou virement bancaire. Activation après vérification du paiement.</small></div>
+        </div>
+        <div className="saas-customer-checkout-total">
+          {amounts && <PricingBreakdown amounts={amounts}/>}
+          <button type="submit" className="saas-primary" disabled={busy || !amounts || !fits}><CreditCard size={16} aria-hidden="true"/>{busy ? "Préparation…" : "Continuer vers le règlement"}<ArrowRight size={15} aria-hidden="true"/></button>
+        </div>
+      </section>
     </form>}
   </section>;
 }

@@ -20,7 +20,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../../features/auth/auth.context";
 import { getApiErrorMessage } from "../../features/auth/auth.api";
-import { getAgents } from "../../features/agents/agent.api";
+import { getAgentReferences } from "../../features/agents/agent.api";
 import { getOrganizationTree } from "../../features/organisation/organisation.api";
 import {
   createManualAttendance,
@@ -121,7 +121,7 @@ export default function AttendancePage() {
   const organizationQuery = useQuery({
     queryKey: ["organization-tree"],
 
-    queryFn: getOrganizationTree,
+    queryFn: () => getOrganizationTree("attendance"),
 
     enabled: canViewCollectiveAttendance,
 
@@ -132,7 +132,7 @@ export default function AttendancePage() {
     queryKey: ["agents", "attendance"],
 
     queryFn: () =>
-      getAgents({
+      getAgentReferences("attendance", {
         page: 1,
         limit: 100,
         employmentStatus: "ACTIVE",

@@ -6,7 +6,7 @@ const evaluationDateFormatter = new Intl.DateTimeFormat("fr-FR", {
   });
 import { useMemo, useState, type FormEvent } from "react";
 import { Link2, LoaderCircle, Plus, Save, Trash2, X } from "lucide-react";
-import type { Agent } from "../../features/agents/agent.types";
+import type { AgentReference } from "../../features/agents/agent.types";
 import type {
   CreateEvaluationInput,
   Evaluation,
@@ -20,7 +20,7 @@ type EvaluationFormMode = "CREATE" | "EDIT";
 
 type EvaluationFormModalProps = {
   mode: EvaluationFormMode;
-  agents: Agent[];
+  agents: AgentReference[];
   evaluation?: Evaluation | null;
   isSubmitting: boolean;
   errorMessage: string | null;

@@ -11,6 +11,7 @@ import { buildDefaultTenantSettings } from "../../api/src/modules/settings/setti
 import { calculateSubscription, commercialRulesSchema, defaultCommercialRules, TAX_RATE_BPS } from "../../api/src/modules/saas/saas-pricing.js";
 import { trialLicense, addCalendarMonths, licenseStatus } from "../../api/src/modules/saas/saas-policy.js";
 import { renderSaasInvoice, renderSaasReceipt } from "../../api/src/modules/saas/saas-receipt.js";
+import { paymentDeclarationSchema, paymentConfirmationSchema, ORANGE_MONEY_PROVIDER } from "../../api/src/modules/saas/saas-payment.policy.js";
 import type { Billing } from "../../api/src/modules/saas/saas.models.js";
 import { aggregateFinance, type FiscalAmounts, type MonthRow, type OfferRow, type OpenRow } from "../../api/src/modules/saas/saas-finance.js";
 import { costInput, costEdit, costVoid, costListQuery, type CostRows } from "../../api/src/modules/saas/saas-finance-costs.js";
@@ -99,7 +100,9 @@ const demoLicenseView = () => ({ status: licenseStatus(commercialLicense), block
   maxUsers: commercialLicense.maxUsers, startsAt: commercialLicense.startsAt, endsAt: commercialLicense.endsAt, graceEndsAt: commercialLicense.endsAt });
 const agent = { id: "4".repeat(24), firstName: "Agent", lastName: "Fictif", fullName: "Agent Fictif", matricule: "FICTIF-01", jobTitle: "Agent", employmentStartDate: "2025-01-01T00:00:00.000Z", hasPhoto: false };
 let user: typeof admin | null = null;
-const fixtureModules = { backups: false, payroll: true, trainings: true, recruitment: true, evaluations: true, reports: true };
+const fixtureModules = { dashboard: true, organisation: true, agents: true, users: true, files: true,
+  "piece-transfers": true, tasks: true, roadmaps: true, payroll: true, attendance: true, leaves: true, reports: true,
+  evaluations: true, attestations: true, certificats: true, trainings: true, recruitment: true, settings: true, audit: true, backups: false };
 let fixtureModuleRevision = 0;
 const fixtureModuleHistory: { id: string; createdAt: string; module: string; enabled: boolean; reason: string }[] = [];
 const settings = buildDefaultTenantSettings({ shortName: tenant.name });
@@ -154,7 +157,7 @@ serverApp.use("/api/v1", async (req, res) => {
     const isAdmin = user.role === "TENANT_ADMIN";
     if (path === "/saas/me") return ok({ operator, owner: operator, admin: isAdmin, selfService: isAdmin && !operator, modules: fixtureModules,
       tenant: { id: tenant.id, name: operator ? "Administration fictive" : tenant.name }, license: operator ? { status: "LEGACY", blocked: false, planName: "Espace interne", maxUsers: null, startsAt: null, endsAt: null, graceEndsAt: null } : demoLicenseView(),
-      activeUsers: 1, paymentInstructions: "Recette exclusivement fictive : aucun argent ne doit être envoyé." });
+      activeUsers: 1, orangeMoney: null, paymentInstructions: "Recette exclusivement fictive : aucun argent ne doit être envoyé." });
     if (path.startsWith("/saas/platform/module-access")) {
       if (!operator) return res.status(403).json({ error: { message: "Réservé au propriétaire fictif." } });
       const root = "/saas/platform/module-access";
@@ -349,10 +352,24 @@ serverApp.use("/api/v1", async (req, res) => {
       const invoice = demoInvoices.find(row => row.id === match[1]);
       if (!invoice) return res.sendStatus(404);
       if (match[2] === "declare" && req.method === "POST" && invoice.status === "PENDING") {
-        invoice.status = "DECLARED"; invoice.paymentMethod = req.body.method; invoice.paymentProvider = req.body.provider; invoice.paymentReference = req.body.reference;
-        invoice.paymentDate = new Date(req.body.paymentDate); invoice.revision++; return ok(null);
+        const parsed = paymentDeclarationSchema.safeParse(req.body);
+        if (!parsed.success || parsed.data.revision !== invoice.revision || parsed.data.amountGnf !== invoice.amountGnf) return res.sendStatus(400);
+        const data = parsed.data;
+        invoice.status = "DECLARED"; invoice.paymentMethod = data.method; invoice.declaredAt = new Date();
+        if ("payerPhone" in data) {
+          invoice.paymentProvider = ORANGE_MONEY_PROVIDER; invoice.paymentPayerPhone = data.payerPhone;
+        } else {
+          invoice.paymentProvider = data.provider; invoice.paymentReference = data.reference; invoice.paymentDate = data.paymentDate;
+        }
+        invoice.revision++; return ok(null);
       }
       if (match[2] === "confirm" && operator && req.method === "POST" && invoice.status === "DECLARED") {
+        const parsed = paymentConfirmationSchema.safeParse(req.body);
+        if (!parsed.success || parsed.data.revision !== invoice.revision) return res.sendStatus(409);
+        if (invoice.paymentPayerPhone) {
+          if (!parsed.data.reference || !parsed.data.paymentDate) return res.sendStatus(409);
+          invoice.paymentReference = parsed.data.reference; invoice.paymentDate = parsed.data.paymentDate;
+        }
         invoice.status = "PAID"; invoice.open = false; invoice.paidAt = new Date(); invoice.periodStart = invoice.paidAt;
         invoice.periodEnd = addCalendarMonths(invoice.paidAt, invoice.months); invoice.revision++;
         commercialLicense = { kind: "PAID", planId: invoice.planId, planName: invoice.planName, maxUsers: invoice.maxUsers, startsAt: invoice.periodStart, endsAt: invoice.periodEnd, graceDays: 7, suspended: false };
@@ -366,7 +383,7 @@ serverApp.use("/api/v1", async (req, res) => {
     return res.sendStatus(404);
   }
   if (path === "/agents/scope") return ok({ scope: { agentId: null, role: user.role } });
-  if (path === "/agents" && req.method === "GET") return ok({ items: [agent], pagination: { page: 1, limit: 40, total: 1, totalPages: 1 } });
+  if ((path === "/agents" || /^\/references\/(tasks|attendance|leaves|evaluations|attestations|certificats)\/agents$/.test(path)) && req.method === "GET") return ok({ items: [agent], pagination: { page: 1, limit: 40, total: 1, totalPages: 1 } });
   if (path === "/agents/stats") return ok({ stats: { total: 1, active: 1, inactive: 0, onLeave: 0, suspended: 0, left: 0 } });
   if (path === "/workspace-notices" && req.method === "GET") {
     if (!notificationMode) return ok({});

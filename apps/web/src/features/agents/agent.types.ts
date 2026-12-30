@@ -85,6 +85,9 @@ export type Agent = {
   updatedAt?: string;
 };
 
+export type AgentReference = Pick<Agent, "id" | "fullName" | "matricule" | "jobTitle" | "directionId" | "serviceId" |
+  "userId" | "employmentStatus" | "contractType" | "employmentStartDate" | "employmentEndDate">;
+
 export type AgentStats = {
   total: number;
   active: number;

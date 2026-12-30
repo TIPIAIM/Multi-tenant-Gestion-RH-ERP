@@ -4,8 +4,10 @@ import { isAxiosError } from "axios";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Eye, FileCheck2, Search, Send } from "lucide-react";
 import { Link, useMatch } from "react-router-dom";
-import { getAgents } from "../../features/agents/agent.api";
+import { getAgentReferences } from "../../features/agents/agent.api";
 import { useAuth } from "../../features/auth/auth.context";
+import { useSaasAccount } from "../../features/saas/saas-api";
+import { isModuleAllowedForPath } from "../../features/saas/module-access";
 import { getApiErrorMessage } from "../../features/auth/auth.api";
 import { api } from "../../lib/api";
 import { downloadFile } from "../../lib/download-file";
@@ -23,6 +25,8 @@ const formatDate = (value: string) => new Intl.DateTimeFormat("fr-FR", {
 
 function EmploymentDocuments({ certificate }: { certificate: boolean }) {
   const { user } = useAuth();
+  const account = useSaasAccount();
+  const communicationsAllowed = isModuleAllowedForPath("/piece-transfers", account.data?.modules);
   const [notificationParams, setNotificationParams] = useSearchParams();
   const requestedDocument = notificationParams.get("document");
   const documentId = requestedDocument && /^[a-f\d]{24}$/i.test(requestedDocument) ? requestedDocument : undefined;
@@ -45,8 +49,8 @@ function EmploymentDocuments({ certificate }: { certificate: boolean }) {
     })).data.data,
   });
   const agents = useQuery({
-    queryKey: ["employment-document-agents", user?.tenantId, search],
-    queryFn: () => getAgents({ search: search.trim() || undefined, page: 1, limit: 40 }),
+    queryKey: ["employment-document-agents", user?.tenantId, user?.id, prefix, search],
+    queryFn: () => getAgentReferences(certificate ? "certificats" : "attestations", { search: search.trim() || undefined, page: 1, limit: 40 }),
     enabled: canIssue,
   });
   const selected = agents.data?.items.find(agent => agent.id === agentId);
@@ -139,7 +143,7 @@ function EmploymentDocuments({ certificate }: { certificate: boolean }) {
             <DownloadControl fileName={`${row.kind}.pdf`} iconOnly download={options => downloadFile(
               `/employment-documents/${row._id}/file`, `${row.kind}.pdf`, options,
             )} />
-            {canIssue && (row.communicationId
+            {canIssue && communicationsAllowed && (row.communicationId
               ? <Link to="/piece-transfers" title="Document partagé">Partagé</Link>
               : <button type="button" title="Partager dans Communication" aria-label={`Partager ${row.title} dans Communication`}
                   disabled={Boolean(row.shareState) || share.isPending} onClick={() => share.mutate(row._id)}>

@@ -8,7 +8,8 @@ export type License = { status: LicenseStatus; blocked: boolean; planName: strin
   startsAt: string | null; endsAt: string | null; graceEndsAt: string | null;
   awaitingSubscription?: boolean; canStartTrial?: boolean;
   reminder?: { days: number; status: LicenseStatus; kind: "TRIAL" | "PAID"; endsAt: string } | null };
-export type Account = { modules?: ModuleAccess; operator: boolean; supportEnabled?: boolean; owner?: boolean; admin: boolean; selfService?: boolean; tenant: { id: string; name: string }; license: License; activeUsers: number | null; supportContact?: string; paymentInstructions?: string };
+export type OrangeMoneyConfig = { recipient: string; shortcutEnabled: boolean };
+export type Account = { orangeMoney?: OrangeMoneyConfig | null; modules?: ModuleAccess; operator: boolean; supportEnabled?: boolean; owner?: boolean; admin: boolean; selfService?: boolean; tenant: { id: string; name: string }; license: License; activeUsers: number | null; supportContact?: string; paymentInstructions?: string };
 export type CommercialPolicy = { annualRebateBps: number; firstRebateBps: number; promotionBps: number; revision: number; taxRateBps: number };
 export type SubscriptionOptions = { plans: Plan[]; policy: CommercialPolicy; firstEligible: boolean };
 export type Plan = { id: string; name: string; description: string; monthlyPriceGnf: number; maxUsers: number; active: boolean };
@@ -38,7 +39,7 @@ export type FinanceLedgerRow = { id: string; tenantId: string; reference: string
 export type FinanceLedger = { items: FinanceLedgerRow[]; total: number; page: number; limit: number };
 export type Invoice = { id: string; reference: string; planName: string; months: number; amountGnf: number; maxUsers: number;
   status: "PENDING" | "DECLARED" | "PAID" | "CANCELLED"; revision: number; createdAt: string;
-  paymentMethod?: string; paymentProvider?: string; paymentReference?: string; paymentDate?: string; paidAt?: string;
+  paymentMethod?: string; paymentProvider?: string; paymentReference?: string; paymentPayerPhone?: string; paymentDate?: string; declaredAt?: string; paidAt?: string;
   periodStart?: string; periodEnd?: string; note?: string; grossAmountGnf?: number; discountGnf?: number; discountReason?: string;
   annualRebateBps?: number; firstRebateBps?: number; promotionBps?: number; automaticDiscountGnf?: number; manualDiscountGnf?: number;
   netHtGnf?: number; taxRateBps?: number; vatGnf?: number };

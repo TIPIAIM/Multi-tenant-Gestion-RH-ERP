@@ -29,7 +29,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../../features/auth/auth.context";
 import { getApiErrorMessage } from "../../features/auth/auth.api";
-import { getAgents } from "../../features/agents/agent.api";
+import { getAgentReferences } from "../../features/agents/agent.api";
 import { getOrganizationTree } from "../../features/organisation/organisation.api";
 import {
   createEvaluation,
@@ -71,7 +71,7 @@ type EvaluationModalMode = "CREATE" | "EDIT" | null;
 async function getEvaluationAgentOptions(input: {
   directionId?: string;
   serviceId?: string;
-}): Promise<Awaited<ReturnType<typeof getAgents>>> {
+}): Promise<Awaited<ReturnType<typeof getAgentReferences>>> {
   const baseParams = {
     limit: 100,
     employmentStatus: "ACTIVE" as const,
@@ -79,7 +79,7 @@ async function getEvaluationAgentOptions(input: {
     serviceId: input.serviceId,
   };
 
-  const firstPage = await getAgents({
+  const firstPage = await getAgentReferences("evaluations", {
     ...baseParams,
     page: 1,
   });
@@ -87,7 +87,7 @@ async function getEvaluationAgentOptions(input: {
   const allItems = [...firstPage.items];
 
   for (let page = 2; page <= firstPage.pagination.totalPages; page += 1) {
-    const nextPage = await getAgents({
+    const nextPage = await getAgentReferences("evaluations", {
       ...baseParams,
       page,
     });
@@ -206,7 +206,7 @@ export default function EvaluationsPage() {
 
   const organizationQuery = useQuery({
     queryKey: ["organization-tree"],
-    queryFn: getOrganizationTree,
+    queryFn: () => getOrganizationTree("evaluations"),
     staleTime: 5 * 60 * 1000,
   });
 

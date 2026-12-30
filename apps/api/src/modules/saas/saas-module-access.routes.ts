@@ -28,7 +28,7 @@ saasModuleAccessRouter.get("/", handle(async (req, res) => {
   const excluded = operatorAccounts().map(value => new Types.ObjectId(value.split(":")[0]!));
   const escaped = q.replace(/[.*+?^$\x7B\x7D()|[\]\\]/g, "\\$&");
   const filter = {
-    saasInternal: { $ne: true }, _id: { $nin: excluded }, status: { $ne: "ARCHIVED" },
+    saasInternal: { $ne: true }, _id: { $nin: excluded }, status: { $ne: "ARCHIVED" as const },
     ...(escaped ? { $or: [{ name: { $regex: escaped, $options: "i" } }, { slug: { $regex: escaped, $options: "i" } }] } : {}),
   };
   const [rows, total] = await Promise.all([
@@ -62,7 +62,7 @@ saasModuleAccessRouter.patch("/:id", handle(async (req, res) => {
     const previous = modules[module];
     modules[module] = enabled;
     const revisionFilter = revision === 0 ? { $or: [{ saasModuleRevision: 0 }, { saasModuleRevision: { $exists: false } }] } : { saasModuleRevision: revision };
-    const updated = await TenantModel.updateOne({ _id: id, saasInternal: { $ne: true }, status: { $ne: "ARCHIVED" }, ...revisionFilter },
+    const updated = await TenantModel.updateOne({ _id: id, saasInternal: { $ne: true }, status: { $ne: "ARCHIVED" as const }, ...revisionFilter },
       { $set: { saasModuleAccess: modules }, $inc: { saasModuleRevision: 1 } }, { session, runValidators: true }).exec();
     if (updated.modifiedCount !== 1) throw conflict();
     await SaasEventModel.create([{

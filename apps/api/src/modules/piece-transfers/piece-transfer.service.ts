@@ -1,3 +1,4 @@
+import { assertManagedModuleAccess } from "../saas/saas-module-access.policy.js";
 import { computeMessageReceipt } from "./piece-transfer-receipt.js";
 import { canManageParticipants } from "./piece-transfer-participant-policy.js";
 import { discussionFileSearchCondition, discussionSearchPattern } from "./piece-transfer-search.js";
@@ -910,6 +911,7 @@ export async function createPieceTransfer(
       Express.Multer.File;
   },
 ): Promise<PublicPieceTransferListItem> {
+  assertManagedModuleAccess("piece-transfers", input.tenant.saasModuleAccess);
   const sender =
     await getActorUser(
       input.tenant,

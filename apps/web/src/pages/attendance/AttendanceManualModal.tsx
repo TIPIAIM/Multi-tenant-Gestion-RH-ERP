@@ -7,7 +7,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import type { Agent } from "../../features/agents/agent.types";
+import type { AgentReference } from "../../features/agents/agent.types";
 import type { OrganizationTreeDirection } from "../../features/organisation/organisation.types";
 import type {
   AttendanceStatus,
@@ -20,7 +20,7 @@ import {
 } from "../../features/attendance/attendance.utils";
 
 type AttendanceManualModalProps = {
-  agents: Agent[];
+  agents: AgentReference[];
   directions: OrganizationTreeDirection[];
 
   isSubmitting: boolean;

@@ -1,3 +1,4 @@
+import { moduleReferencesRouter } from "./modules/saas/module-references.routes.js";
 import { createWorkspaceNoticeMiddleware, workspaceNoticeRouter } from "./modules/auth/workspace-notices.js";
 import { employmentDocumentRouter } from "./modules/employment-documents/employment-document.routes.js";
 import { auditRouter } from "./modules/audit/audit.routes.js";
@@ -105,6 +106,7 @@ app.use("/api/v1/tenants", tenantRouter);
 app.use("/api/v1/saas", saasRouter);
 app.use("/api/v1/organisation", organizationRouter);
 app.use("/api/v1/agents", agentRouter);
+app.use("/api/v1/references", moduleReferencesRouter);
 app.use("/api/v1/tasks", taskRouter);
 app.use("/api/v1/attendance", attendanceRouter);
 app.use("/api/v1/admin-users", userManagementRouter);

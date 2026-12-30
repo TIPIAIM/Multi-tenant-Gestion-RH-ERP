@@ -25,10 +25,10 @@ export function useDashboard(
       !settingsState.isLoading &&
       !settingsState.isError;
   const enabled = {
-    agents: ready && !!flags?.agents && user?.role !== "AGENT",
-    tasks: ready && !!flags?.tasks,
-    attendance: ready && !!flags?.attendance,
-    leaves: ready && !!flags?.leave,
+    agents: ready && !!flags?.agents && isModuleAllowedForPath("/agents", moduleAccess) && user?.role !== "AGENT",
+    tasks: ready && !!flags?.tasks && isModuleAllowedForPath("/tasks", moduleAccess),
+    attendance: ready && !!flags?.attendance && isModuleAllowedForPath("/attendance", moduleAccess),
+    leaves: ready && !!flags?.leave && isModuleAllowedForPath("/leaves", moduleAccess),
     training: ready && !!flags?.training && isModuleAllowedForPath("/trainings", moduleAccess),
     recruitment:
       ready &&

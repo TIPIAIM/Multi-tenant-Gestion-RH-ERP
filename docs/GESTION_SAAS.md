@@ -269,10 +269,25 @@ Dans **Accès aux modules**, rechercher l'entreprise, sélectionner le module, c
 | Module | Autorisation SaaS par défaut |
 | --- | --- |
 | Sauvegardes manuelles | Refusée (y compris pour les entreprises existantes sans autorisation explicite) |
-| Paie, formations, recrutement, évaluations, rapports | Autorisée, sous réserve des droits RH et paramètres publiés du tenant |
+| Les 19 autres modules : tableau de bord, structure, agents, utilisateurs, fichiers, communications, tâches, feuilles de route, paie, pointage, congés, rapports, évaluations, attestations, certificats, formations, recrutement, configuration, journal de sécurité | Autorisés par défaut, sous réserve des droits RH et paramètres publiés du tenant |
 
 L'autorisation SaaS est un plafond : un refus ne peut être neutralisé par la configuration interne. Le serveur contrôle chaque requête authentifiée des modules concernés ; les menus, recherches, raccourcis, paramètres et notifications suivent les autorisations. La synchronisation de l'interface est périodique et une réponse `SAAS_MODULE_DISABLED` déclenche sa réactualisation. Les données ne sont pas effacées. Les sauvegardes automatiques existantes demeurent soumises à leur propre configuration opérationnelle et restent indépendantes des autorisations manuelles.
 
 La console propriétaire ne fournit pas d'accès transversal au contenu RH des entreprises. La supervision des sauvegardes est distincte des fonctions de restauration/téléchargement d'un tenant. Autoriser la sauvegarde manuelle donne au seul administrateur habilité de cette entreprise les fonctions de sauvegarde, import, téléchargement et restauration prévues par le module ; n'accorder ce droit qu'aux entreprises pour lesquelles il est nécessaire. Aucun changement de variable d'environnement et aucune migration destructrice ne sont requis.
 
 Après déploiement, vérifier avec un compte client : absence de Sauvegardes dans le menu et dans la recherche ; accès direct refusé ; autorisation accordée à une seule entreprise ; droit visible après actualisation ; retrait de nouveau effectif ; sauvegardes automatiques toujours supervisées.
+Les vingt accès sont indépendants. Les autorisations déjà enregistrées sont conservées. Les références de personnel et d'organisation nécessaires aux modules autorisés restent consultables dans un périmètre de lecture réduit, avec les droits et le contexte tenant existants. Les attestations et certificats sont contrôlés séparément sur l'API commune. Le partage vers les communications requiert l'autorisation du module Communications. Masquer une interface ne supprime ni les données, ni les copies déjà partagées par ailleurs, ni la journalisation de sécurité. Les fonctions indispensables (authentification, récupération d'abonnement, paramètres publics d'apparence, console propriétaire) restent disponibles. Si le tableau de bord est désactivé, l'utilisateur est dirigé vers son premier module disponible ou vers Abonnement.
+
+Recette supplémentaire : vérifier la présence des 20 modules dans la fiche propriétaire, la recherche et les filtres ; désactiver puis réactiver une entrée dans une entreprise fictive, vérifier l'accès direct refusé et le maintien des droits d'une seconde entreprise ; vérifier les sélecteurs d'agents/directions dans les modules encore autorisés, les notifications, et le retour vers Abonnement lorsque tous les modules métier sont masqués.
+## Parcours Orange Money et paiement client
+
+Les tarifs, rabais et TVA du catalogue sont affichés sur les cartes pour la durée sélectionnée. La facture émise reste la source du montant TTC, y compris pour la séquence USSD. Configuration serveur (API locale et service Render) :
+
+```env
+SAAS_ORANGE_MONEY_RECIPIENT=624138395
+SAAS_ORANGE_MONEY_USSD_SHORTCUT_ENABLED=true
+```
+
+Le numéro bénéficiaire guinéen et la séquence abrégée ont été confirmés par le propriétaire. Le raccourci affiché est un modèle textuel où le montant est celui de la facture en GNF et le code secret reste un texte à remplacer **uniquement sur le téléphone**. Aucun PIN ou OTP n'est demandé, conservé ni envoyé par l'application. Sans coordonnées valides, le client est invité à contacter le fournisseur avant tout versement. Désactiver le raccourci pour afficher uniquement le menu Orange Money et les coordonnées. Ne pas importer ces coordonnées dans un environnement de test fictif.
+
+Le client qui a déjà payé déclare son numéro payeur (format national ou +224), sans référence ni date déclarée. La facture conserve le numéro normalisé, la date de déclaration et l'état DECLARED ; la licence ne change pas. Le propriétaire retrouve ce numéro dans Entreprises > fiche cliente > Appels de paiement et vérifie l'encaissement sur son compte Orange Money. Il saisit la référence réelle et la date effective du transfert, puis confirme. Le numéro n'est jamais utilisé comme clé de transaction : la référence réelle vérifiée conserve le contrôle anti-double utilisation. Les règlements bancaires et les déclarations historiques conservent leur parcours avec référence et date. Aucun débit, dépôt ou intégration API Orange Money automatique n'est effectué.

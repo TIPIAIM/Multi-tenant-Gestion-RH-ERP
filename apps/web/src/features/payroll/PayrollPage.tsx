@@ -1,3 +1,5 @@
+import { useSaasAccount } from "../saas/saas-api";
+import { isModuleAllowedForPath } from "../saas/module-access";
 import { useNoticeRecord } from "../notifications/use-notice-record";
 import { useChangedInputs } from "../../lib/use-changed-inputs";
 const payrollDateFormatter1 = new Intl.DateTimeFormat("fr-FR", {
@@ -81,6 +83,8 @@ function localMonth() {
 }
 export default function PayrollPage() {
   const { user } = useAuth();
+  const account = useSaasAccount();
+  const communicationsAllowed = isModuleAllowedForPath("/piece-transfers", account.data?.modules);
   const manager = user?.role === "TENANT_ADMIN" || user?.role === "RH_MANAGER";
   const [view, setView] = useState<
     PayrollListFilters & { period: string; page: number }
@@ -609,7 +613,7 @@ export default function PayrollPage() {
                           >
                             <Eye size={20} aria-hidden="true" />
                           </button>
-                          {manager &&
+                          {manager && communicationsAllowed &&
                             ["APPROVED", "PAID"].includes(row.status) && (
                               <button
                                 type="button"
@@ -751,7 +755,7 @@ export default function PayrollPage() {
             }}
             onClose={() => setSelected(null)}
             onShare={
-              manager && ["APPROVED", "PAID"].includes(selected.status)
+              manager && communicationsAllowed && ["APPROVED", "PAID"].includes(selected.status)
                 ? () => {
                     setSelected(null);
                     setShare(selected);
@@ -762,7 +766,7 @@ export default function PayrollPage() {
           </Suspense>
         </section>
       )}
-      {share && (
+      {share && communicationsAllowed && (
         <Suspense fallback={<div role="status">Ouverture du partage…</div>}>
         <PayrollShareDialog row={share} onClose={() => setShare(null)} />
         </Suspense>

@@ -16,11 +16,11 @@ type OrganizationUnitResponse = {
   unit: OrganizationUnit;
 };
 
-export async function getOrganizationTree(): Promise<
+export async function getOrganizationTree(module?: "agents" | "tasks" | "attendance" | "evaluations" | "reports"): Promise<
   OrganizationTreeDirection[]
 > {
   const response = await api.get<ApiSuccess<OrganizationTreeResponse>>(
-    "/organisation/tree",
+    module ? "/references/" + module + "/organisation" : "/organisation/tree",
   );
 
   return response.data.data.tree;

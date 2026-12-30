@@ -1,6 +1,6 @@
 import { modulePath } from "../../config/module-path";
 
-export const managedModules = ["backups", "payroll", "trainings", "recruitment", "evaluations", "reports"] as const;
+export const managedModules = ["dashboard", "organisation", "agents", "users", "files", "piece-transfers", "tasks", "roadmaps", "payroll", "attendance", "leaves", "reports", "evaluations", "attestations", "certificats", "trainings", "recruitment", "settings", "audit", "backups"] as const;
 export type ManagedModule = typeof managedModules[number];
 export type ModuleAccess = Record<ManagedModule, boolean>;
 export function isModuleAllowedForPath(path: string, access?: Partial<ModuleAccess> | null): boolean {
@@ -10,6 +10,6 @@ export function isModuleAllowedForPath(path: string, access?: Partial<ModuleAcce
   return module === "backups" ? access?.backups === true : access?.[module] !== false;
 }
 export function isFeatureAllowed(feature: string, access?: Partial<ModuleAccess> | null): boolean {
-  const path = feature === "training" ? "/trainings" : "/" + feature;
+  const path = feature === "training" ? "/trainings" : feature === "leave" ? "/leaves" : "/" + feature;
   return isModuleAllowedForPath(path, access);
 }

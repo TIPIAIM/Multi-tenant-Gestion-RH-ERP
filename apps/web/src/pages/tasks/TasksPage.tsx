@@ -40,7 +40,7 @@ import {
 } from "lucide-react";
 import { getApiErrorMessage } from "../../features/auth/auth.api";
 import { useAuth } from "../../features/auth/auth.context";
-import { getAgents } from "../../features/agents/agent.api";
+import { getAgentReferences } from "../../features/agents/agent.api";
 import { getOrganizationTree } from "../../features/organisation/organisation.api";
 import {
   createTask,
@@ -268,7 +268,7 @@ export default function TasksPage() {
 
   const organizationQuery = useQuery({
     queryKey: ["organization-tree"],
-    queryFn: getOrganizationTree,
+    queryFn: () => getOrganizationTree("tasks"),
     enabled: canReadOrganization,
     staleTime: 1000 * 60 * 5,
     retry: false,
@@ -310,7 +310,7 @@ export default function TasksPage() {
     ],
 
     queryFn: () =>
-      getAgents({
+      getAgentReferences("tasks", {
         page: 1,
         limit: 100,
         employmentStatus: "ACTIVE",

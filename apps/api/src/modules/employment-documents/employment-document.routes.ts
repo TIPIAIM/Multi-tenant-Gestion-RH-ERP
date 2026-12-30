@@ -1,3 +1,4 @@
+import { assertManagedModuleAccess } from "../saas/saas-module-access.policy.js";
 import { createHash, randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
@@ -161,11 +162,13 @@ employmentDocumentRouter.use(requireAuth, tenantContextMiddleware);
 employmentDocumentRouter.get("/", async (req, res) => {
   const tenantId = req.tenant!._id;
   const auth = req.auth!;
+  const category = z.enum(["attestation", "certificat"]).parse(req.query.category);
+  assertManagedModuleAccess(category === "attestation" ? "attestations" : "certificats", req.tenant!.saasModuleAccess);
   const filter = canIssue(auth.role) ? { tenantId } : {
     tenantId,
     agentId: (await AgentModel.findOne({ tenantId, ...await accountFilter(tenantId, auth.userId) }).select("_id").lean())?._id ?? null,
   };
-  const category = z.enum(["attestation", "certificat"]).parse(req.query.category);
+
   const page = z.coerce.number().int().min(1).max(10000).default(1).parse(req.query.page);
   const documentId = z.string().regex(/^[a-f\d]{24}$/i).optional().parse(req.query.document);
   const matching = { ...filter, ...(documentId ? { _id: documentId } : {}), kind: { $in: Object.keys(labels).filter(key => key.startsWith(category)) } };
@@ -180,6 +183,7 @@ employmentDocumentRouter.get("/", async (req, res) => {
 employmentDocumentRouter.post("/preview", async (req, res) => {
   if (!canIssue(req.auth!.role)) throw fail("Accès réservé aux RH.", 403);
   const values = input.parse(req.body);
+  assertManagedModuleAccess(values.kind.startsWith("attestation") ? "attestations" : "certificats", req.tenant!.saasModuleAccess);
   const data = await prepare(req.tenant!, values);
   res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("X-Document-Revision", previewRevision(data, values));
@@ -192,6 +196,7 @@ employmentDocumentRouter.post("/", async (req, res) => {
   const tenant = req.tenant!;
   if (!canIssue(auth.role)) throw fail("Accès réservé aux RH.", 403);
   const values = approval.parse(req.body);
+  assertManagedModuleAccess(values.kind.startsWith("attestation") ? "attestations" : "certificats", tenant.saasModuleAccess);
   const data = await prepare(tenant, values);
   if (values.previewRevision !== previewRevision(data, values)) throw fail("Le contenu ou la signature a changé. Validez un nouvel aperçu.");
   const pdf = await renderPdf(data, values, false);
@@ -212,6 +217,7 @@ employmentDocumentRouter.get("/:id/file", async (req, res) => {
   if (!row || (!canIssue(auth.role) && !await AgentModel.exists({
     tenantId, $and: [{ _id: row.agentId }, await accountFilter(tenantId, auth.userId)],
   }))) throw fail("Document introuvable.", 404);
+  assertManagedModuleAccess(row.kind.startsWith("attestation") ? "attestations" : "certificats", req.tenant!.saasModuleAccess);
   const file = await openPdf(tenantId, row.storageId);
   res.setHeader("Cache-Control", "private, no-store").attachment(`${row.kind}.pdf`).type("pdf");
   await pipeline(file.stream, res);
@@ -221,9 +227,13 @@ employmentDocumentRouter.post("/:id/share", async (req, res) => {
   const auth = req.auth!;
   const tenant = req.tenant!;
   if (!canIssue(auth.role)) throw fail("Accès réservé aux RH.", 403);
+  assertManagedModuleAccess("piece-transfers", tenant.saasModuleAccess);
   const documentId = id.parse(req.params.id);
+  const candidate = await Document.findOne({ _id: documentId, tenantId: tenant._id }).select("kind").lean();
+  if (!candidate) throw fail("Document indisponible, déjà partagé ou partage en cours.");
+  assertManagedModuleAccess(candidate.kind.startsWith("attestation") ? "attestations" : "certificats", tenant.saasModuleAccess);
   const row = await Document.findOneAndUpdate(
-    { _id: documentId, tenantId: tenant._id, communicationId: null, shareState: null },
+    { _id: documentId, tenantId: tenant._id, kind: candidate.kind, communicationId: null, shareState: null },
     { $set: { shareState: "sending" } },
   );
   if (!row) throw fail("Document indisponible, déjà partagé ou partage en cours.");

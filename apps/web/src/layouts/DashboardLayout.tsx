@@ -9,7 +9,7 @@ import TaskNotificationToasts from "../features/tasks/TaskNotificationToasts";
 import { useTaskNoticePopups } from "../features/tasks/task-popup-query";
 
 import ConnectedUserAvatar from "../features/auth/ConnectedUserAvatar";
-import { featureForPath } from "../features/settings/module-access";
+
 import { useTenantSettings } from "../features/settings/settings.context";
 import { appearanceVariables } from "../features/settings/settings.appearance";
 import CommunicationMentionNotice from "../features/piece-transfers/CommunicationMentionNotice";
@@ -39,7 +39,7 @@ import {
     X,
   } from "lucide-react";
   import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-  import { getNavigationGroups, roleLabels } from "../config/navigation";
+  import { getAccessibleNavigationGroups, roleLabels } from "../config/navigation";
   import { searchNavigationGroups } from "../config/navigation-search";
   import { useAuth } from "../features/auth/auth.context";
   import { getCurrentTenant } from "../features/tenant/tenant.api";
@@ -58,13 +58,17 @@ import {
     const showNotificationPopups = publishedSettings?.notifications.enabled !== false &&
       publishedSettings?.notifications.inAppEnabled !== false;
     const workspaceNotices = useWorkspaceNotices(user, Boolean(publishedSettings && showNotificationPopups));
-    const taskPopups = useTaskNoticePopups(user?.tenantId, user?.id, Boolean(user?.role === "AGENT" && showNotificationPopups && publishedSettings?.featureFlags.tasks));
+    const communicationsAllowed = isModuleAllowedForPath("/piece-transfers", saasAccount.data?.modules);
+    const tasksAllowed = isModuleAllowedForPath("/tasks", saasAccount.data?.modules);
+    const roadmapsAllowed = isModuleAllowedForPath("/roadmaps", saasAccount.data?.modules);
+    const leavesAllowed = isModuleAllowedForPath("/leaves", saasAccount.data?.modules);
+    const taskPopups = useTaskNoticePopups(user?.tenantId, user?.id, Boolean(tasksAllowed && user?.role === "AGENT" && showNotificationPopups && publishedSettings?.featureFlags.tasks));
     const activeNoticeModule = noticeModule(location.pathname);
     const noticeStatus = (workspaceNotices.error as { response?: { status?: number } } | null)?.response?.status;
     const taskStatus = (taskPopups.error as { response?: { status?: number } } | null)?.response?.status;
     const noticeData = showNotificationPopups && noticeStatus !== 401 && noticeStatus !== 403 ? workspaceNotices.data : undefined;
     const activeNotices = activeNoticeModule && isModuleAllowedForPath(location.pathname, saasAccount.data?.modules) ? noticeData?.[activeNoticeModule] : undefined;
-    const notificationsQuery = usePieceTransferNotifications();
+    const notificationsQuery = usePieceTransferNotifications(communicationsAllowed);
     const unreadMessages = notificationsQuery.data?.unreadMessages ?? 0;
     const unreadCommunications = notificationsQuery.data?.unreadCommunications ?? 0;
     const notificationsKnown = Boolean(notificationsQuery.data) && !notificationsQuery.isError;
@@ -206,13 +210,11 @@ import {
       return null;
     }
     const accountRoleLabel = saasAccount.data?.owner ? "Propriétaire SaaS" : roleLabels[user.role];
-    const navigationGroups = getNavigationGroups(user.role).map(group => ({ ...group,
-      items: group.items.filter(item => { const feature = featureForPath(item.to); return item.available && isModuleAllowedForPath(item.to, saasAccount.data?.modules) && (!feature || publishedSettings?.featureFlags[feature] === true); })
-    })).filter(group => group.items.length > 0);
-    if (user.role === "TENANT_ADMIN" && saasAccount.data) {
+    const navigationGroups = getAccessibleNavigationGroups(user.role, publishedSettings?.featureFlags, saasAccount.data?.modules);
+    if ((user.role === "TENANT_ADMIN" || navigationGroups.length === 0) && saasAccount.data) {
       navigationGroups.push({ label: "Commercial", items: [{
         label: saasAccount.data.operator ? "Administration SaaS" : "Abonnement",
-        to: "/abonnement", icon: CreditCard, roles: ["TENANT_ADMIN"], available: true,
+        to: "/abonnement", icon: CreditCard, roles: [user.role], available: true,
       }] });
     }
     const visibleNavigationGroups = searchNavigationGroups(navigationGroups, moduleQuery);
@@ -448,12 +450,12 @@ import {
             </div>
             <div className="dashboard-topbar-right">
              
-              <NavLink to={unreadMessages > 0 ? "/piece-transfers?unread=1" : "/piece-transfers"}
+              {communicationsAllowed && <NavLink to={unreadMessages > 0 ? "/piece-transfers?unread=1" : "/piece-transfers"}
                 className={`dashboard-communication-shortcut ${!notificationsKnown ? "is-unknown" : unreadMessages > 0 ? "has-unread" : "is-clear"}`}
                 aria-label={`Communications · ${notificationLabel}`} title={notificationLabel}>
                 {unreadMessages > 0 ? <BellRing size={19} /> : <Bell size={19} />}
                 {unreadMessages > 0 ? <span className="dashboard-communication-count">{unreadMessages > 99 ? "99+" : unreadMessages}</span> : <span className="dashboard-communication-dot" />}
-              </NavLink>
+              </NavLink>}
               <div ref={profileRef} className="dashboard-profile-container">
                 <button
                   className="dashboard-profile-button"
@@ -503,11 +505,11 @@ import {
           <main id="main-content" tabIndex={-1} className="dashboard-content">
             <span className="communication-sr-only" role="status" aria-live="polite" aria-atomic="true">{notificationLabel}</span>
             {showNotificationPopups && <>
-              <CommunicationMentionNotice />
-              {publishedSettings?.featureFlags.tasks !== false && <TaskNotificationToasts />}
-              <RoadmapNotificationToasts />
-              <LeaveNotificationToasts />
-              {activeNoticeModule === "tasks" && user && ["AGENT", "DIRECTION", "SERVICE_MANAGER", "RH_MANAGER", "TENANT_ADMIN"].includes(user.role) && publishedSettings?.featureFlags.tasks && <TaskNotificationsPanel />}
+              {communicationsAllowed && <CommunicationMentionNotice />}
+              {tasksAllowed && publishedSettings?.featureFlags.tasks !== false && <TaskNotificationToasts />}
+              {roadmapsAllowed && <RoadmapNotificationToasts />}
+              {leavesAllowed && <LeaveNotificationToasts />}
+              {tasksAllowed && activeNoticeModule === "tasks" && user && ["AGENT", "DIRECTION", "SERVICE_MANAGER", "RH_MANAGER", "TENANT_ADMIN"].includes(user.role) && publishedSettings?.featureFlags.tasks && <TaskNotificationsPanel />}
               {activeNoticeModule && activeNotices && !(activeNoticeModule === "tasks" && user?.role === "AGENT") && <WorkspaceNoticePanel key={`${user?.tenantId}:${user?.id}:${activeNoticeModule}`} module={activeNoticeModule} notices={activeNotices} />}
             </>}
             <Suspense fallback={<span className="ui-sr-only" role="status">Chargement du module…</span>}>

@@ -108,7 +108,7 @@ export default function OrganizationPage() {
 
   const organizationQuery = useQuery({
     queryKey: ["organization-tree"],
-    queryFn: getOrganizationTree,
+    queryFn: () => getOrganizationTree(),
     staleTime: 1000 * 30,
   });
 

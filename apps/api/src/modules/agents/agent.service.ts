@@ -423,6 +423,31 @@ export async function listAgents(
   };
 }
 
+// A licensed consumer can select a colleague without accessing the personnel dossier.
+// Apply the same scope as the directory, but query only operational fields.
+export async function listAgentReferences(tenant: TenantDocument, actor: AgentActor, query: ListAgentsQuery) {
+  const filter: MongoFilter = { tenantId: tenant._id, ...getAgentScopeFilter(actor) };
+  applyQueryFiltersInScope({ filter, actor, query: { ...query, search: undefined } });
+  if (query.search) {
+    const pattern = new RegExp(escapeRegex(query.search), "i");
+    filter.$or = [{ firstName: pattern }, { lastName: pattern }, { matricule: pattern }, { jobTitle: pattern }];
+  }
+  const [rows, total] = await Promise.all([
+    AgentModel.find(filter).select("firstName lastName matricule jobTitle directionId serviceId userId employmentStatus contractType employmentStartDate employmentEndDate")
+      .sort({ lastName: 1, firstName: 1 }).skip((query.page - 1) * query.limit).limit(query.limit).lean().exec(),
+    AgentModel.countDocuments(filter).exec(),
+  ]);
+  return {
+    items: rows.map(row => ({
+      id: String(row._id), fullName: [row.firstName, row.lastName].join(" "), matricule: row.matricule,
+      jobTitle: row.jobTitle, directionId: String(row.directionId), serviceId: row.serviceId ? String(row.serviceId) : null,
+      userId: row.userId ? String(row.userId) : null, employmentStatus: row.employmentStatus, contractType: row.contractType,
+      employmentStartDate: row.employmentStartDate.toISOString(), employmentEndDate: row.employmentEndDate?.toISOString(),
+    })),
+    pagination: { page: query.page, limit: query.limit, total, totalPages: Math.max(1, Math.ceil(total / query.limit)) },
+  };
+}
+
 export async function getAgentStats(
   tenant: TenantDocument,
   actor: AgentActor,
