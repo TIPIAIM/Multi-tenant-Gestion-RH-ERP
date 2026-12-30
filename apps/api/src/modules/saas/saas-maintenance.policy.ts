@@ -47,5 +47,5 @@ export function sameMaintenanceAudience(before:{kind:string;audience:string;tena
 
 /** The tenant is supplied by authenticated server context, never a customer query parameter. */
 export function customerMaintenanceFilter<T>(tenantId:T) {
-  return { publishedAt: { $type: "date" as const }, $or: [{ audience: "ALL", tenantId: null }, { audience: "TENANT", tenantId }] };
+  return { publishedAt: { $type: "date" as const }, $or: [{ audience: "ALL" as const, tenantId: null }, { audience: "TENANT" as const, tenantId }] };
 }

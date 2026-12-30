@@ -51,7 +51,7 @@ maintenanceOwnerRouter.get("/targets",wrap(async(req,res)=>{
 }));
 maintenanceOwnerRouter.get("/tickets",wrap(async(req,res)=>{
   const input=technicalTicketsQuery.parse(req.query),excluded=await excludedAlertTenants();
-  const scope={tenantId:{$nin:excluded},category:"TECHNICAL"};
+  const scope={tenantId:{$nin:excluded},category:"TECHNICAL" as const};
   const filter={...scope,...(input.status==="ALL"?{}:{status:input.status}),...(input.priority==="ALL"?{}:{priority:input.priority})};
   const [rows,total,open,urgent,resolved]=await Promise.all([
     SaasSupportTicketModel.find(filter).select("reference companyName subject status priority lastMessageAt createdAt").sort({priority:1,lastMessageAt:-1,_id:-1}).skip((input.page-1)*limit).limit(limit).lean().maxTimeMS(timeout).exec(),
