@@ -14,7 +14,7 @@ const kinds: Record<AlertKind, { label: string; icon: LucideIcon }> = {
   RISK: { label: "Fidélisation", icon: ShieldAlert },
 };
 const variantLabels: Record<AlertVariant, string> = {
-  RENEWAL_30: "Renouvellement dans les 30 jours", RENEWAL_7: "Échéance dans les 7 jours",
+  RENEWAL_30: "Renouvellement dans les 30 jours", RENEWAL_7: "Échéance dans les 7 jours", RENEWAL_24H: "Échéance dans les 24 heures",
   RENEWAL_EXPIRED: "Échéance dépassée", PAYMENT_7: "Appel de paiement non réglé depuis au moins 7 jours",
   PAYMENT_30: "Appel de paiement non réglé depuis au moins 30 jours", PAYMENT_DECLARED: "Paiement déclaré à vérifier",
   SUPPORT_CUSTOMER: "Ticket ou réponse client à traiter", FOLLOWUP_DUE: "Relance à traiter",

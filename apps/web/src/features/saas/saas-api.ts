@@ -3,10 +3,10 @@ import { api } from "../../lib/api";
 import { useAuth } from "../auth/auth.context";
 import type { ModuleAccess } from "./module-access";
 
-export type LicenseStatus = "LEGACY" | "TRIAL" | "ACTIVE" | "GRACE" | "EXPIRED" | "SUSPENDED";
+export type LicenseStatus = "LEGACY" | "TRIAL" | "ACTIVE" | "VIP" | "GRACE" | "EXPIRED" | "SUSPENDED";
 export type License = { status: LicenseStatus; blocked: boolean; planName: string; maxUsers: number | null;
   startsAt: string | null; endsAt: string | null; graceEndsAt: string | null;
-  kind?: "TRIAL" | "PAID" | null; planId?: string | null; paidTermInProgress?: boolean;
+  kind?: "TRIAL" | "PAID" | "VIP" | null; planId?: string | null; paidTermInProgress?: boolean;
   awaitingSubscription?: boolean; canStartTrial?: boolean;
   reminder?: { days: number; status: LicenseStatus; kind: "TRIAL" | "PAID"; endsAt: string } | null };
 export type OrangeMoneyConfig = { recipient: string; shortcutEnabled: boolean };
@@ -15,7 +15,8 @@ export type CommercialPolicy = { annualRebateBps: number; firstRebateBps: number
 export type SubscriptionOptions = { plans: Plan[]; policy: CommercialPolicy; firstEligible: boolean };
 export type Plan = { id: string; name: string; description: string; monthlyPriceGnf: number; maxUsers: number; active: boolean };
 export type CommercialOverview = { counts: Record<LicenseStatus, number>; total: number; openAmountGnf: number; declaredCount: number; confirmedMonthGnf: number; monthStart: string;
-  year: number; confirmedYearGnf: number; months: { month: number; amountGnf: number }[]; renewalsDueCount: number };
+  year: number; confirmedYearGnf: number; months: { month: number; amountGnf: number }[]; renewalsDueCount: number;
+  renewalsImminentCount?: number; awaitingCount?: number; vipPausedCount?: number };
 export type FiscalAmounts = { count: number; amountGnf: number; htGnf: number; vatGnf: number; unallocatedGnf: number; unallocatedCount: number };
 export const costLabels = { HOSTING: "Hébergement", STORAGE: "Stockage", SUPPORT: "Assistance", MARKETING: "Marketing", SOFTWARE: "Logiciels", OTHER: "Autres" } as const;
 export type CostCategory = keyof typeof costLabels;
@@ -36,15 +37,16 @@ export type FinanceOverview = { year: number; asOf: string; totals: FiscalAmount
   discounts?: { grossHtGnf: number; rebatesGnf: number; knownCount: number; promotionalCount: number } };
 export type FinanceLedgerRow = { id: string; tenantId: string; reference: string; name: string; planName: string; clientAvailable?: boolean;
   status: "PAID" | "PENDING" | "DECLARED"; amountGnf: number; htGnf: number | null; vatGnf: number | null;
-  createdAt: string; paidAt?: string; paymentMethod?: string };
+  createdAt: string; paidAt?: string; paymentMethod?: string; revision?: number };
 export type FinanceLedger = { items: FinanceLedgerRow[]; total: number; page: number; limit: number };
 export type Invoice = { id: string; reference: string; planName: string; months: number; amountGnf: number; maxUsers: number;
   status: "PENDING" | "DECLARED" | "PAID" | "CANCELLED"; revision: number; createdAt: string;
   paymentMethod?: string; paymentProvider?: string; paymentReference?: string; paymentPayerPhone?: string; paymentDate?: string; declaredAt?: string; paidAt?: string;
   periodStart?: string; periodEnd?: string; note?: string; grossAmountGnf?: number; discountGnf?: number; discountReason?: string;
+  cancelledAt?: string; archivedAt?: string;
   annualRebateBps?: number; firstRebateBps?: number; promotionBps?: number; automaticDiscountGnf?: number; manualDiscountGnf?: number;
   netHtGnf?: number; taxRateBps?: number; vatGnf?: number };
-export type Followup = "all" | "awaiting" | "renewal" | "expired" | "pending" | "declared";
+export type Followup = "all" | "awaiting" | "renewal" | "renewal_urgent" | "expired" | "expired_blocked" | "grace" | "pending" | "declared" | "vip" | "vip_active" | "vip_paused" | "active" | "trial" | "suspended";
 export type Client = { id: string; name: string; legalName: string; slug: string; status: string; contactEmail?: string; contactPhone?: string;
   manageable: boolean; license: License; activeUsers: number };
 export type ClientDetail = { id: string; name: string; status: string; revision: number; license: License; activeUsers: number; invoices: Invoice[];
@@ -74,7 +76,7 @@ export function useSaasAccount() {
   });
 }
 export const licenseLabels: Record<LicenseStatus, string> = {
-  LEGACY: "Accès historique", TRIAL: "En essai", ACTIVE: "Actif",
+  LEGACY: "Accès historique", TRIAL: "En essai", ACTIVE: "Actif", VIP: "VIP actif",
   GRACE: "Délai de grâce", EXPIRED: "Expiré", SUSPENDED: "Suspendu",
 };
 export const paymentLabels = { MOBILE_MONEY: "Mobile Money", BANK_TRANSFER: "Virement bancaire", CASH: "Espèces", CHEQUE: "Chèque", OTHER: "Autre" } as const;

@@ -21,6 +21,7 @@ test("commercial alert windows respect UTC calendar follow-ups and exact payment
   const windows = alertWindows(now);
   assert.equal(windows.renewalEnd.toISOString(), "2027-01-29T14:30:00.000Z");
   assert.equal(windows.renewalUrgent.toISOString(), "2027-01-06T14:30:00.000Z");
+  assert.equal(windows.renewalImminent.toISOString(), "2026-12-31T14:30:00.000Z");
   assert.equal(windows.pendingStart.toISOString(), "2026-12-23T14:30:00.000Z");
   assert.equal(windows.pendingUrgent.toISOString(), "2026-11-30T14:30:00.000Z");
   assert.equal(windows.followupDueEnd.toISOString(), "2026-12-31T00:00:00.000Z");
@@ -44,6 +45,7 @@ test("all alert candidate sources constrain commercial tenants, use current stat
   assert.equal(initial.$match.status, "ACTIVE");
   assert.deepEqual(initial.$match.saasInternal, { $ne: true });
   assert.ok(JSON.stringify(initial.$match.$expr).includes("saasLicense.startsAt"));
+  assert.ok(JSON.stringify(pipeline[1]).includes("RENEWAL_24H"));
   const unionStages = pipeline.filter((stage): stage is PipelineStage.UnionWith => "$unionWith" in stage);
   const unions = unionStages.map(stage => stage.$unionWith as { coll: string; pipeline: PipelineStage[] });
   assert.deepEqual(unions.map(stage => stage.coll), [SaasBillingModel.collection.name, SaasSupportTicketModel.collection.name, SaasRelationshipModel.collection.name, SaasRelationshipModel.collection.name]);

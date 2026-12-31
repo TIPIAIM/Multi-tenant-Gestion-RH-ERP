@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, CalendarClock, ChevronLeft, ChevronRight, CircleAlert, CreditCard, Download, FileSpreadsheet, FileText, LayoutDashboard, Receipt, RefreshCw, Search, Settings2, TrendingUp, Wallet, X, type LucideIcon } from "lucide-react";
-import { costLabels, dateLabel, downloadSaasReceipt, money, paymentLabels, saasGet, type FinanceLedger, type FinanceOverview } from "../../features/saas/saas-api";
+import { costLabels, dateLabel, downloadSaasReceipt, money, paymentLabels, saasGet, saasPost, type FinanceLedger, type FinanceLedgerRow, type FinanceOverview } from "../../features/saas/saas-api";
 import SaasFinanceCostsPanel from "./SaasFinanceCostsPanel";
 import "./saas-finance.css";
 
@@ -19,7 +19,7 @@ function FinanceSummary({ data, onOpen, onRenewals, onCosts, onPromotions, onRet
   const pending = data.open.find(row => row.status === "PENDING");
   const declared = data.open.find(row => row.status === "DECLARED");
   return <div className="saas-stack">
-    <div className="saas-finance-heading"><h3>Encaissements {data.year}</h3><small>Confirmations enregistrées • GNF</small></div>
+    <div className="saas-finance-heading"><h3>Encaissements {data.year}</h3><small>Confirmations enregistrées • hors simulations · GNF</small></div>
     <div className="saas-stats">
       <FinanceMetric icon={Wallet} label="Montant confirmé" value={money(data.totals.amountGnf)} note={`${data.totals.count} règlement(s)${data.currentMonth ? ` · ${money(data.currentMonth.amountGnf)} ce mois` : ""}`} />
       <FinanceMetric icon={Wallet} label="Net HT ventilé" value={money(data.totals.htGnf)} />
@@ -64,7 +64,7 @@ function FinanceSummary({ data, onOpen, onRenewals, onCosts, onPromotions, onRet
   </div>;
 }
 
-export default function SaasFinancePanel({ userKey, onRenewals, onPromotions, onRetention, onCompany }: { userKey: string; onRenewals: () => void; onPromotions: () => void; onRetention: () => void; onCompany: (id: string) => void }) {
+export default function SaasFinancePanel({ userKey, onRenewals, onPromotions, onRetention, onCompany, owner = false, run, mutating = false }: { userKey: string; onRenewals: () => void; onPromotions: () => void; onRetention: () => void; onCompany: (id: string) => void; owner?: boolean; run?: (action: () => Promise<unknown>, message: string) => Promise<boolean>; mutating?: boolean }) {
   const currentYear = new Date().getUTCFullYear();
   const [year, setYear] = useState(currentYear);
   const [view, setView] = useState<"summary" | "ledger" | "costs">("summary");
@@ -76,11 +76,15 @@ export default function SaasFinancePanel({ userKey, onRenewals, onPromotions, on
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [cancelling, setCancelling] = useState<FinanceLedgerRow | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [testConfirmed, setTestConfirmed] = useState(false);
+  function chooseCancellation(row: FinanceLedgerRow) { setCancelling(row); setCancelReason(""); setTestConfirmed(false); }
   const ledgerFilterValues: Record<string, string> = { year: String(year), scope, q: query, ...(scope === "paid" && month ? { month } : {}), ...(method ? { method } : {}) };
   const ledgerFilters = new URLSearchParams(ledgerFilterValues);
   const overview = useQuery({ queryKey: ["saas", "finance", userKey, year], queryFn: ({ signal }) => saasGet<FinanceOverview>(`/platform/finance?year=${year}`, signal), enabled: view === "summary", staleTime: 45_000, retry: false, refetchInterval: view === "summary" ? 60_000 : false, refetchIntervalInBackground: false });
   const ledger = useQuery({ queryKey: ["saas", "finance", "ledger", userKey, year, scope, page, query, month, method], queryFn: ({ signal }) => saasGet<FinanceLedger>(`/platform/finance/ledger?${ledgerFilters}&page=${page}`, signal), enabled: view === "ledger", staleTime: 30_000, retry: false, refetchInterval: view === "ledger" ? 90_000 : false, refetchIntervalInBackground: false });
-  function changeScope(next: Scope) { setScope(next); setMonth(""); setMethod(""); setPage(1); }
+  function changeScope(next: Scope) { setScope(next); setMonth(""); setMethod(""); setPage(1); setCancelling(null); }
   function search(event: FormEvent) { event.preventDefault(); setQuery(draft.trim()); setPage(1); }
   async function perform(key: string, action: () => Promise<unknown>) {
     if (busy) return;
@@ -118,8 +122,19 @@ export default function SaasFinancePanel({ userKey, onRenewals, onPromotions, on
         {scope !== "pending" && <label>Mode<select value={method} onChange={event => { setMethod(event.target.value); setPage(1); }}><option value="">Tous les modes</option>{Object.entries(paymentLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>}
         <form className="saas-search" onSubmit={search} role="search" aria-label="Recherche des opérations"><div className="saas-search-field"><Search size={15} aria-hidden="true" /><input aria-label="Référence, offre ou entreprise facturée" value={draft} onChange={event => setDraft(event.target.value)} maxLength={80} placeholder="Référence, offre, entreprise" />{(draft || query) && <button type="button" className="saas-icon-btn" title="Effacer" aria-label="Effacer la recherche" onClick={() => { setDraft(""); setQuery(""); setPage(1); }}><X size={15} aria-hidden="true" /></button>}</div><button type="submit" className="saas-icon-btn" title="Rechercher" aria-label="Rechercher dans le journal"><Search size={15} aria-hidden="true" /></button></form></div>
       {scope !== "paid" && <small>Les appels ouverts couvrent tous les exercices.</small>}{ledger.data && ledger.data.total > 1000 && <small>Plus de 1 000 opérations : affinez les filtres pour exporter sans omission.</small>}
+      {owner && run && cancelling && <form className="saas-inline-form" aria-label="Annulation du règlement" onSubmit={async event => {
+        event.preventDefault(); if (mutating || cancelling.revision === undefined || cancelReason.trim().length < 3 || (cancelling.status === "PAID" && !testConfirmed)) return;
+        const paid = cancelling.status === "PAID";
+        const ok = await run(() => saasPost(`/platform/invoices/${cancelling.id}/${paid ? "void-test" : "cancel"}`, { revision: cancelling.revision, reason: cancelReason.trim(), ...(paid ? { confirmNoRealPayment: true } : {}) }), paid ? "Paiement de test annulé ; indicateurs corrigés." : "Appel de paiement annulé.");
+        if (ok) { setCancelling(null); setPage(1); }
+      }}><div className="saas-section-heading"><h4>{cancelling.status === "PAID" ? "Annuler le paiement de test" : "Annuler l'appel de paiement"}</h4><button type="button" className="saas-icon-btn" aria-label="Fermer" disabled={mutating} onClick={() => setCancelling(null)}><X size={15} aria-hidden="true" /></button></div>
+        <small>{cancelling.name} · {cancelling.reference} · {money(cancelling.amountGnf)}</small>
+        <label>Motif<input required minLength={3} maxLength={250} value={cancelReason} onChange={e => setCancelReason(e.target.value)} disabled={mutating} /></label>
+        {cancelling.status === "PAID" && <><small>La licence précédente pourra être restaurée. Aucun remboursement réel n'est effectué.</small><label className="saas-check"><input type="checkbox" required checked={testConfirmed} onChange={e => setTestConfirmed(e.target.checked)} disabled={mutating} /> Je confirme qu'il s'agit d'un test sans encaissement réel.</label></>}
+        <div className="saas-actions"><button type="button" className="saas-secondary" disabled={mutating} onClick={() => setCancelling(null)}>Fermer</button><button type="submit" className="saas-primary" disabled={mutating || cancelReason.trim().length < 3 || (cancelling.status === "PAID" && !testConfirmed)}>Confirmer l'annulation</button></div>
+      </form>}
       {ledger.isLoading ? <p role="status">Chargement.</p> : ledger.isError ? <p role="alert">Impossible de charger le journal.</p> : ledger.data?.items.length ? <div className="saas-finance-table-wrap" tabIndex={0} aria-label="Journal des opérations, tableau défilant"><table className="saas-finance-table saas-finance-ledger"><thead><tr><th>Entreprise / Référence</th><th>Offre</th><th>Statut</th><th>Date</th><th>HT</th><th>TVA</th><th>Montant</th><th><span className="saas-finance-visually-hidden">Document</span></th></tr></thead><tbody>{ledger.data.items.map(row => <tr key={row.id}>
-        <th scope="row"><button type="button" className="saas-finance-company" disabled={row.clientAvailable === false} title={row.clientAvailable === false ? "Dossier indisponible" : "Ouvrir le dossier de l'entreprise"} onClick={() => onCompany(row.tenantId)}><strong>{row.name}</strong><ArrowUpRight size={13} aria-hidden="true" /></button><small>{row.reference}</small></th><td>{row.planName}</td><td><span className={`saas-badge saas-badge--${row.status.toLowerCase()}`}>{labels[row.status]}</span>{row.paymentMethod && <small>{paymentLabels[row.paymentMethod as keyof typeof paymentLabels] ?? row.paymentMethod}</small>}</td><td>{dateLabel(row.status === "PAID" ? row.paidAt : row.createdAt)}</td><td>{row.htGnf === null ? "-" : money(row.htGnf)}</td><td>{row.vatGnf === null ? "-" : money(row.vatGnf)}</td><td><strong>{money(row.amountGnf)}</strong></td><td><button className="saas-icon-btn" type="button" disabled={!!busy} title={row.status === "PAID" ? "Télécharger le reçu" : "Télécharger la pro forma"} aria-label={`Télécharger le document ${row.reference}`} onClick={() => void perform(row.id, () => downloadSaasReceipt(row.id, true, row.status === "PAID"))}><Download size={15} aria-hidden="true" /></button></td>
+        <th scope="row"><button type="button" className="saas-finance-company" disabled={row.clientAvailable === false} title={row.clientAvailable === false ? "Dossier indisponible" : "Ouvrir le dossier de l'entreprise"} onClick={() => onCompany(row.tenantId)}><strong>{row.name}</strong><ArrowUpRight size={13} aria-hidden="true" /></button><small>{row.reference}</small></th><td>{row.planName}</td><td><span className={`saas-badge saas-badge--${row.status.toLowerCase()}`}>{labels[row.status]}</span>{row.paymentMethod && <small>{paymentLabels[row.paymentMethod as keyof typeof paymentLabels] ?? row.paymentMethod}</small>}</td><td>{dateLabel(row.status === "PAID" ? row.paidAt : row.createdAt)}</td><td>{row.htGnf === null ? "-" : money(row.htGnf)}</td><td>{row.vatGnf === null ? "-" : money(row.vatGnf)}</td><td><strong>{money(row.amountGnf)}</strong></td><td><div className="saas-actions"><button className="saas-icon-btn" type="button" disabled={!!busy} title={row.status === "PAID" ? "Télécharger le reçu" : "Télécharger la pro forma"} aria-label={`Télécharger le document ${row.reference}`} onClick={() => void perform(row.id, () => downloadSaasReceipt(row.id, true, row.status === "PAID"))}><Download size={15} aria-hidden="true" /></button>{owner && run && row.clientAvailable !== false && row.revision !== undefined && <button type="button" className="saas-icon-btn saas-danger" disabled={mutating || !!busy} title={row.status === "PAID" ? "Annuler le paiement de test" : "Annuler l'appel de paiement"} aria-label={`Annuler ${row.reference}`} onClick={() => chooseCancellation(row)}><X size={15} aria-hidden="true" /></button>}</div></td>
       </tr>)}</tbody></table></div> : <p className="saas-muted">Aucune opération pour ces critères.</p>}
       {ledger.data && ledger.data.total > ledger.data.limit && <div className="saas-pagination"><small>Page {page} / {Math.ceil(ledger.data.total / ledger.data.limit)}</small><div className="saas-actions"><button className="saas-icon-btn" type="button" aria-label="Page précédente" disabled={page <= 1} onClick={() => setPage(n => n - 1)}><ChevronLeft size={16} aria-hidden="true" /></button><button className="saas-icon-btn" type="button" aria-label="Page suivante" disabled={page * ledger.data.limit >= ledger.data.total || page >= 10000} onClick={() => setPage(n => n + 1)}><ChevronRight size={16} aria-hidden="true" /></button></div></div>}
     </section>}

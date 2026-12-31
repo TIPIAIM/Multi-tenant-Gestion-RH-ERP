@@ -1,22 +1,26 @@
 export const SAAS_OWNER_SLUG = "saas-proprietaire";
 
-export type SaasLicense = {
-  kind: "TRIAL" | "PAID";
+type LicenseFields = {
   planId?: string;
   planName: string;
   maxUsers: number;
   startsAt: Date;
-  endsAt: Date;
   graceDays: number;
   suspended: boolean;
+  /** A subscription-required placeholder may follow a previously consumed entitlement. */
+  trialConsumed?: boolean;
 };
+export type TimedSaasLicense = LicenseFields & { kind: "TRIAL" | "PAID"; endsAt: Date };
+export type VipSaasLicense = LicenseFields & { kind: "VIP"; endsAt: null };
+export type SaasLicense = TimedSaasLicense | VipSaasLicense;
 
-export type LicenseStatus = "LEGACY" | "TRIAL" | "ACTIVE" | "GRACE" | "EXPIRED" | "SUSPENDED";
+export type LicenseStatus = "LEGACY" | "TRIAL" | "ACTIVE" | "VIP" | "GRACE" | "EXPIRED" | "SUSPENDED";
 const DAY = 86_400_000;
 
 export function licenseStatus(license: SaasLicense | null | undefined, now = new Date()): LicenseStatus {
   if (!license) return "LEGACY";
   if (license.suspended) return "SUSPENDED";
+  if (license.kind === "VIP") return "VIP";
   const end = new Date(license.endsAt).getTime();
   if (now.getTime() < end) return license.kind === "TRIAL" ? "TRIAL" : "ACTIVE";
   return now.getTime() < end + license.graceDays * DAY ? "GRACE" : "EXPIRED";
@@ -39,15 +43,21 @@ export function addCalendarMonths(date: Date, months: number): Date {
 }
 
 export function paidTerm(current: SaasLicense | null | undefined, planId: string, months: number, now = new Date()) {
+  if (current?.kind === "VIP") return null; // A complimentary licence is not a commercial subscription.
   const remainingPaid = current?.kind === "PAID" && new Date(current.endsAt) > now;
   if (remainingPaid && current.planId !== planId) return null; // No silent mid-term downgrade.
   const startsAt = remainingPaid ? new Date(current.endsAt) : now;
   return { startsAt, endsAt: addCalendarMonths(startsAt, months) };
 }
 
-export function trialLicense(days: number, maxUsers: number, now = new Date()): SaasLicense {
+export function trialLicense(days: number, maxUsers: number, now = new Date()): TimedSaasLicense {
   return { kind: "TRIAL", planName: "Essai", maxUsers, startsAt: now,
     endsAt: new Date(now.getTime() + days * DAY), graceDays: 0, suspended: false };
+}
+
+export function vipLicense(maxUsers: number, suspended = false, now = new Date()): VipSaasLicense {
+  return { kind: "VIP", planName: "VIP · Accès gratuit", maxUsers, startsAt: now,
+    endsAt: null, graceDays: 0, suspended };
 }
 
 // A zero-duration registration placeholder is not a consumed trial.
@@ -58,7 +68,7 @@ export function isAwaitingSubscription(license: SaasLicense | null | undefined):
 }
 
 export function canStartTrial(license: SaasLicense | null | undefined): boolean {
-  return !license || (!license.suspended && isAwaitingSubscription(license));
+  return !license || (!license.suspended && !license.trialConsumed && isAwaitingSubscription(license));
 }
 
 export function operatorAccounts(value = process.env.SAAS_OPERATOR_ACCOUNTS ?? "") {

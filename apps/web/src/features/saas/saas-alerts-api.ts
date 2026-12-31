@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { saasGet, saasPost } from "./saas-api";
 
 export type AlertKind = "RENEWAL" | "PAYMENT" | "SUPPORT" | "FOLLOWUP" | "RISK";
-export type AlertVariant = "RENEWAL_30" | "RENEWAL_7" | "RENEWAL_EXPIRED" | "PAYMENT_7" | "PAYMENT_30" | "PAYMENT_DECLARED"
+export type AlertVariant = "RENEWAL_30" | "RENEWAL_7" | "RENEWAL_24H" | "RENEWAL_EXPIRED" | "PAYMENT_7" | "PAYMENT_30" | "PAYMENT_DECLARED"
   | "SUPPORT_CUSTOMER" | "FOLLOWUP_DUE" | "FOLLOWUP_UPCOMING" | "AT_RISK" | "NON_RENEWAL";
 export type AlertTarget = { area: "clients" | "relationships" | "support"; id: string };
 export type CommercialAlert = { eventKey: string; kind: AlertKind; variant: AlertVariant; severity: 1 | 2 | 3; date: string;

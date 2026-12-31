@@ -1,12 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { annualEncashments, commercialAmounts, DAY_MS, renewalReminder } from "../src/modules/saas/saas-commercial.js";
+import { annualEncashments, commercialAmounts, commercialLicenseFilter, DAY_MS, renewalReminder } from "../src/modules/saas/saas-commercial.js";
 import { renderSaasReceipt } from "../src/modules/saas/saas-receipt.js";
 import { trialLicense, type SaasLicense } from "../src/modules/saas/saas-policy.js";
 import { Types } from "mongoose";
 import type { Billing } from "../src/modules/saas/saas.models.js";
 
 const now = new Date("2026-12-29T12:00:00Z");
+test("commercial follow-up filters distinguish active, paused VIP and grace from expired licences", () => {
+  assert.deepEqual(commercialLicenseFilter("vip_active", now), { "saasLicense.kind": "VIP", "saasLicense.suspended": { $ne: true } });
+  assert.deepEqual(commercialLicenseFilter("vip_paused", now), { "saasLicense.kind": "VIP", "saasLicense.suspended": true });
+  assert.deepEqual(commercialLicenseFilter("active", now)["saasLicense.endsAt"], { $gt: now });
+  assert.deepEqual(commercialLicenseFilter("renewal_urgent", now)["saasLicense.endsAt"], { $gt: now, $lte: new Date(now.getTime() + DAY_MS) });
+  assert.ok(JSON.stringify(commercialLicenseFilter("grace", now).$expr).includes('$gt'));
+  assert.ok(JSON.stringify(commercialLicenseFilter("expired_blocked", now).$expr).includes('$lte'));
+  assert.deepEqual(commercialLicenseFilter("awaiting", now)["saasLicense.suspended"], { $ne: true });
+});
 test("renewal reminders use the actual term, do not restart trials, and never remind internal unlicensed or suspended accounts", () => {
   assert.equal(renewalReminder(null, now), null);
   assert.equal(renewalReminder(trialLicense(0, 1, now), now), null);

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { KeyRound, LockKeyhole, Wrench, Activity, ArrowLeft, ArrowRightLeft, Bell, Building2, CalendarClock, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CreditCard, Download, FileText, LayoutDashboard, LogOut, Pencil, Plus, Receipt, RefreshCw, Save, Search, ShieldCheck, Smartphone, Landmark, Copy, TrendingUp, Users, Wallet, X, type LucideIcon } from "lucide-react";
+import { KeyRound, LockKeyhole, Wrench, Activity, ArrowLeft, ArrowRightLeft, Bell, Building2, CalendarClock, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CreditCard, Download, FileText, LayoutDashboard, LogOut, Pencil, Plus, Receipt, RefreshCw, Save, Search, ShieldCheck, Smartphone, Landmark, Copy, TrendingUp, Users, Wallet, X, Trash2, Undo2, type LucideIcon } from "lucide-react";
 import { useAuth } from "../../features/auth/auth.context";
 import { useTenantSettings } from "../../features/settings/settings.context";
 import { appearanceVariables } from "../../features/settings/settings.appearance";
@@ -14,6 +14,7 @@ import "./saas-alerts.css";
 import { defaultAlertFilters, useCommercialAlerts, type AlertFilters, type AlertTarget } from "../../features/saas/saas-alerts-api";
 import { CommercialRulesPanel, DurationOptions, InvoicePricing, PricingBreakdown, SubscriptionOffers } from "./SaasCommercialForms";
 import { previewSubscription } from "../../features/saas/saas-pricing-preview";
+import SaasPaymentSimulationPanel, { SaasContractHistory } from "./SaasPaymentSimulationPanel";
 const SaasFinancePanel = lazy(() => import("./SaasFinancePanel"));
 const SaasCrmPanel = lazy(() => import("./SaasCrmPanel"));
 const SaasCustomerSupportLauncher = lazy(() => import("./SaasCustomerSupportLauncher"));
@@ -28,8 +29,10 @@ type Run = (action: () => Promise<unknown>, message: string) => Promise<boolean>
 const eventLabels: Record<string, string> = {
   MODULE_ACCESS_CHANGED: "Autorisation de module modifiée", LICENSE_TRIAL: "Essai ouvert", LICENSE_SUSPEND: "Licence suspendue", LICENSE_RESUME: "Licence réactivée",
   LICENSE_PLAN_CHANGED: "Offre modifiée par le propriétaire",
+  VIP_GRANT: "Accès VIP accordé", VIP_CAPACITY: "Capacité VIP modifiée", VIP_PAUSE: "Accès VIP mis en pause", VIP_RESUME: "Accès VIP réactivé", VIP_END: "Accès VIP terminé",
   BILLING_ISSUED: "Appel de paiement émis", PAYMENT_DECLARED: "Paiement déclaré",
   PAYMENT_CONFIRMED: "Paiement confirmé", PAYMENT_REJECTED: "Déclaration rejetée", BILLING_CANCELLED: "Appel annulé",
+  PAYMENT_TEST_VOIDED: "Paiement de test annulé", BILLING_ARCHIVED: "Paiement retiré de la liste", BILLING_RESTORED: "Paiement restauré dans la liste",
 };
 function Status({ status, label }: { status: string; label: string }) {
   return <span className={`saas-badge saas-badge--${status.toLowerCase()}`}>{label}</span>;
@@ -52,33 +55,41 @@ function LicenseCards({ license, activeUsers }: { license: License; activeUsers:
       {!license.awaitingSubscription && activeUsers !== null && license.maxUsers !== null && license.maxUsers > 0 && <div className="saas-seat-meter" aria-hidden="true"><span className={activeUsers >= license.maxUsers ? "is-full" : ""} style={{ width: `${Math.min(100, activeUsers / license.maxUsers * 100)}%` }} /></div>}
       <small>{license.awaitingSubscription ? "Quota selon l'offre choisie" : license.maxUsers === null ? "Sans limite contractuelle définie" : "Places de la licence"}</small>
     </Metric>
-    <Metric icon={FileText} label="Échéance" value={license.awaitingSubscription ? "—" : dateLabel(license.endsAt)}><small>{license.awaitingSubscription ? "En attente d'activation" : license.status === "GRACE" ? `Accès jusqu'au ${dateLabel(license.graceEndsAt)}` : "Fin de période"}</small>
+    <Metric icon={FileText} label={license.kind === "VIP" ? "Abonnement" : "Échéance"} value={license.kind === "VIP" ? "Gratuit" : license.awaitingSubscription ? "—" : dateLabel(license.endsAt)}><small>{license.kind === "VIP" ? "Sans échéance ni frais récurrents" : license.awaitingSubscription ? "En attente d'activation" : license.status === "GRACE" ? `Accès jusqu'au ${dateLabel(license.graceEndsAt)}` : "Fin de période"}</small>
       {reminder && <span className={`saas-reminder ${reminder.days <= 7 ? "is-urgent" : ""}`}><CalendarClock size={14} aria-hidden="true" />{reminder.status === "EXPIRED" || reminder.status === "GRACE" ? "Échéance dépassée" : `${reminder.kind === "TRIAL" ? "Fin de l'essai" : "Renouvellement"} dans ${Math.max(1, reminder.days)} j`}</span>}
     </Metric>
   </div>;
 }
 
 function licenseDisplayLabel(license: License) {
+  if (license.kind === "VIP" && license.status === "SUSPENDED") return "VIP en pause";
   return license.awaitingSubscription && license.status !== "SUSPENDED" ? "À souscrire" : licenseLabels[license.status];
 }
 
-function CommercialSummary({ userKey }: { userKey: string }) {
+function CommercialSummary({ userKey, onFollowup }: { userKey: string; onFollowup: (followup: Followup) => void }) {
   const overview = useQuery({ queryKey: ["saas", "overview", userKey], queryFn: ({ signal }) => saasGet<CommercialOverview>("/platform/overview", signal), staleTime: 30_000, retry: false, refetchInterval: 60_000, refetchIntervalInBackground: false });
   if (!overview.data) return overview.isError ? <div className="saas-card"><p role="alert">Indicateurs commerciaux indisponibles.</p><button className="saas-secondary" onClick={() => void overview.refetch()}>Réessayer</button></div> : null;
-  const { total, counts, openAmountGnf, declaredCount, confirmedMonthGnf, monthStart, year, confirmedYearGnf, months, renewalsDueCount } = overview.data;
+  const { total, counts, openAmountGnf, declaredCount, confirmedMonthGnf, monthStart, year, confirmedYearGnf, months, renewalsDueCount, renewalsImminentCount = 0, awaitingCount = 0, vipPausedCount = 0 } = overview.data;
+  const licenseLinks: { filter: Followup; label: string; count: number }[] = [
+    { filter: "active", label: "Actives", count: counts.ACTIVE }, { filter: "vip_active", label: "VIP actifs", count: counts.VIP ?? 0 },
+    { filter: "trial", label: "Essais", count: counts.TRIAL }, { filter: "awaiting", label: "À souscrire", count: awaitingCount },
+    { filter: "grace", label: "En grâce", count: counts.GRACE }, { filter: "expired_blocked", label: "Expirées", count: Math.max(0, counts.EXPIRED - awaitingCount) },
+    { filter: "suspended", label: "Suspendues", count: counts.SUSPENDED }, { filter: "vip_paused", label: "Dont VIP en pause", count: vipPausedCount },
+  ];
   const maximum = Math.max(1, ...(months ?? []).map(item => item.amountGnf));
   const monthName = (month: number) => new Intl.DateTimeFormat("fr-FR", { month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(year, month - 1, 1)));
   return <section className="saas-stack" aria-label="Indicateurs commerciaux">
     <div className="saas-section-heading"><h2>Activité commerciale</h2><small>{new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(monthStart))}</small></div>
     <div className="saas-stats">
       <Metric icon={Building2} label="Entreprises clientes" value={total}>
-        {renewalsDueCount > 0 && <span className="saas-reminder"><CalendarClock size={13} aria-hidden="true" />{renewalsDueCount} échéance(s) à 30 jours</span>}
-        {total > 0 && <div className="saas-distribution" aria-hidden="true">{(["ACTIVE", "TRIAL", "LEGACY", "GRACE", "EXPIRED", "SUSPENDED"] as const).filter(status => counts[status] > 0).map(status => <span key={status} className={`saas-distribution-${status.toLowerCase()}`} style={{ flexGrow: counts[status] }} />)}</div>}
-        <small>{counts.ACTIVE} actives · {counts.TRIAL} en essai · {counts.LEGACY} historiques</small><small>{counts.GRACE} en grâce · {counts.EXPIRED + counts.SUSPENDED} bloquées</small>
+        <div className="saas-actions"><button type="button" className="saas-metric-link" onClick={() => onFollowup("renewal")}><CalendarClock size={13} aria-hidden="true" /> 30 j : {renewalsDueCount}</button><button type="button" className="saas-metric-link" onClick={() => onFollowup("renewal_urgent")}><CalendarClock size={13} aria-hidden="true" /> 24 h : {renewalsImminentCount}</button></div>
+        {total > 0 && <div className="saas-distribution" aria-hidden="true">{(["ACTIVE", "VIP", "TRIAL", "LEGACY", "GRACE", "EXPIRED", "SUSPENDED"] as const).filter(status => counts[status] > 0).map(status => <span key={status} className={`saas-distribution-${status.toLowerCase()}`} style={{ flexGrow: counts[status] }} />)}</div>}
+        <div className="saas-status-links">{licenseLinks.map(item => <button key={item.filter} className="saas-metric-link" type="button" onClick={() => onFollowup(item.filter)}><span>{item.label}</span><strong>{item.count}</strong></button>)}</div>
+        {counts.LEGACY > 0 && <small>{counts.LEGACY} accès historiques</small>}
       </Metric>
-      <Metric icon={Wallet} label="Règlements validés ce mois" value={money(confirmedMonthGnf)}><small>Confirmations enregistrées</small></Metric>
-      <Metric icon={Wallet} label="Encaissements de l'année" value={confirmedYearGnf === undefined ? "—" : money(confirmedYearGnf)}><small>{year ?? ""} · paiements confirmés</small></Metric>
-      <Metric icon={CreditCard} label="Appels en cours" value={money(openAmountGnf)}><small>{declaredCount} déclaration(s) à vérifier</small></Metric>
+      <Metric icon={Wallet} label="Règlements validés ce mois" value={money(confirmedMonthGnf)}><small>Hors simulations isolées</small></Metric>
+      <Metric icon={Wallet} label="Encaissements de l'année" value={confirmedYearGnf === undefined ? "-" : money(confirmedYearGnf)}><small>{year ?? ""} · paiements confirmés</small></Metric>
+      <Metric icon={CreditCard} label="Appels en cours" value={money(openAmountGnf)}><button type="button" className="saas-metric-link" onClick={() => onFollowup("declared")}>{declaredCount} déclaration(s) à vérifier</button></Metric>
     </div>
     {months?.length > 0 && <section className="saas-card saas-stack"><div className="saas-section-heading"><h3>Encaissements par mois</h3><small>{year} · GNF</small></div>
       <div className="saas-revenue-chart" role="list" aria-label="Encaissements confirmés en francs guinéens par mois">
@@ -159,13 +170,15 @@ function PaymentForm({ invoice, platform, orangeMoney, paymentInstructions, run,
     <small>La déclaration ne vaut pas confirmation de paiement. La licence sera activée après vérification.</small>
   </form>;
 }
-function InvoiceList({ invoices, platform, busy, run, orangeMoney, paymentInstructions }: { invoices: Invoice[]; platform: boolean; busy: boolean; run: Run; orangeMoney?: OrangeMoneyConfig | null; paymentInstructions?: string }) {
-  const [editing, setEditing] = useState<{ id: string; mode: "declare" | "confirm" | "reject" | "cancel" } | null>(null);
+type InvoiceAction = "declare" | "confirm" | "reject" | "cancel" | "void-test" | "archive" | "restore";
+const invoiceActionTitles: Record<Exclude<InvoiceAction, "declare">, string> = { confirm: "Confirmation du règlement", reject: "Rejet de la déclaration", cancel: "Annulation de l'appel", "void-test": "Annuler un paiement de test confirmé", archive: "Retirer de la liste", restore: "Restaurer dans la liste" };
+function InvoiceList({ invoices, platform, busy, run, orangeMoney, paymentInstructions, owner = false }: { invoices: Invoice[]; platform: boolean; busy: boolean; run: Run; orangeMoney?: OrangeMoneyConfig | null; paymentInstructions?: string; owner?: boolean }) {
+  const [editing, setEditing] = useState<{ id: string; mode: InvoiceAction } | null>(null);
   const [reason, setReason] = useState("");
   const [verified, setVerified] = useState(false);
   const [verifiedReference, setVerifiedReference] = useState("");
   const [verifiedDate, setVerifiedDate] = useState("");
-  function choose(id: string, mode: "declare" | "confirm" | "reject" | "cancel") {
+  function choose(id: string, mode: InvoiceAction) {
     setEditing({ id, mode }); setReason(""); setVerified(false); setVerifiedReference(""); setVerifiedDate("");
   }
   return <div className="saas-invoices">
@@ -178,6 +191,7 @@ function InvoiceList({ invoices, platform, busy, run, orangeMoney, paymentInstru
       {!platform && invoice.status === "DECLARED" && <p className="saas-payment-pending"><CalendarClock size={15} aria-hidden="true"/> Paiement déclaré. Nous vérifions votre encaissement ; ne payez pas une deuxième fois.</p>}
       {platform || invoice.status === "PENDING" ? <InvoicePricing invoice={invoice} /> : <details className="saas-disclosure"><summary>Détail du montant</summary><InvoicePricing invoice={invoice} /></details>}
       {invoice.status === "PAID" && <div className="saas-invoice-meta"><CheckCircle2 size={15} /> Règlement confirmé le {dateLabel(invoice.paidAt)} · période du {dateLabel(invoice.periodStart)} au {dateLabel(invoice.periodEnd)}</div>}
+      {invoice.status === "CANCELLED" && invoice.cancelledAt && <div className="saas-invoice-meta">Annulé le {dateLabel(invoice.cancelledAt)}{invoice.archivedAt ? ` · Archivé le ${dateLabel(invoice.archivedAt)}` : ""}</div>}
       {invoice.note && <div className="saas-invoice-meta">{invoice.note}</div>}
       <div className="saas-actions">
         {invoice.status !== "CANCELLED" && <IconAction icon={FileText} label={invoice.status === "PAID" ? "Télécharger la facture PDF" : "Télécharger la facture pro forma PDF"} disabled={busy} onClick={() => void run(() => downloadSaasReceipt(invoice.id, platform, false), "Facture PDF préparée.")} />}
@@ -186,17 +200,20 @@ function InvoiceList({ invoices, platform, busy, run, orangeMoney, paymentInstru
         {platform && invoice.status === "DECLARED" && <><button type="button" disabled={busy} className="saas-primary" onClick={() => choose(invoice.id, "confirm")}><CheckCircle2 size={16} aria-hidden="true" /> Vérifier et confirmer</button>
           <button type="button" disabled={busy} className="saas-secondary" onClick={() => choose(invoice.id, "reject")}><X size={16} aria-hidden="true" /> Rejeter</button></>}
         {platform && (invoice.status === "PENDING" || invoice.status === "DECLARED") && <button type="button" disabled={busy} className="saas-secondary saas-danger" onClick={() => choose(invoice.id, "cancel")}>Annuler</button>}
+        {platform && owner && invoice.status === "PAID" && <button type="button" disabled={busy} className="saas-secondary saas-danger" onClick={() => choose(invoice.id, "void-test")}><X size={16} aria-hidden="true" /> Annuler le test</button>}
+        {platform && owner && invoice.status === "CANCELLED" && (invoice.archivedAt ? <button type="button" disabled={busy} className="saas-secondary" onClick={() => choose(invoice.id, "restore")}><Undo2 size={16} aria-hidden="true" /> Restaurer</button> : <button type="button" disabled={busy} className="saas-secondary saas-danger" onClick={() => choose(invoice.id, "archive")}><Trash2 size={16} aria-hidden="true" /> Supprimer de la liste</button>)}
       </div>
       {editing?.id === invoice.id && (editing.mode === "declare"
         ? <PaymentForm invoice={invoice} platform={platform} orangeMoney={orangeMoney} paymentInstructions={paymentInstructions} run={run} busy={busy} onClose={() => setEditing(null)} />
         : <form className="saas-inline-form" onSubmit={async event => {
           event.preventDefault(); const mode = editing.mode;
+          if (mode === "void-test" && !verified) return;
           const ok = await run(() => saasPost(`/platform/invoices/${invoice.id}/${mode}`,
-            mode === "confirm" ? { revision: invoice.revision, ...(invoice.paymentPayerPhone ? { reference: verifiedReference.trim(), paymentDate: verifiedDate } : {}) } : { revision: invoice.revision, reason }),
-          mode === "confirm" ? "Paiement confirmé et licence mise à jour." : "Appel de paiement mis à jour.");
+            mode === "confirm" ? { revision: invoice.revision, ...(invoice.paymentPayerPhone ? { reference: verifiedReference.trim(), paymentDate: verifiedDate } : {}) } : { revision: invoice.revision, reason: reason.trim(), ...(mode === "void-test" ? { confirmNoRealPayment: true } : {}) }),
+          mode === "confirm" ? "Paiement confirmé et licence mise à jour." : mode === "void-test" ? "Paiement de test annulé. Licence et indicateurs réconciliés." : mode === "archive" ? "Paiement retiré de la liste ; trace conservée." : mode === "restore" ? "Paiement restauré dans la liste." : "Appel de paiement mis à jour.");
           if (ok) setEditing(null);
         }}>
-          <div className="saas-section-heading"><h4>{editing.mode === "confirm" ? "Confirmation du règlement" : editing.mode === "reject" ? "Rejet de la déclaration" : "Annulation de l'appel"}</h4>
+          <div className="saas-section-heading"><h4>{invoiceActionTitles[editing.mode]}</h4>
             <IconAction icon={X} label="Fermer le formulaire" onClick={() => setEditing(null)} /></div>
           {editing.mode === "confirm" ? <>
             {invoice.paymentPayerPhone && <div className="saas-form-grid">
@@ -206,11 +223,26 @@ function InvoiceList({ invoices, platform, busy, run, orangeMoney, paymentInstru
             <label className="saas-check"><input required type="checkbox" checked={verified} onChange={e => setVerified(e.target.checked)} />
             J'ai vérifié l'encaissement réel de {money(invoice.amountGnf)}{invoice.paymentPayerPhone ? " depuis le numéro payeur affiché" : ""}, ainsi que la référence auprès du prestataire.</label>
           </>
-            : <label>Motif<input required minLength={3} maxLength={250} value={reason} onChange={e => setReason(e.target.value)} /></label>}
-          <button type="submit" className="saas-primary" disabled={busy || (editing.mode === "confirm" && (!verified || Boolean(invoice.paymentPayerPhone && (verifiedReference.trim().length < 3 || !verifiedDate || normalizePayerPhone(verifiedReference) === invoice.paymentPayerPhone))))}>Confirmer l'action</button>
+            : <><label>Motif<input required minLength={3} maxLength={250} value={reason} onChange={e => setReason(e.target.value)} placeholder="Ex. règlement simulé en test" /></label>
+              {editing.mode === "void-test" && <><small>Cette opération retire le montant des recettes et peut rétablir la licence précédente, y compris une échéance dépassée. Elle ne rembourse aucun transfert réel.</small><label className="saas-check"><input type="checkbox" required checked={verified} onChange={e => setVerified(e.target.checked)} /> Je confirme qu'il s'agit d'un test sans encaissement réel.</label></>}
+              {editing.mode === "archive" && <small>Le paiement annulé disparaîtra des listes habituelles. Il restera consultable et restaurable dans les archives du propriétaire.</small>}
+              {editing.mode === "restore" && <small>Le document réapparaîtra comme annulé, sans réactiver de licence ni comptabiliser de recette.</small>}
+            </>}
+          <button type="submit" className="saas-primary" disabled={busy || (editing.mode === "confirm" ? (!verified || Boolean(invoice.paymentPayerPhone && (verifiedReference.trim().length < 3 || !verifiedDate || normalizePayerPhone(verifiedReference) === invoice.paymentPayerPhone))) : reason.trim().length < 3 || (editing.mode === "void-test" && !verified))}>Confirmer l'action</button>
         </form>)}
     </article>)}
   </div>;
+}
+
+function ArchivedInvoices({ clientId, busy, run }: { clientId: string; busy: boolean; run: Run }) {
+  const { user } = useAuth();
+  const [open, setOpen] = useState(false);
+  const archived = useQuery({ queryKey: ["saas", "archived-invoices", user?.tenantId, user?.id, clientId],
+    queryFn: ({ signal }) => saasGet<Invoice[]>(`/platform/clients/${clientId}/archived-invoices`, signal), enabled: open, retry: false });
+  return <details className="saas-card saas-disclosure" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>Paiements archivés{open && archived.data ? ` (${archived.data.length})` : ""}</summary>
+    {open && (archived.isLoading ? <p role="status">Chargement…</p> : archived.isError ? <p role="alert">Archives indisponibles. <button type="button" className="saas-secondary" onClick={() => void archived.refetch()}>Réessayer</button></p> : <InvoiceList invoices={archived.data ?? []} owner platform busy={busy} run={run} />)}
+  </details>;
 }
 
 const blankPlan = { name: "", description: "", monthlyPriceGnf: 0, maxUsers: 0, active: true };
@@ -287,6 +319,62 @@ function OwnerPlanChange({ client, plans, open, run, busy }: { client: ClientDet
   </section>;
 }
 
+function OwnerVipManagement({ client, open, run, busy }: { client: ClientDetail; open: boolean; run: Run; busy: boolean }) {
+  const { user } = useAuth();
+  const vip = client.license.kind === "VIP";
+  const paused = client.license.status === "SUSPENDED";
+  const [action, setAction] = useState<"grant" | "capacity" | "pause" | "resume" | "end" | null>(null);
+  const [maxUsers, setMaxUsers] = useState(String(Math.max(client.activeUsers, client.license.maxUsers ?? 10, vip ? 1 : 10)));
+  const [reason, setReason] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const exitPreview = useQuery({ queryKey: ["saas", "vip-exit-preview", user?.tenantId, user?.id, client.id, client.revision],
+    queryFn: ({ signal }) => saasGet<{ mode: "PREVIOUS_LICENSE" | "CONFIRMED_PAYMENT" | "SUBSCRIPTION_REQUIRED"; license: License; revision: number; activeUsers: number; capacityConflict: boolean; openInvoice: boolean; paymentReference?: string }>(`/platform/clients/${client.id}/vip-exit-preview`, signal),
+    enabled: vip && action === "end", retry: false });
+  const capacityAction = action === "grant" || action === "capacity";
+  const quota = Number(maxUsers);
+  const validQuota = Number.isInteger(quota) && quota >= Math.max(1, client.activeUsers) && quota <= 50000;
+  const valid = Boolean(action && reason.trim().length >= 3 && reason.trim().length <= 250 && (!capacityAction || validQuota) &&
+    (action !== "grant" || (confirmed && !open)) && (action !== "capacity" || quota !== client.license.maxUsers) &&
+    (action !== "end" || (confirmed && !open && exitPreview.data && exitPreview.data.revision === client.revision && !exitPreview.data.capacityConflict && !exitPreview.data.openInvoice)));
+  function choose(value: typeof action) { setAction(value); setReason(""); setConfirmed(false); }
+  return <section className="saas-card saas-stack saas-contract-card" aria-label="Gestion de l'accès VIP">
+    <div className="saas-section-heading"><h3><ShieldCheck size={16} aria-hidden="true" /> Accès VIP</h3>{vip && <Status status={paused ? "SUSPENDED" : "VIP"} label={paused ? "En pause" : "Actif"} />}</div>
+    <small>{vip ? "Licence gratuite, sans échéance ni renouvellement. Les autorisations des modules restent indépendantes." : "Accordez un accès gratuit sans échéance à cette entreprise, indépendamment des offres payantes."}</small>
+    {vip ? <div className="saas-actions"><button type="button" className="saas-secondary" disabled={busy} onClick={() => choose("capacity")}><Users size={16} aria-hidden="true" /> Modifier le quota</button>
+      <button type="button" className={paused ? "saas-primary" : "saas-secondary saas-danger"} disabled={busy} onClick={() => choose(paused ? "resume" : "pause")}>
+        {paused ? <CheckCircle2 size={16} aria-hidden="true" /> : <LockKeyhole size={16} aria-hidden="true" />}{paused ? "Réactiver le VIP" : "Mettre en pause"}</button>
+      <button type="button" className="saas-secondary" disabled={busy} onClick={() => choose("end")}><ArrowRightLeft size={16} aria-hidden="true" /> Terminer le VIP</button></div> :
+      open ? <small role="status">Traitez d'abord l'appel de paiement en cours pour éviter tout conflit de facturation.</small> : <div className="saas-form-footer saas-form-footer--end"><button className="saas-primary" type="button" disabled={busy} onClick={() => choose("grant")}><Plus size={16} aria-hidden="true" /> Accorder l'accès VIP</button></div>}
+    {action && <form className="saas-stack saas-inline-form" onSubmit={async event => {
+      event.preventDefault(); if (!valid || !action || busy) return;
+      const payload = { action, revision: client.revision, reason: reason.trim(), ...(capacityAction ? { maxUsers: quota } : {}), ...(action === "grant" || action === "end" ? { confirmWithoutBilling: true } : {}) };
+      if (await run(() => saasPost(`/platform/clients/${client.id}/vip`, payload), action === "grant" ? "Accès VIP gratuit attribué." : action === "pause" ? "Accès VIP mis en pause. Les données sont conservées." : action === "resume" ? "Accès VIP réactivé sans paiement." : action === "end" ? "Accès VIP terminé. La licence commerciale a été actualisée sans facturation." : "Capacité VIP actualisée.")) choose(null);
+    }}>
+      {capacityAction && <label>Comptes actifs autorisés<input required type="number" value={maxUsers} onChange={e => { setMaxUsers(e.target.value); setConfirmed(false); }} min={Math.max(1, client.activeUsers)} max={50000} step={1} disabled={busy} /><small>{client.activeUsers} comptes actuellement actifs.</small></label>}
+      <label>Motif<textarea rows={2} required minLength={3} maxLength={250} value={reason} onChange={e => setReason(e.target.value)} disabled={busy} placeholder="Ex. partenariat, décision du propriétaire" /></label>
+      {action === "grant" && <label className="saas-check"><input type="checkbox" required checked={confirmed} onChange={e => setConfirmed(e.target.checked)} disabled={busy}/><span>Je confirme l'exonération d'abonnement sans échéance. Les factures déjà émises restent inchangées, sans remboursement automatique.{paused && " La suspension actuelle est conservée jusqu'à une réactivation explicite."}</span></label>}
+      {action === "pause" && <small>Les utilisateurs ne pourront plus accéder aux modules. Aucune donnée ni aucun compte ne sera supprimé.</small>}
+      {action === "resume" && <small>Les accès autorisés seront rétablis sans paiement, avec le même quota.</small>}
+      {action === "end" && <div className="saas-stack">
+        {exitPreview.isLoading ? <small role="status">Vérification de la licence antérieure…</small> : exitPreview.isError ? <div className="saas-alert" role="alert">Impossible de vérifier la licence. <button type="button" className="saas-secondary" onClick={() => void exitPreview.refetch()}>Réessayer</button></div> : exitPreview.data && <>
+          <div className="saas-card saas-stack"><div className="saas-section-heading"><strong>{exitPreview.data.license.awaitingSubscription ? "Souscription requise" : exitPreview.data.license.planName}</strong><Status status={exitPreview.data.license.status} label={licenseDisplayLabel(exitPreview.data.license)} /></div>
+            <small>{exitPreview.data.mode === "SUBSCRIPTION_REQUIRED" ? "Aucune ancienne période confirmée à restaurer. L'entreprise devra souscrire une offre." : "La licence antérieure est rétablie avec ses dates d'origine, sans prolongation ni frais rétroactifs."}</small>
+            {!exitPreview.data.license.awaitingSubscription && <small>Échéance : {dateLabel(exitPreview.data.license.endsAt)} · {exitPreview.data.license.maxUsers} comptes autorisés</small>}
+            {exitPreview.data.paymentReference && <small>Règlement de référence : {exitPreview.data.paymentReference}</small>}
+          </div>
+          {exitPreview.data.capacityConflict && <p className="saas-alert" role="alert">{exitPreview.data.activeUsers} comptes actifs dépassent le quota antérieur. Ajustez les comptes avant de continuer.</p>}
+          {(open || exitPreview.data.openInvoice) && <p className="saas-alert" role="alert">Traitez d'abord l'appel de paiement en cours.</p>}
+          {exitPreview.data.revision !== client.revision && <p role="alert">La fiche a changé. Actualisez-la avant de confirmer.</p>}
+          {paused && <small>La suspension est maintenue ; une réactivation explicite restera nécessaire.</small>}
+          {exitPreview.data.license.blocked && !paused && <small>Les modules seront verrouillés jusqu'à régularisation de la licence.</small>}
+          <label className="saas-check"><input type="checkbox" required checked={confirmed} onChange={e => setConfirmed(e.target.checked)} disabled={busy}/><span>Je confirme la fin de l'accès gratuit. Aucune facture ni aucun remboursement automatique ne sera généré.</span></label>
+        </>}
+      </div>}
+      <div className="saas-form-footer saas-form-footer--end"><button type="button" className="saas-secondary" onClick={() => choose(null)} disabled={busy}>Annuler</button><button type="submit" className="saas-primary" disabled={busy || !valid}><Save size={16} aria-hidden="true" /> Confirmer</button></div>
+    </form>}
+  </section>;
+}
+
 function ClientContract({ client, plans, run, busy, owner }: { client: ClientDetail; plans: Plan[]; run: Run; busy: boolean; owner: boolean }) {
   const [planId, setPlanId] = useState("");
   const [months, setMonths] = useState(1);
@@ -296,6 +384,7 @@ function ClientContract({ client, plans, run, busy, owner }: { client: ClientDet
   const [trialSeats, setTrialSeats] = useState(10);
   const [reason, setReason] = useState("");
   const remainingPaid = client.license.paidTermInProgress === true;
+  const vip = client.license.kind === "VIP";
   const billablePlans = plans.filter(item => item.active && (!remainingPaid || (item.id === client.license.planId && item.maxUsers === client.license.maxUsers)));
   const plan = billablePlans.find(item => item.id === planId);
   const beforeManual = plan && client.policy ? previewSubscription(plan.monthlyPriceGnf, months, client.policy, Boolean(client.firstEligible)) : null;
@@ -311,8 +400,9 @@ function ClientContract({ client, plans, run, busy, owner }: { client: ClientDet
       {client.contactEmail && <div><dt>E-mail</dt><dd>{client.contactEmail}</dd></div>}
       {client.contactPhone && <div><dt>Téléphone</dt><dd>{client.contactPhone}</dd></div>}
     </dl></details>
+    {owner && client.status === "ACTIVE" && <OwnerVipManagement key={`vip:${client.id}:${client.revision}`} client={client} open={open} run={run} busy={busy} />}
     {owner && client.status === "ACTIVE" && remainingPaid && <OwnerPlanChange key={`${client.id}:${client.revision}`} client={client} plans={plans} open={open} run={run} busy={busy} />}
-    <div className="saas-two-col">
+    {!vip ? <div className="saas-two-col">
       <section className="saas-card saas-contract-card"><h3><Receipt size={16} aria-hidden="true" /> Contrat commercial</h3>
         {open ? <p className="saas-muted">Un appel de paiement est déjà en cours.</p> : <form className="saas-stack" onSubmit={async e => {
           e.preventDefault(); if (!validDiscount || !amounts) return;
@@ -329,7 +419,7 @@ function ClientContract({ client, plans, run, busy, owner }: { client: ClientDet
           </div></details>}
           {amounts && <PricingBreakdown amounts={amounts} />}
           {!client.policy && <p role="alert">Politique commerciale indisponible.</p>}
-          <div className="saas-form-footer saas-form-footer--end"><button type="submit" className="saas-primary" disabled={busy || !plan || !validDiscount}>Émettre</button></div>
+          <div className="saas-form-footer saas-form-footer--end"><button type="submit" className="saas-primary" disabled={busy || !plan || !validDiscount}>Émettre un appel réel</button></div>
         </form>}
       </section>
       <section className="saas-card saas-contract-card"><h3><ShieldCheck size={16} aria-hidden="true" /> Gestion de la licence</h3>
@@ -345,10 +435,13 @@ function ClientContract({ client, plans, run, busy, owner }: { client: ClientDet
           <small>La suspension conserve les données et l'accès au règlement.</small>
         </form>}
       </section>
-    </div>
-    <h3>Appels de paiement</h3><InvoiceList invoices={client.invoices} platform run={run} busy={busy} />
+    </div> : <section className="saas-card saas-stack"><h3>Facturation VIP</h3><strong>{money(0)}</strong><small>Aucun nouvel appel de paiement ne peut être émis pour cette licence.</small></section>}
+    <h3>Appels de paiement réels</h3><InvoiceList invoices={client.invoices} platform owner={owner} run={run} busy={busy} />
+    {owner && <ArchivedInvoices key={client.id} clientId={client.id} run={run} busy={busy} />}
+    {owner && <SaasPaymentSimulationPanel client={client} plans={plans} />}
+    {owner && <SaasContractHistory clientId={client.id} />}
     <details className="saas-card saas-disclosure"><summary>Journal des opérations commerciales ({client.events.length})</summary>
-      {client.events.map(event => <div className="saas-history-row" key={event.id}><span>{eventLabels[event.action] ?? event.action}{event.action === "MODULE_ACCESS_CHANGED" && <small className="saas-owner-event-detail">{String(event.details.module ?? "")} : {event.details.enabled === true ? "Autorisé" : "Masqué"} · {String(event.details.reason ?? "")}</small>}{event.action === "LICENSE_PLAN_CHANGED" && <PlanChangeHistory details={event.details} />}</span><small>{dateLabel(event.createdAt)}</small></div>)}</details>
+      {client.events.map(event => <div className="saas-history-row" key={event.id}><span>{eventLabels[event.action] ?? event.action}{event.action === "MODULE_ACCESS_CHANGED" && <small className="saas-owner-event-detail">{String(event.details.module ?? "")} : {event.details.enabled === true ? "Autorisé" : "Masqué"} · {String(event.details.reason ?? "")}</small>}{event.action === "LICENSE_PLAN_CHANGED" && <PlanChangeHistory details={event.details} />}{event.action.startsWith("VIP_") && <small className="saas-owner-event-detail">{String(event.details.reason ?? "")}</small>}{["PAYMENT_TEST_VOIDED", "BILLING_ARCHIVED", "BILLING_RESTORED"].includes(event.action) && <small className="saas-owner-event-detail">{String(event.details.reference ?? "")} · {String(event.details.reason ?? "")}</small>}</span><small>{dateLabel(event.createdAt)}</small></div>)}</details>
   </div>;
 }
 
@@ -377,7 +470,9 @@ function Clients({ plans, run, busy, userKey, owner, initialFollowup = "all", in
     <div className="saas-section-heading"><h2>Entreprises clientes</h2><span className="saas-badge">{clients.data?.total ?? "—"}</span></div>
     <form className="saas-search" role="search" aria-label="Recherche des entreprises" onSubmit={e => { e.preventDefault(); setQuery(search); setPage(1); }}><div className="saas-search-field"><Search size={16} aria-hidden="true" /><input aria-label="Rechercher une entreprise" value={search} onChange={e => setSearch(e.target.value)} placeholder="Entreprise ou identifiant" />{(search || query) && <IconAction icon={X} label="Effacer la recherche" onClick={() => { setSearch(""); setQuery(""); setPage(1); }} />}</div><IconAction icon={Search} label="Rechercher" type="submit" /></form>
     <label className="saas-followup-filter">Suivi commercial<select value={followup} onChange={e => { setFollowup(e.target.value as Followup); setPage(1); setSelected(null); }}>
-      <option value="all">Toutes les entreprises</option><option value="awaiting">En attente de souscription</option><option value="renewal">Échéances à 30 jours</option><option value="expired">Échéances dépassées</option><option value="pending">Appels à régler</option><option value="declared">Paiements à vérifier</option>
+      <option value="all">Toutes les entreprises</option>
+      <optgroup label="États des licences"><option value="active">Abonnement actif</option><option value="trial">Essai actif</option><option value="awaiting">En attente de souscription</option><option value="vip">Toutes les entreprises VIP</option><option value="vip_active">VIP actifs</option><option value="vip_paused">VIP en pause</option><option value="suspended">Licences suspendues</option><option value="grace">Délai de grâce</option><option value="expired_blocked">Licences expirées</option></optgroup>
+      <optgroup label="Échéances et règlements"><option value="renewal">Échéances à 30 jours</option><option value="renewal_urgent">Échéances dans les 24 h</option><option value="expired">Échéances dépassées</option><option value="pending">Appels à régler</option><option value="declared">Paiements à vérifier</option></optgroup>
     </select></label>
     {clients.isLoading && <p className="saas-muted">Chargement…</p>}{clients.isError && <p role="alert">Impossible de charger la liste.</p>}
     <div className="saas-client-list">{clients.data?.items.map(client => <button type="button" key={client.id} disabled={!client.manageable} aria-pressed={selected === client.id} onClick={event => { selectedButton.current = event.currentTarget; setSelected(client.id); }} className={`saas-client-row ${selected === client.id ? "is-selected" : ""}`}>
@@ -509,7 +604,7 @@ export default function SaasPage({ standalone = false }: { standalone?: boolean 
       <div className="saas-owner-header-actions">{account.data?.owner && <IconAction icon={KeyRound} label="Modifier le mot de passe" onClick={() => navigate("/change-password")} />}<IconAction icon={LogOut} label="Déconnexion" onClick={() => void logout()} /></div></header>}
     <div className="saas-content">
       {account.isLoading ? <div className="saas-card saas-empty" role="status">Chargement de l'abonnement…</div> : account.isError || !account.data ? <div className="saas-card saas-empty"><p>Informations d'abonnement indisponibles.</p><button className="saas-secondary" onClick={() => void account.refetch()}><RefreshCw size={16} aria-hidden="true" /> Réessayer</button></div> : <>
-        {account.data.license.blocked && <div className="saas-alert" role="status"><CircleAlert size={16} aria-hidden="true" /><div><strong>{account.data.license.awaitingSubscription && account.data.license.status !== "SUSPENDED" ? "Activez votre abonnement" : "Accès métier suspendu"}</strong><p>Vos données sont conservées. {account.data.admin ? account.data.license.awaitingSubscription && account.data.license.status !== "SUSPENDED" ? (account.data.selfService ? "Choisissez une offre ou contactez votre fournisseur pour demander un essai." : "Contactez votre fournisseur pour obtenir une offre ou demander un essai.") : "Régularisez l'abonnement auprès de votre fournisseur." : "Contactez l'administrateur de votre entreprise."}</p></div></div>}
+        {account.data.license.blocked && <div className="saas-alert" role="status"><CircleAlert size={16} aria-hidden="true" /><div><strong>{account.data.license.kind === "VIP" ? "Accès VIP en pause" : account.data.license.awaitingSubscription && account.data.license.status !== "SUSPENDED" ? "Activez votre abonnement" : "Accès métier suspendu"}</strong><p>Vos données sont conservées. {account.data.license.kind === "VIP" ? "Aucun paiement n'est requis. Contactez le propriétaire de la plateforme pour demander une réactivation." : account.data.admin ? account.data.license.awaitingSubscription && account.data.license.status !== "SUSPENDED" ? (account.data.selfService ? "Choisissez une offre ou contactez votre fournisseur pour demander un essai." : "Contactez votre fournisseur pour obtenir une offre ou demander un essai.") : "Régularisez l'abonnement auprès de votre fournisseur." : "Contactez l'administrateur de votre entreprise."}</p></div></div>}
         <div className={`saas-workspace${account.data.operator ? " saas-workspace--operator" : ""}`}>
         {account.data.operator && <CommercialNavigation active={tab} owner={Boolean(account.data.owner)} unread={alerts.data?.unread} unavailable={alerts.isError} onSelect={section => {
           if (section === "crm" || section === "clients") setAlertTarget(null);
@@ -526,7 +621,7 @@ export default function SaasPage({ standalone = false }: { standalone?: boolean 
             { section: "supervision", label: "Supervision", icon: Activity },
           ] as const).map(({ section, label, icon: Icon }) => <button key={section} type="button" title={label} onClick={() => { if (section === "clients") { setAlertTarget(null); setClientFollowup("all"); } setTab(section); }}><span className="saas-stat-icon"><Icon size={16}/></span><span>{label}</span>{section === "alerts" && (alerts.data?.unread ?? 0) > 0 ? <span className="saas-alerts-tab-count">{alerts.data!.unread > 99 ? "99+" : alerts.data!.unread}</span> : <ChevronRight size={14} aria-hidden="true"/>}</button>)}</div>
         </section>}
-        {account.data.operator && tab === "mine" && <CommercialSummary userKey={userKey} />}
+        {account.data.operator && tab === "mine" && <CommercialSummary userKey={userKey} onFollowup={followup => { setAlertTarget(null); setClientFollowup(followup); setTab("clients"); }} />}
         {notice && <div role={notice.error ? "alert" : "status"} className={`saas-notice ${notice.error ? "is-error" : ""}`}><span className="saas-notice-text">{notice.error ? <CircleAlert size={16} aria-hidden="true" /> : <CheckCircle2 size={16} aria-hidden="true" />}{notice.text}</span><IconAction icon={X} label="Fermer le message" onClick={() => setNotice(null)} /></div>}
         {tab === "mine" && account.data.owner ? <section className="saas-card saas-stack">
           <div className="saas-section-heading"><h2>Compte propriétaire</h2><Status status="ACTIVE" label="Espace interne · hors facturation" /></div>
@@ -535,24 +630,25 @@ export default function SaasPage({ standalone = false }: { standalone?: boolean 
         </section> : tab === "mine" || !account.data.operator ? <div className="saas-stack">
           {account.data.operator && <h2>Mon abonnement</h2>}
           <LicenseCards license={account.data.license} activeUsers={account.data.activeUsers} />
-          {account.data.admin && invoices.isSuccess && currentInvoices.length > 0 && <section className="saas-customer-current saas-stack" aria-label="Règlement en cours" ref={currentInvoiceRef} tabIndex={-1}>
+          {account.data.license.kind === "VIP" && !account.data.license.blocked && <section className="saas-card saas-stack"><div className="saas-section-heading"><h2>Accès VIP</h2><strong>{money(0)}</strong></div><small>Votre entreprise dispose d'un accès gratuit sans échéance. Aucun règlement ni renouvellement n'est nécessaire.</small></section>}
+          {account.data.license.kind !== "VIP" && account.data.admin && invoices.isSuccess && currentInvoices.length > 0 && <section className="saas-customer-current saas-stack" aria-label="Règlement en cours" ref={currentInvoiceRef} tabIndex={-1}>
             <div className="saas-section-heading"><h2>Votre règlement en cours</h2><span className="saas-muted">GNF</span></div>
             <InvoiceList invoices={currentInvoices} platform={false} orangeMoney={account.data.orangeMoney} paymentInstructions={account.data.paymentInstructions} run={run} busy={busy} />
           </section>}
-          {account.data.selfService && account.data.admin && invoices.isSuccess && <SubscriptionOffers userKey={userKey} invoices={invoices.data} activeUsers={account.data.activeUsers} run={run} busy={busy} />}
+          {account.data.license.kind !== "VIP" && account.data.selfService && account.data.admin && invoices.isSuccess && <SubscriptionOffers userKey={userKey} invoices={invoices.data} activeUsers={account.data.activeUsers} run={run} busy={busy} />}
           {account.data.admin && <section className="saas-customer-history saas-stack" aria-label="Historique des paiements">
             <div className="saas-section-heading"><h2>Historique des paiements</h2><small>{pastInvoices.length} document(s)</small></div>
             {invoices.isLoading ? <p role="status">Chargement…</p> : invoices.isError ? <div className="saas-card"><p role="alert">Impossible de charger les appels de paiement.</p><button className="saas-secondary" type="button" onClick={() => void invoices.refetch()}>Réessayer</button></div>
               : <InvoiceList invoices={pastInvoices} platform={false} orangeMoney={account.data.orangeMoney} paymentInstructions={account.data.paymentInstructions} run={run} busy={busy} />}
           </section>}
           <div className="saas-customer-help">
-            {account.data.admin && account.data.paymentInstructions && <details className="saas-card saas-disclosure"><summary>Autres modalités de règlement</summary><p className="saas-payment-instructions">{account.data.paymentInstructions}</p></details>}
+            {account.data.license.kind !== "VIP" && account.data.admin && account.data.paymentInstructions && <details className="saas-card saas-disclosure"><summary>Autres modalités de règlement</summary><p className="saas-payment-instructions">{account.data.paymentInstructions}</p></details>}
             {account.data.supportContact && <section className="saas-card"><h3>Contact commercial</h3><p>{account.data.supportContact}</p></section>}
           </div>
           {account.data.admin && account.data.supportEnabled && <Suspense fallback={<p className="saas-muted" role="status">Chargement de l’assistance.</p>}><SaasCustomerSupportLauncher userKey={userKey} /></Suspense>}
           {!account.data.owner && <Suspense fallback={null}><SaasServiceBulletin userKey={userKey} /></Suspense>}
           {account.data.admin && account.data.license.status === "LEGACY" && <details className="saas-card saas-disclosure"><summary>Identifiants techniques du compte</summary><p>Entreprise : <code>{account.data.tenant.id}</code></p><p>Compte : <code>{user?.id}</code></p></details>}
-        </div> : tab === "modules" && account.data.owner && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement des accès.</p>}><SaasModuleAccessPanel userKey={userKey} /></Suspense> : tab === "maintenance" && account.data.owner && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement de la maintenance.</p>}><SaasMaintenancePanel userKey={userKey} onTicket={id => openAlertTarget({ area: "support", id })} /></Suspense> : tab === "supervision" && account.data.owner && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement de la supervision.</p>}><SaasSupervisionPanel userKey={userKey} onCompany={id => openAlertTarget({ area: "clients", id })} /></Suspense> : tab === "strategy" && account.data.owner && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement du pilotage.</p>}><SaasStrategyPanel userKey={userKey} onFinance={() => setTab("finance")} onAlerts={() => { setAlertFilters({ ...defaultAlertFilters, kind: "PAYMENT" }); setTab("alerts"); }} onCompany={id => openAlertTarget({ area: "clients", id })} /></Suspense> : tab === "alerts" && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement des notifications.</p>}><SaasAlertsPanel query={alerts} filters={alertFilters} onFilter={setAlertFilters} openTarget={openAlertTarget} /></Suspense> : tab === "crm" && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement du CRM.</p>}><SaasCrmPanel userKey={userKey} initialTarget={alertTarget && alertTarget.area !== "clients" ? alertTarget : null} /></Suspense> : tab === "finance" && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement des finances.</p>}><SaasFinancePanel userKey={userKey} onRenewals={() => { setAlertTarget(null); setClientFollowup("renewal"); setTab("clients"); }} onPromotions={() => { setAlertTarget(null); setTab("plans"); }} onRetention={() => { setAlertTarget(null); setTab("crm"); }} onCompany={id => openAlertTarget({ area: "clients", id })} /></Suspense> : plans.isError ? <p role="alert">Impossible de charger le catalogue des offres.</p> : plans.isLoading ? <p>Chargement…</p> :
+        </div> : tab === "modules" && account.data.owner && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement des accès.</p>}><SaasModuleAccessPanel userKey={userKey} /></Suspense> : tab === "maintenance" && account.data.owner && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement de la maintenance.</p>}><SaasMaintenancePanel userKey={userKey} onTicket={id => openAlertTarget({ area: "support", id })} /></Suspense> : tab === "supervision" && account.data.owner && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement de la supervision.</p>}><SaasSupervisionPanel userKey={userKey} onCompany={id => openAlertTarget({ area: "clients", id })} /></Suspense> : tab === "strategy" && account.data.owner && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement du pilotage.</p>}><SaasStrategyPanel userKey={userKey} onFinance={() => setTab("finance")} onAlerts={() => { setAlertFilters({ ...defaultAlertFilters, kind: "PAYMENT" }); setTab("alerts"); }} onCompany={id => openAlertTarget({ area: "clients", id })} /></Suspense> : tab === "alerts" && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement des notifications.</p>}><SaasAlertsPanel query={alerts} filters={alertFilters} onFilter={setAlertFilters} openTarget={openAlertTarget} /></Suspense> : tab === "crm" && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement du CRM.</p>}><SaasCrmPanel userKey={userKey} initialTarget={alertTarget && alertTarget.area !== "clients" ? alertTarget : null} /></Suspense> : tab === "finance" && account.data.operator ? <Suspense fallback={<p className="saas-card" role="status">Chargement des finances.</p>}><SaasFinancePanel userKey={userKey} owner={Boolean(account.data.owner)} run={run} mutating={busy} onRenewals={() => { setAlertTarget(null); setClientFollowup("renewal"); setTab("clients"); }} onPromotions={() => { setAlertTarget(null); setTab("plans"); }} onRetention={() => { setAlertTarget(null); setTab("crm"); }} onCompany={id => openAlertTarget({ area: "clients", id })} /></Suspense> : plans.isError ? <p role="alert">Impossible de charger le catalogue des offres.</p> : plans.isLoading ? <p>Chargement…</p> :
           tab === "plans" ? <div className="saas-stack"><CommercialRulesPanel userKey={userKey} run={run} busy={busy} /><Plans plans={plans.data ?? []} run={run} busy={busy} /></div> : <Clients plans={plans.data ?? []} run={run} busy={busy} userKey={userKey} owner={Boolean(account.data.owner)} initialFollowup={clientFollowup} initialSelected={alertTarget?.area === "clients" ? alertTarget.id : undefined} />}
         </div>
         </div>

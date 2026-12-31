@@ -22,6 +22,7 @@ export function alertWindows(now: Date) {
   return {
     renewalEnd: new Date(now.getTime() + RENEWAL_WINDOW_DAYS * DAY_MS),
     renewalUrgent: new Date(now.getTime() + 7 * DAY_MS),
+    renewalImminent: new Date(now.getTime() + DAY_MS),
     pendingStart: new Date(now.getTime() - 7 * DAY_MS),
     pendingUrgent: new Date(now.getTime() - 30 * DAY_MS),
     followupDueEnd: new Date(today.getTime() + DAY_MS),

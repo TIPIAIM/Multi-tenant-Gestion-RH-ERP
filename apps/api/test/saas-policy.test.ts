@@ -1,7 +1,41 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addCalendarMonths, isBillingRecoveryRoute, isSaasOperator, licenseBlocksAccess,
-  licenseStatus, mayManageClient, operatorAccounts, paidTerm, paymentKey, trialLicense, type SaasLicense } from "../src/modules/saas/saas-policy.js";
+  licenseStatus, mayManageClient, operatorAccounts, paidTerm, paymentKey, trialLicense, vipLicense, canStartTrial, isAwaitingSubscription, type SaasLicense } from "../src/modules/saas/saas-policy.js";
+import { renewalReminder } from "../src/modules/saas/saas-commercial.js";
+import { TenantModel } from "../src/modules/tenants/tenant.model.js";
+
+test("VIP licence is complimentary indefinitely; pausing blocks access without billing or trial eligibility", () => {
+  const license = vipLicense(12, false, new Date("2026-12-01"));
+  const distant = new Date("2100-01-01");
+  assert.equal(license.endsAt, null);
+  assert.equal(licenseStatus(license, distant), "VIP");
+  assert.equal(licenseBlocksAccess(license, distant), false);
+  assert.equal(renewalReminder(license, distant), null);
+  assert.equal(canStartTrial(license), false);
+  assert.equal(isAwaitingSubscription(license), false);
+  assert.equal(paidTerm(license, "plan-a", 12), null);
+  license.suspended = true;
+  assert.equal(licenseStatus(license, distant), "SUSPENDED");
+  assert.equal(licenseBlocksAccess(license, distant), true);
+  assert.equal(paidTerm(license, "plan-a", 12), null);
+  license.suspended = false;
+  assert.equal(licenseStatus(license, distant), "VIP");
+});
+
+test("tenant schema stores VIP without an end date but still requires an end date for an ordinary licence", async () => {
+  const tenant = new TenantModel({ name: "VIP test", legalName: "VIP test", slug: "vip-test", status: "ACTIVE",
+    branding: { primaryColor: "#046242", secondaryColor: "#0B2536", accentColor: "#E9B521" }, saasLicense: vipLicense(12) });
+  await tenant.validate();
+  assert.equal(tenant.saasLicense?.endsAt, null);
+  tenant.set("saasLicense", { ...trialLicense(30, 12), endsAt: null });
+  await assert.rejects(tenant.validate(), /saasLicense\.endsAt/);
+  tenant.set("saasLicense", { ...trialLicense(0, 1), planName: "Souscription requise", trialConsumed: true });
+  await tenant.validate();
+  assert.equal(tenant.saasLicense?.trialConsumed, true);
+  assert.equal(isAwaitingSubscription(tenant.saasLicense), true);
+  assert.equal(canStartTrial(tenant.saasLicense), false);
+});
 
 test("licence: legacy retained, trial expiry, paid grace and suspension", () => {
   const now = new Date("2026-12-01T00:00:00Z");

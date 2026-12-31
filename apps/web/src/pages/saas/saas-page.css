@@ -108,6 +108,7 @@
 .saas-seat-meter > span.is-full { background: var(--saas-warning); }
 .saas-distribution > span { flex-basis: 0; height: 100%; }
 .saas-distribution-active { background: var(--saas-success); }
+.saas-distribution-vip { background: #7954b3; }
 .saas-distribution-trial { background: var(--ui-focus); }
 .saas-distribution-legacy { background: var(--ui-muted); }
 .saas-distribution-grace { background: var(--saas-warning); }
@@ -321,6 +322,7 @@
 }
 .saas-badge--trial { --saas-tone: var(--ui-focus); }
 .saas-badge--active, .saas-badge--paid { --saas-tone: var(--saas-success); }
+.saas-badge--vip { --saas-tone: #7954b3; }
 .saas-badge--pending, .saas-badge--declared, .saas-badge--grace { --saas-tone: var(--saas-warning); }
 .saas-badge--expired, .saas-badge--suspended, .saas-badge--cancelled { --saas-tone: var(--saas-danger); }
 .saas-invoice { display: grid; gap: var(--ui-space-2); }
@@ -396,6 +398,11 @@
 .saas-plan p { font-size: var(--ui-font-label); color: var(--ui-muted); }
 .saas-history-row { display: flex; justify-content: space-between; align-items: center; gap: var(--ui-space-2); padding: 7px 0; border-top: 1px solid var(--ui-border); font-size: var(--ui-font-label); }
 .saas-history-row > * { min-width: 0; overflow-wrap: anywhere; }
+.saas-status-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.saas-metric-link { display: inline-flex; align-items: center; justify-content: space-between; gap: 5px; min-height: 28px; padding: 3px 6px; border: 1px solid var(--ui-border); border-radius: 6px 0 6px 0; background: transparent; color: inherit; font: inherit; font-size: var(--ui-font-label); text-align: left; cursor: pointer; }
+.saas-metric-link:hover, .saas-metric-link:focus-visible { background: var(--ui-subtle); border-color: var(--ui-primary); }
+.saas-metric-link strong { font-variant-numeric: tabular-nums; }
+@media (max-width: 420px) { .saas-status-links { grid-template-columns: minmax(0, 1fr); } }
 .saas-page summary { cursor: pointer; min-height: var(--saas-control); display: list-item; padding-block: 7px; font-size: var(--ui-font-label); font-weight: 600; }
 .saas-disclosure { padding-block: 4px; }
 .saas-disclosure[open] { padding-bottom: var(--ui-panel-padding); }

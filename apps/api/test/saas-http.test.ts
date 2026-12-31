@@ -4,7 +4,7 @@ import { test } from "node:test";
 import mongoose, { Types } from "mongoose";
 import type { ClientSession } from "mongoose";
 import type { TenantDocument } from "../src/modules/tenants/tenant.types.js";
-import { licenseStatus, trialLicense } from "../src/modules/saas/saas-policy.js";
+import { licenseStatus, trialLicense, type SaasLicense } from "../src/modules/saas/saas-policy.js";
 
 Object.assign(process.env, {
   NODE_ENV: "development", WEB_URL: "http://localhost:5173",
@@ -19,6 +19,8 @@ const { UserModel } = await import("../src/modules/users/user.model.js");
 const { AuthSessionModel } = await import("../src/modules/auth/auth-session.model.js");
 const { issueAuthTokens } = await import("../src/modules/auth/auth.tokens.js");
 const { SaasPlanModel, SaasBillingModel, SaasEventModel } = await import("../src/modules/saas/saas.models.js");
+const { SaasPaymentSimulationModel } = await import("../src/modules/saas/saas-payment-simulation.js");
+const { calculateSubscription } = await import("../src/modules/saas/saas-pricing.js");
 const { SaasCommercialSettingsModel } = await import("../src/modules/saas/saas-commercial-settings.js");
 const { SaasOperatingCostModel } = await import("../src/modules/saas/saas-finance-costs.js");
 const { withLicensedSeat } = await import("../src/modules/saas/saas-seats.js");
@@ -102,14 +104,23 @@ test("SaaS HTTP: tenant isolation, restricted owner, declaration does not renew,
     months: 1, amountGnf: 500000, maxUsers: 1, status: "PENDING", open: true, revision: 0,
     paymentMethod: undefined as string | undefined, paymentProvider: undefined as string | undefined,
     paymentReference: undefined as string | undefined, paymentPayerPhone: undefined as string | undefined, paymentDate: undefined as Date | undefined,
+    paymentKey: undefined as string | undefined, periodStart: undefined as Date | undefined, periodEnd: undefined as Date | undefined,
+    paidAt: undefined as Date | undefined, archivedAt: undefined as Date | undefined, cancelledAt: undefined as Date | undefined,
+    licenseBeforePayment: undefined as SaasLicense | null | undefined,
     save: async () => {},
   };
+  let newerPaid = false;
   t.mock.method(SaasBillingModel, "find", (filter: Record<string, unknown>) => {
     assert.equal(String(filter.tenantId), b.id);
-    return query([row]);
+    return query(filter.archivedAt && typeof filter.archivedAt === "object" ? (row.archivedAt ? [row] : []) : row.archivedAt ? [] : [row]);
   });
-  t.mock.method(SaasBillingModel, "findOne", (filter: Record<string, unknown>) => query(
-    String(filter._id) === String(row._id) && (filter.tenantId === undefined || String(filter.tenantId) === b.id) ? row : null));
+  t.mock.method(SaasBillingModel, "findOne", (filter: Record<string, unknown>) => {
+    if (filter.tenantId !== undefined && String(filter.tenantId) !== b.id) return query(null);
+    if (filter.status === "PAID" && filter.tenantId && filter._id === undefined) {
+      return query(newerPaid ? { ...row, _id: oid("d") } : row.status === "PAID" ? row : null);
+    }
+    return query(String(filter._id) === String(row._id) ? row : null);
+  });
   t.mock.method(SaasBillingModel, "findById", (value: string) => query(value === String(row._id) ? row : null));
   let openPayment = false;
   t.mock.method(SaasBillingModel, "exists", (filter: Record<string, unknown>) => query(filter.open && openPayment ? { _id: row._id } : null));
@@ -121,7 +132,37 @@ test("SaaS HTTP: tenant isolation, restricted owner, declaration does not renew,
   t.mock.method(SaasBillingModel, "create", async (items: Record<string, unknown>[]) => { issued.push(...items); return items; });
   const events: Record<string, unknown>[] = [];
   t.mock.method(SaasEventModel, "create", async (items: Record<string, unknown>[]) => { events.push(...items); return items; });
-  t.mock.method(SaasEventModel, "find", (filter: Record<string, unknown>) => { assert.equal(String(filter.tenantId), b.id); return query([]); });
+  function contractEvents(filter: Record<string, unknown>) {
+    assert.equal(String(filter.tenantId), b.id);
+    const actions = (filter.action as { $in?: string[] } | undefined)?.$in;
+    return actions ? events.filter(event => actions.includes(String(event.action))).map((event, index) => ({ ...event, _id: String(index + 1), createdAt: new Date() })) : [];
+  }
+  t.mock.method(SaasEventModel, "find", (filter: Record<string, unknown>) => query(contractEvents(filter)));
+  t.mock.method(SaasEventModel, "findOne", (filter: Record<string, unknown>) => {
+    assert.equal(String(filter.tenantId), b.id);
+    const event = events.filter(item => item.action === filter.action).at(-1);
+    return query(event ? { ...event, createdAt: new Date() } : null);
+  });
+  t.mock.method(SaasEventModel, "countDocuments", (filter: Record<string, unknown>) => query(contractEvents(filter).length));
+  const simulations: Record<string, unknown>[] = [];
+  const matchingSimulations = (filter: Record<string, unknown>) => simulations.filter(sim => String(sim.tenantId) === String(filter.tenantId) &&
+    (filter._id === undefined || String(sim._id) === String(filter._id)) &&
+    (filter.revision === undefined || sim.revision === filter.revision) &&
+    (filter.archivedAt === undefined || Boolean(sim.archivedAt) === Boolean(filter.archivedAt)));
+  t.mock.method(SaasPaymentSimulationModel, "create", async (input: Record<string, unknown>) => {
+    const sim = { ...input, createdAt: new Date(), updatedAt: new Date() }; simulations.push(sim); return sim;
+  });
+  t.mock.method(SaasPaymentSimulationModel, "find", (filter: Record<string, unknown>) => query(matchingSimulations(filter)));
+  t.mock.method(SaasPaymentSimulationModel, "countDocuments", (filter: Record<string, unknown>) => query(matchingSimulations(filter).length));
+  t.mock.method(SaasPaymentSimulationModel, "findOne", (filter: Record<string, unknown>) => query(matchingSimulations(filter)[0] ?? null));
+  t.mock.method(SaasPaymentSimulationModel, "findOneAndUpdate", (filter: Record<string, unknown>, update: { $set: Record<string, unknown>; $unset?: Record<string, unknown>; $inc: { revision: number }; $push: { history: { $each: unknown[] } } }) => {
+    const sim = matchingSimulations(filter)[0];
+    if (!sim) return query(null);
+    Object.assign(sim, update.$set); if (update.$unset?.archivedAt) delete sim.archivedAt;
+    sim.revision = Number(sim.revision) + update.$inc.revision;
+    (sim.history as unknown[]).push(...update.$push.history.$each);
+    return query(sim);
+  });
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve, reject) => server.close(err => err ? reject(err) : resolve())));
@@ -440,4 +481,202 @@ test("SaaS HTTP: tenant isolation, restricted owner, declaration does not renew,
   assert.equal(response.status, 201); await response.text();
   assert.equal(issued.at(-1)!.planId, target.planId);
   assert.equal(issued.at(-1)!.grossAmountGnf, 200000);
+
+  // VIP is explicit, owner-only, quota-limited and independent from payments.
+  const vipPath = `/saas/platform/clients/${b.id}/vip`;
+  const grant = { action: "grant", revision: b.saasRevision, maxUsers: 10, reason: "Partenariat", confirmWithoutBilling: true };
+  const vipInvoiceCount = issued.length;
+  const preservedInvoice = JSON.stringify(row);
+  for (const account of [adminB, agentB]) {
+    response = await post(vipPath, account, grant); assert.equal(response.status, 403); await response.text();
+  }
+  response = await post(`/saas/platform/clients/${a._id}/vip`, adminA, grant); assert.equal(response.status, 403); await response.text();
+  response = await post(vipPath, adminA, { ...grant, confirmWithoutBilling: false }); assert.equal(response.status, 400); await response.text();
+  response = await post(vipPath, adminA, { ...grant, revision: grant.revision - 1 }); assert.equal(response.status, 409); await response.text();
+  openPayment = true;
+  response = await post(vipPath, adminA, grant); assert.equal(response.status, 409); await response.text();
+  openPayment = false;
+  usedSeats = 11;
+  response = await post(vipPath, adminA, grant); assert.equal(response.status, 409); await response.text();
+  usedSeats = 1;
+  response = await post(vipPath, adminA, grant); assert.equal(response.status, 200); await response.text();
+  assert.equal(licenseStatus(b.saasLicense), "VIP");
+  assert.equal(b.saasLicense.endsAt, null);
+  assert.equal(b.saasLicense.maxUsers, 10);
+  assert.equal(issued.length, vipInvoiceCount);
+  assert.equal(JSON.stringify(row), preservedInvoice);
+  response = await get("/saas/me", adminB); assert.equal(response.status, 200);
+  const vipAccount = (await response.json()).data;
+  assert.equal(vipAccount.license.kind, "VIP"); assert.equal(vipAccount.license.blocked, false);
+  assert.equal(vipAccount.license.endsAt, null); assert.equal(vipAccount.selfService, false); assert.equal(vipAccount.license.reminder, null);
+  response = await get("/saas/subscription-options", adminB); assert.equal(response.status, 403); await response.text();
+  response = await post("/saas/subscription", adminB, { planId: target.planId, months: 1, expectedTotalGnf: 236000 }); assert.equal(response.status, 403); await response.text();
+  response = await post(`/saas/platform/clients/${b.id}/invoices`, adminA, { planId: target.planId, months: 1 }); assert.equal(response.status, 409); await response.text();
+  response = await post(`/saas/platform/clients/${b.id}/license`, adminA, { action: "suspend", reason: "Test" }); assert.equal(response.status, 409); await response.text();
+  const capacity = { action: "capacity", revision: b.saasRevision, maxUsers: 5, reason: "Ajustement du quota" };
+  usedSeats = 6;
+  response = await post(vipPath, adminA, capacity); assert.equal(response.status, 409); await response.text();
+  usedSeats = 1;
+  response = await post(vipPath, adminA, capacity); assert.equal(response.status, 200); await response.text();
+  assert.equal(b.saasLicense.maxUsers, 5);
+  const pause = { action: "pause", revision: b.saasRevision, reason: "Pause administrative" };
+  response = await post(vipPath, adminB, pause); assert.equal(response.status, 403); await response.text();
+  response = await post(vipPath, adminA, pause); assert.equal(response.status, 200); await response.text();
+  assert.equal(licenseStatus(b.saasLicense), "SUSPENDED");
+  response = await get("/organisation", adminB); assert.equal(response.status, 402); await response.text();
+  response = await get("/saas/me", adminB); assert.equal(response.status, 200);
+  const pausedAccount = (await response.json()).data;
+  assert.equal(pausedAccount.license.kind, "VIP"); assert.equal(pausedAccount.license.blocked, true);
+  await assert.rejects(withLicensedSeat(b as unknown as TenantDocument, true, null, async () => true),
+    (error: unknown) => (error as { code?: string }).code === "SAAS_LICENSE_REQUIRED");
+  response = await post(vipPath, adminA, { action: "resume", revision: b.saasRevision, reason: "Fin de pause" }); assert.equal(response.status, 200); await response.text();
+  assert.equal(licenseStatus(b.saasLicense), "VIP"); assert.equal(b.saasLicense.maxUsers, 5); assert.equal(b.saasLicense.endsAt, null);
+  assert.equal(await withLicensedSeat(b as unknown as TenantDocument, true, null, async () => true), true);
+  assert.equal(JSON.stringify(row), preservedInvoice); assert.equal(issued.length, vipInvoiceCount);
+  assert.deepEqual(events.filter(event => String(event.action).startsWith("VIP_")).map(event => event.action), ["VIP_GRANT", "VIP_CAPACITY", "VIP_PAUSE", "VIP_RESUME"]);
+
+  // An owner may end VIP without issuing an invoice. The earlier confirmed
+  // term includes the manual plan adjustment and its original expiry.
+  const vipPreviewPath = `/saas/platform/clients/${b.id}/vip-exit-preview`;
+  const endVip = { action: "end", revision: b.saasRevision, reason: "Fin du partenariat", confirmWithoutBilling: true };
+  response = await get(vipPreviewPath, adminB); assert.equal(response.status, 403); await response.text();
+  response = await post(vipPath, adminB, endVip); assert.equal(response.status, 403); await response.text();
+  response = await post(vipPath, adminA, { ...endVip, confirmWithoutBilling: false }); assert.equal(response.status, 400); await response.text();
+  response = await post(vipPath, adminA, { ...endVip, revision: endVip.revision - 1 }); assert.equal(response.status, 409); await response.text();
+  response = await get(vipPreviewPath, adminA); assert.equal(response.status, 200);
+  const vipPreview = (await response.json()).data;
+  assert.equal(vipPreview.mode, "PREVIOUS_LICENSE"); assert.equal(vipPreview.license.planId, paidLicense.planId);
+  assert.equal(vipPreview.license.endsAt, paidLicense.endsAt.toISOString()); assert.equal(vipPreview.capacityConflict, false);
+  openPayment = true;
+  response = await post(vipPath, adminA, endVip); assert.equal(response.status, 409); await response.text();
+  openPayment = false; usedSeats = 9;
+  response = await get(vipPreviewPath, adminA); assert.equal(response.status, 200); assert.equal((await response.json()).data.capacityConflict, true);
+  response = await post(vipPath, adminA, endVip); assert.equal(response.status, 409); await response.text();
+  usedSeats = 1;
+  response = await post(vipPath, adminA, endVip); assert.equal(response.status, 200); await response.text();
+  assert.deepEqual(b.saasLicense, paidLicense); assert.equal(JSON.stringify(row), preservedInvoice); assert.equal(issued.length, vipInvoiceCount);
+  response = await post(vipPath, adminA, { ...endVip, revision: b.saasRevision }); assert.equal(response.status, 409); await response.text();
+  response = await post(vipPath, adminA, { ...grant, maxUsers: 5, revision: b.saasRevision }); assert.equal(response.status, 200); await response.text();
+
+  // Test reversals are owner-only, explicit, revision-checked and reversible
+  // in the list only. An archive never changes the accounting or licence.
+  const paymentPath = `/saas/platform/invoices/${row._id}`;
+  const archivePath = `/saas/platform/clients/${b.id}/archived-invoices`;
+  const reversal = { revision: row.revision, reason: "Simulation de paiement", confirmNoRealPayment: true };
+  const archiveReason = { revision: row.revision, reason: "Nettoyage des tests" };
+  assert.equal(row.status, "PAID"); assert.equal(row.licenseBeforePayment?.kind, "TRIAL");
+  for (const account of [adminB, agentB]) {
+    response = await post(`${paymentPath}/void-test`, account, reversal); assert.equal(response.status, 403); await response.text();
+    response = await post(`${paymentPath}/archive`, account, archiveReason); assert.equal(response.status, 403); await response.text();
+    response = await get(archivePath, account); assert.equal(response.status, 403); await response.text();
+  }
+  response = await post(`${paymentPath}/archive`, adminA, archiveReason); assert.equal(response.status, 409); await response.text();
+  response = await post(`${paymentPath}/void-test`, adminA, { ...reversal, confirmNoRealPayment: false }); assert.equal(response.status, 400); await response.text();
+  response = await post(`${paymentPath}/void-test`, adminA, { ...reversal, revision: reversal.revision - 1 }); assert.equal(response.status, 409); await response.text();
+  openPayment = true;
+  response = await post(`${paymentPath}/void-test`, adminA, reversal); assert.equal(response.status, 409); await response.text();
+  openPayment = false; newerPaid = true;
+  response = await post(`${paymentPath}/void-test`, adminA, reversal); assert.equal(response.status, 409); await response.text();
+  newerPaid = false;
+  assert.equal(JSON.stringify(row), preservedInvoice);
+  const vipBefore = JSON.stringify(b.saasLicense), savedPaymentKey = row.paymentKey;
+  response = await post(`${paymentPath}/void-test`, adminA, reversal); assert.equal(response.status, 200); await response.text();
+  assert.equal(row.status, "CANCELLED"); assert.ok(row.cancelledAt instanceof Date); assert.equal(row.open, false);
+  assert.equal(row.paymentKey, savedPaymentKey); assert.ok(savedPaymentKey); assert.equal(JSON.stringify(b.saasLicense), vipBefore);
+  response = await post(`${paymentPath}/void-test`, adminA, { ...reversal, revision: row.revision }); assert.equal(response.status, 409); await response.text();
+  response = await get(`/saas/platform/invoices/${row._id}/receipt`, adminA); assert.equal(response.status, 409); await response.text();
+  response = await post(`${paymentPath}/archive`, adminA, { ...archiveReason, revision: row.revision }); assert.equal(response.status, 200); await response.text();
+  assert.ok(row.archivedAt instanceof Date); assert.equal(row.status, "CANCELLED");
+  response = await get(`/saas/platform/clients/${b.id}`, adminA); assert.equal(response.status, 200); assert.deepEqual((await response.json()).data.invoices, []);
+  response = await get("/saas/invoices", adminB); assert.equal(response.status, 200); assert.deepEqual((await response.json()).data, []);
+  response = await get(archivePath, adminA); assert.equal(response.status, 200); assert.equal((await response.json()).data[0].status, "CANCELLED");
+  response = await post(`${paymentPath}/restore`, adminB, { ...archiveReason, revision: row.revision }); assert.equal(response.status, 403); await response.text();
+  response = await post(`${paymentPath}/restore`, adminA, { ...archiveReason, revision: row.revision }); assert.equal(response.status, 200); await response.text();
+  assert.equal(row.archivedAt, undefined); assert.equal(row.status, "CANCELLED"); assert.equal(row.paymentKey, savedPaymentKey);
+  response = await get(archivePath, adminA); assert.equal(response.status, 200); assert.deepEqual((await response.json()).data, []);
+  response = await get("/saas/invoices", adminB); assert.equal(response.status, 200); assert.equal((await response.json()).data[0].status, "CANCELLED");
+  assert.equal(JSON.stringify(b.saasLicense), vipBefore);
+  assert.deepEqual(events.filter(event => ["PAYMENT_TEST_VOIDED", "BILLING_ARCHIVED", "BILLING_RESTORED"].includes(String(event.action))).map(event => event.action), ["PAYMENT_TEST_VOIDED", "BILLING_ARCHIVED", "BILLING_RESTORED"]);
+
+  // Once the earlier test has been voided, even its grant snapshot cannot
+  // restore paid access. Exit the paused VIP into a blocked, non-trial licence.
+  response = await post(vipPath, adminA, { action: "pause", revision: b.saasRevision, reason: "Pause avant clôture" }); assert.equal(response.status, 200); await response.text();
+  response = await get(vipPreviewPath, adminA); assert.equal(response.status, 200);
+  const cancelledPreview = (await response.json()).data;
+  assert.equal(cancelledPreview.mode, "SUBSCRIPTION_REQUIRED"); assert.equal(cancelledPreview.license.blocked, true); assert.equal(cancelledPreview.license.canStartTrial, false);
+  response = await post(vipPath, adminA, { ...endVip, revision: b.saasRevision }); assert.equal(response.status, 200); await response.text();
+  assert.equal(licenseStatus(b.saasLicense), "SUSPENDED"); assert.equal(b.saasLicense.trialConsumed, true);
+  assert.equal(issued.length, vipInvoiceCount); assert.equal(row.status, "CANCELLED");
+  response = await get("/saas/me", adminB); assert.equal(response.status, 200);
+  const exitedAccount = (await response.json()).data;
+  assert.equal(exitedAccount.license.awaitingSubscription, true); assert.equal(exitedAccount.license.canStartTrial, false); assert.equal(exitedAccount.license.blocked, true);
+
+  // Simulate a second invoice in this isolated fixture, this time with a
+  // time-limited licence. Verify the actual HTTP route restores the snapshot.
+  row._id = oid("d"); row.reference = "RH-TEST-SECOND"; row.status = "DECLARED"; row.open = true;
+  row.revision = 1; row.paymentKey = undefined; row.cancelledAt = undefined; row.maxUsers = 8;
+  const originalTrial = trialLicense(30, 1);
+  b.saasLicense = originalTrial;
+  const secondPath = `/saas/platform/invoices/${row._id}`;
+  response = await post(`${secondPath}/confirm`, adminA, { ...confirmation, reference: "OM-TEST-SECOND" });
+  assert.equal(response.status, 200); await response.text();
+  assert.equal(licenseStatus(b.saasLicense), "ACTIVE"); assert.equal(b.saasLicense.maxUsers, 8);
+  const secondReversal = { ...reversal, revision: row.revision };
+  usedSeats = 2;
+  response = await post(`${secondPath}/void-test`, adminA, secondReversal); assert.equal(response.status, 409); await response.text();
+  usedSeats = 1;
+  const originalPaid = b.saasLicense;
+  b.saasLicense = { ...originalPaid, maxUsers: 20 };
+  response = await post(`${secondPath}/void-test`, adminA, secondReversal); assert.equal(response.status, 409); await response.text();
+  assert.equal(row.status, "PAID"); assert.equal(b.saasLicense.maxUsers, 20);
+  b.saasLicense = originalPaid;
+  const revisionBeforeUndo = b.saasRevision;
+  response = await post(`${secondPath}/void-test`, adminA, secondReversal); assert.equal(response.status, 200); await response.text();
+  assert.deepEqual(b.saasLicense, originalTrial); assert.equal(b.saasRevision, revisionBeforeUndo + 1);
+  assert.equal(row.status, "CANCELLED");
+  const lastReversal = events.filter(event => event.action === "PAYMENT_TEST_VOIDED").at(-1);
+  assert.equal((lastReversal?.details as Record<string, unknown>).rollbackMode, "SNAPSHOT");
+
+  // Explicit simulations are separate from the historical-payment reversal
+  // flow: they do not issue a real invoice or update the tenant/ledger at all.
+  const simulationPath = `/saas/platform/clients/${b.id}/payment-simulations`;
+  response = await get("/saas/platform/commercial-policy", adminA); assert.equal(response.status, 200);
+  const policy = (await response.json()).data;
+  const expected = calculateSubscription(200000, 12, policy, true)!;
+  const simulationInput = { planId: String(oid("c")), months: 12, method: "MOBILE_MONEY", firstSubscription: true, expectedTotalGnf: expected.amountGnf };
+  const beforeSimulation = { license: JSON.stringify(b.saasLicense), revision: b.saasRevision, invoices: JSON.stringify(row), issued: issued.length, events: events.length };
+  for (const account of [adminB, agentB]) {
+    response = await get(simulationPath, account); assert.equal(response.status, 403); await response.text();
+    response = await post(simulationPath, account, simulationInput); assert.equal(response.status, 403); await response.text();
+  }
+  response = await post(`/saas/platform/clients/${a._id}/payment-simulations`, adminA, simulationInput); assert.equal(response.status, 403); await response.text();
+  response = await post(simulationPath, adminA, { ...simulationInput, expectedTotalGnf: 1 }); assert.equal(response.status, 409); await response.text();
+  response = await post(simulationPath, adminA, { ...simulationInput, paymentReference: "REAL-TRANSACTION" }); assert.equal(response.status, 400); await response.text();
+  response = await post(simulationPath, adminA, simulationInput); assert.equal(response.status, 201);
+  let sim = (await response.json()).data;
+  assert.match(sim.reference, /^TEST-/); assert.equal(sim.amounts.amountGnf, expected.amountGnf); assert.equal(sim.status, "PENDING");
+  const simPath = `${simulationPath}/${sim.id}`;
+  response = await post(simPath, adminB, { action: "declare", revision: 0 }); assert.equal(response.status, 403); await response.text();
+  response = await post(simPath, adminA, { action: "confirm", revision: 0 }); assert.equal(response.status, 409); await response.text();
+  for (const action of ["declare", "reject", "declare", "confirm", "cancel", "archive", "restore"]) {
+    response = await post(simPath, adminA, { action, revision: sim.revision }); assert.equal(response.status, 200); sim = (await response.json()).data;
+    response = await post(simPath, adminA, { action, revision: sim.revision - 1 }); assert.equal(response.status, 409); await response.text();
+    if (action === "archive") {
+      response = await get(simulationPath, adminA); assert.equal(response.status, 200); assert.equal((await response.json()).data.total, 0);
+      response = await get(`${simulationPath}?archived=1`, adminA); assert.equal(response.status, 200); assert.equal((await response.json()).data.items[0].id, sim.id);
+    }
+    if (action === "confirm") {
+      assert.equal(sim.status, "PAID");
+      response = await get(`/saas/platform/invoices/${sim.id}/receipt`, adminA); assert.equal(response.status, 404); await response.text();
+      response = await get("/saas/invoices", adminB); assert.equal(response.status, 200); assert.ok((await response.json()).data.every((invoice: { id: string }) => invoice.id !== sim.id));
+    }
+  }
+  assert.equal(sim.status, "CANCELLED"); assert.equal(sim.history.length, 8);
+  assert.deepEqual({ license: JSON.stringify(b.saasLicense), revision: b.saasRevision, invoices: JSON.stringify(row), issued: issued.length, events: events.length }, beforeSimulation);
+  const historyPath = `/saas/platform/clients/${b.id}/contract-history`;
+  response = await get(historyPath, adminB); assert.equal(response.status, 403); await response.text();
+  response = await get(historyPath, adminA); assert.equal(response.status, 200);
+  const history = (await response.json()).data;
+  assert.ok(history.items.some((event: { action: string }) => event.action === "LICENSE_PLAN_CHANGED"));
+  assert.ok(history.items.some((event: { action: string; details: Record<string, unknown> }) => event.action === "PAYMENT_CONFIRMED" && event.details.planName === row.planName));
 });

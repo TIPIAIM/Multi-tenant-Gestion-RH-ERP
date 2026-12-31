@@ -10,7 +10,7 @@ import { literalSearch } from "./saas-crm.policy.js";
 
 type Stage = Exclude<PipelineStage, PipelineStage.Out | PipelineStage.Merge>;
 export type AlertRecipient = { tenantId: Types.ObjectId; userId: Types.ObjectId };
-export type AlertVariant = "RENEWAL_30" | "RENEWAL_7" | "RENEWAL_EXPIRED" | "PAYMENT_7" | "PAYMENT_30" | "PAYMENT_DECLARED"
+export type AlertVariant = "RENEWAL_30" | "RENEWAL_7" | "RENEWAL_24H" | "RENEWAL_EXPIRED" | "PAYMENT_7" | "PAYMENT_30" | "PAYMENT_DECLARED"
   | "SUPPORT_CUSTOMER" | "FOLLOWUP_DUE" | "FOLLOWUP_UPCOMING" | "AT_RISK" | "NON_RENEWAL";
 export interface CommercialAlert {
   eventKey: string; kind: AlertKind; variant: AlertVariant; severity: 1 | 2 | 3; date: Date; companyName: string;
@@ -50,6 +50,7 @@ export function alertCandidatePipeline(now: Date, excluded: Types.ObjectId[]): S
   const scope = { tenantId: { $nin: excluded } };
   const renewalExpired = { $lte: ["$saasLicense.endsAt", now] };
   const renewalSoon = { $lte: ["$saasLicense.endsAt", windows.renewalUrgent] };
+  const renewalImminent = { $lte: ["$saasLicense.endsAt", windows.renewalImminent] };
   const pendingDeclared = { $eq: ["$status", "DECLARED"] };
   const pendingLong = { $lte: ["$createdAt", windows.pendingUrgent] };
   const due = { $lt: ["$nextFollowUpAt", windows.followupDueEnd] };
@@ -65,8 +66,8 @@ export function alertCandidatePipeline(now: Date, excluded: Types.ObjectId[]): S
       ] }] },
     } },
     { $set: { companyName: "$name", date: "$saasLicense.endsAt",
-      variant: { $cond: [renewalExpired, "RENEWAL_EXPIRED", { $cond: [renewalSoon, "RENEWAL_7", "RENEWAL_30"] }] },
-      severity: { $cond: [renewalExpired, 3, { $cond: [renewalSoon, 2, 1] }] } } },
+      variant: { $cond: [renewalExpired, "RENEWAL_EXPIRED", { $cond: [renewalImminent, "RENEWAL_24H", { $cond: [renewalSoon, "RENEWAL_7", "RENEWAL_30"] }] }] },
+      severity: { $cond: [{ $or: [renewalExpired, renewalImminent] }, 3, { $cond: [renewalSoon, 2, 1] }] } } },
     projection("RENEWAL", "clients", "$_id", variantVersion(epoch("$date"))),
     union(SaasBillingModel.collection.name, [
       { $match: { ...scope, open: true, $or: [{ status: "DECLARED" }, { status: "PENDING", createdAt: { $lte: windows.pendingStart } }] } },

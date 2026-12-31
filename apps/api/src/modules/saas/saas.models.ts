@@ -1,5 +1,6 @@
 import mongoose, { Schema, Types, type Model } from "mongoose";
 import { subscriptionTerms } from "./saas-pricing.js";
+import type { SaasLicense } from "./saas-policy.js";
 
 interface Plan {
   name: string;
@@ -61,6 +62,12 @@ export interface Billing {
   periodStart?: Date;
   periodEnd?: Date;
   note?: string;
+  // Only new confirmations have an exact pre-payment licence snapshot.
+  licenseBeforePayment?: SaasLicense | null;
+  cancelledAt?: Date;
+  cancelledBy?: Types.ObjectId;
+  archivedAt?: Date;
+  archivedBy?: Types.ObjectId;
 }
 const billingSchema = new Schema<Billing>({
   tenantId: { type: Schema.Types.ObjectId, required: true },
@@ -96,6 +103,9 @@ const billingSchema = new Schema<Billing>({
   paymentPayerPhone: { type: String, match: /^6\d{8}$/ },
   paymentDate: Date, paymentKey: String, declaredAt: Date, paidAt: Date,
   periodStart: Date, periodEnd: Date, note: String,
+  licenseBeforePayment: Schema.Types.Mixed,
+  cancelledAt: Date, cancelledBy: Schema.Types.ObjectId,
+  archivedAt: Date, archivedBy: Schema.Types.ObjectId,
 }, { timestamps: true, versionKey: false });
 billingSchema.index({ tenantId: 1, createdAt: -1 });
 billingSchema.index({ status: 1, paidAt: 1 });

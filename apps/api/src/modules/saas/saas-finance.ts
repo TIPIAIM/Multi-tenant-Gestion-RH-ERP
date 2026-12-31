@@ -128,7 +128,7 @@ export async function getFinanceOverview(year: number, now = new Date()) {
       { $sort: { contracts: -1, _id: 1 } },
     ]).exec(),
     TenantModel.countDocuments({ _id: { $nin: excluded }, saasInternal: { $ne: true },
-      status: "ACTIVE", "saasLicense.suspended": { $ne: true },
+      status: "ACTIVE", "saasLicense.kind": { $in: ["TRIAL", "PAID"] }, "saasLicense.suspended": { $ne: true },
       "saasLicense.endsAt": { $gt: now, $lte: new Date(now.getTime() + RENEWAL_WINDOW_DAYS * DAY_MS) } }).exec(),
     getOperatingCostRows(year, now),
   ]);
@@ -162,7 +162,7 @@ export async function getFinanceLedger(input: z.infer<typeof financeLedgerSchema
       { $project: { _id: 0, id: { $toString: "$_id" }, tenantId: { $toString: "$tenantId" }, reference: 1, planName: 1, status: 1, amountGnf: 1,
         name: { $ifNull: ["$receiptClientName", { $ifNull: [{ $arrayElemAt: ["$tenant.name", 0] }, "Entreprise archivée"] }] }, clientAvailable: { $gt: [{ $size: "$tenant" }, 0] },
         htGnf: { $cond: ["$fiscalKnown", "$netHtGnf", null] }, vatGnf: { $cond: ["$fiscalKnown", "$vatGnf", null] },
-        createdAt: 1, paidAt: 1, paymentMethod: 1 } },
+        createdAt: 1, paidAt: 1, paymentMethod: 1, revision: 1 } },
     ] } },
   ]).exec();
   const total = result?.total[0]?.count ?? 0;

@@ -89,14 +89,15 @@ import mongoose, {
       saasInternal: { type: Boolean, default: false, immutable: true },
       saasLicense: {
         type: new Schema({
-          kind: { type: String, enum: ["TRIAL", "PAID"], required: true },
+          kind: { type: String, enum: ["TRIAL", "PAID", "VIP"], required: true },
           planId: String,
           planName: { type: String, required: true },
           maxUsers: { type: Number, required: true, min: 1 },
           startsAt: { type: Date, required: true },
-          endsAt: { type: Date, required: true },
+          endsAt: { type: Date, required: function (this: { kind: string }) { return this.kind !== "VIP"; } },
           graceDays: { type: Number, required: true, min: 0 },
           suspended: { type: Boolean, default: false },
+          trialConsumed: { type: Boolean, default: undefined },
         }, { _id: false }),
         default: undefined,
       },
