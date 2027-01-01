@@ -1,3 +1,5 @@
+import { withStorageAdmission } from "../saas/saas-storage-admission.js";
+import { cloudFileDemand } from "../saas/saas-storage-admission.policy.js";
 import { assertManagedModuleAccess } from "../saas/saas-module-access.policy.js";
 import { createHash, randomUUID } from "node:crypto";
 import { pipeline } from "node:stream/promises";
@@ -201,10 +203,12 @@ employmentDocumentRouter.post("/", async (req, res) => {
   if (values.previewRevision !== previewRevision(data, values)) throw fail("Le contenu ou la signature a changé. Validez un nouvel aperçu.");
   const pdf = await renderPdf(data, values, false);
   const key = `rh-platform/tenants/${tenant._id}/employment-documents/${randomUUID()}.pdf`;
-  const uploaded = await uploadPrivateRawDocument({ publicId: key, originalFileName: `${values.kind}.pdf`, fileBuffer: pdf });
-  const row = await Document.create({
+  const row = await withStorageAdmission(tenant._id, cloudFileDemand([pdf.length]), async () => {
+    const uploaded = await uploadPrivateRawDocument({ publicId: key, originalFileName: `${values.kind}.pdf`, fileBuffer: pdf });
+    return Document.create({
     tenantId: tenant._id, agentId: values.agentId, kind: values.kind, title: data.title,
     agentName: data.agentName, issuedAt: data.issuedAt, issuedBy: auth.userId, storageId: uploaded.publicId,
+    });
   });
   res.locals.workspaceNoticeTarget = { id: row.id, agentId: row.agentId, kind: row.kind };
   res.status(201).json({ data: { id: row.id } });

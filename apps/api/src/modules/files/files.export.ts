@@ -7,6 +7,8 @@ import { join, extname } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { ZipArchive, type ZipEntryData } from "archiver";
 import { AppError } from "../../core/errors/app-error.js";
+import { withStorageAdmission } from "../saas/saas-storage-admission.js";
+import { databaseFileDemand } from "../saas/saas-storage-admission.policy.js";
 import { FileExport, FileDeletion } from "./files.model.js";
 import { fileHistoryScope, FILE_ACCESS_POLICY_VERSION } from "./files-access.js";
 import { openStorage } from "./files.storage.js";
@@ -192,7 +194,9 @@ async function build(a: Actor, id: string, entries: Entry[]) {
     const flush = async () => {
       const archive = await pack(folder, pending, report.join("\r\n"), volume),
         fileId = new Types.ObjectId();
+      const size = (await stat(archive)).size;
       try {
+        await withStorageAdmission(a.tenantId, databaseFileDemand([size]), async () => {
         await pipeline(
           createReadStream(archive),
           exportBucket().openUploadStreamWithId(
@@ -201,7 +205,6 @@ async function build(a: Actor, id: string, entries: Entry[]) {
             { metadata: { tenantId: a.tenantId, exportId: id } },
           ),
         );
-        const size = (await stat(archive)).size;
         await FileExport.updateOne(
           { _id: id },
           {
@@ -216,6 +219,7 @@ async function build(a: Actor, id: string, entries: Entry[]) {
             $set: { heartbeatAt: new Date() },
           },
         );
+        });
       } catch (e) {
         await exportBucket()
           .delete(fileId)
@@ -311,12 +315,25 @@ async function build(a: Actor, id: string, entries: Entry[]) {
       downloaded,
     );
   } catch (error) {
+    const quotaFailure = error instanceof AppError && error.code === "STORAGE_QUOTA_EXCEEDED";
+    if (quotaFailure) {
+      // No completed export will be available: reclaim previously prepared
+      // volumes. Retain any failed cleanup references for the expiry worker.
+      const job = await FileExport.findById(id).select("parts").lean().exec().catch(() => null);
+      for (const part of job?.parts ?? []) {
+        try {
+          await exportBucket().delete(new Types.ObjectId(part.id));
+          await FileExport.updateOne({ _id: id }, { $pull: { parts: { id: part.id } } }).exec();
+        } catch { /* expiry cleanup will retry */ }
+      }
+    }
     await FileExport.updateOne(
       { _id: id },
       {
         $set: {
           status: "FAILED",
-          message: ["ENOSPC", "EDQUOT"].includes(
+          ...(error instanceof AppError && error.code.startsWith("STORAGE_") ? { errorCode: error.code } : {}),
+          message: quotaFailure ? "Espace MongoDB insuffisant pour préparer les archives du téléchargement groupé. Téléchargez les fichiers individuellement, libérez de l'espace ou demandez une extension." : error instanceof AppError && error.code.startsWith("STORAGE_") ? error.message : ["ENOSPC", "EDQUOT"].includes(
             (error as NodeJS.ErrnoException).code ?? "",
           )
             ? "Espace de préparation insuffisant sur le serveur. Téléchargez les gros fichiers individuellement ou sélectionnez un lot plus petit ; contactez le responsable technique si le problème persiste."
@@ -351,6 +368,7 @@ export async function listExports(a: Actor) {
     downloaded: j.downloaded,
     failed: j.failed,
     message: j.message,
+    errorCode: j.errorCode,
     expiresAt: j.expiresAt,
     parts: (j.parts ?? []).map((p: any) => ({
       id: p.id,

@@ -8,7 +8,7 @@ import { addCloudAsset, addMongoGroup, addVolume, checkedVolume, emptyCloud, emp
 
 type Database = NonNullable<typeof mongoose.connection.db>;
 type Group = { _id: string | null; bytes: number; count: number };
-type Source = { collection: string; owner: string | null; backup?: boolean; chunks?: boolean };
+type Source = { collection: string; owner: string | null; backup?: boolean; gridfs?: boolean; chunks?: boolean };
 type Stage = Record<string, unknown>;
 const blank = (): Volume => ({ bytes: 0, count: 0 });
 const oid = /^[a-f\d]{24}$/i;
@@ -25,15 +25,17 @@ export function modelInventory(): Source[] {
     if (!registered.has(collection) || owner) registered.set(collection, { collection, owner });
   }
   // GridFS is not a Mongoose model. Attribute its actual BSON to its own file metadata.
-  registered.set("rhBackupFiles.files", { collection: "rhBackupFiles.files", owner: "$metadata.tenantId", backup: true });
-  registered.set("rhBackupFiles.chunks", { collection: "rhBackupFiles.chunks", owner: null, backup: true, chunks: true });
+  for (const bucket of ["rhBackupFiles", "rhFileExports"]) {
+    registered.set(bucket + ".files", { collection: bucket + ".files", owner: "$metadata.tenantId", gridfs: true, backup: bucket === "rhBackupFiles" });
+    registered.set(bucket + ".chunks", { collection: bucket + ".chunks", owner: null, gridfs: true, backup: bucket === "rhBackupFiles", chunks: true });
+  }
   return [...registered.values()].sort((a, b) => a.collection.localeCompare(b.collection));
 }
 
 export function mongoVolumePipeline(source: Source): Stage[] {
   if (source.chunks) return [
     { $group: { _id: "$files_id", bytes: { $sum: { $bsonSize: "$$ROOT" } }, count: { $sum: 1 } } },
-    { $lookup: { from: "rhBackupFiles.files", localField: "_id", foreignField: "_id", as: "owner", pipeline: [{ $project: { _id: 0, "metadata.tenantId": 1 } }] } },
+    { $lookup: { from: source.collection.replace(/\.chunks$/, ".files"), localField: "_id", foreignField: "_id", as: "owner", pipeline: [{ $project: { _id: 0, "metadata.tenantId": 1 } }] } },
     { $group: { _id: { $convert: { input: { $arrayElemAt: ["$owner.metadata.tenantId", 0] }, to: "string", onError: null, onNull: null } }, bytes: { $sum: "$bytes" }, count: { $sum: "$count" } } },
     { $limit: limits.groups + 1 },
   ];

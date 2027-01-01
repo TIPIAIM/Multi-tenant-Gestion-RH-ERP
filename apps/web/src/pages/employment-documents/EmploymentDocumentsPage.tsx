@@ -72,7 +72,7 @@ function EmploymentDocuments({ certificate }: { certificate: boolean }) {
   });
   const previewUrl = useObjectUrl(preview.data?.blob);
   const publish = useMutation({
-    mutationFn: () => api.post("/employment-documents", { ...values, previewRevision: preview.data?.revision, accepted }),
+    mutationFn: () => api.post("/employment-documents", { ...values, previewRevision: preview.data?.revision, accepted }, { timeout: 120_000 }),
     onSuccess: () => {
       preview.reset();
       setAccepted(false);

@@ -1,12 +1,13 @@
 import { Router, type Request, type RequestHandler } from "express";
 import mongoose, { Types, type ClientSession } from "mongoose";
 import PDFDocument from "pdfkit";
+import { z } from "zod";
 import { AppError } from "../../core/errors/app-error.js";
 import { requireTrustedMutationOrigin } from "../../middlewares/mutation-origin.middleware.js";
 import { TenantModel } from "../tenants/tenant.model.js";
 import { SaasEventModel } from "./saas.models.js";
 import { getPlatformSettings } from "./saas-platform-settings.model.js";
-import { isSaasOperator, licenseStatus, mayManageClient, paymentKey, saasSelfServiceEnabled } from "./saas-policy.js";
+import { isSaasOperator, licenseStatus, mayManageClient, operatorAccounts, paymentKey, saasSelfServiceEnabled } from "./saas-policy.js";
 import { companyQuotaRows } from "./saas-storage-quota.js";
 import { StorageExtensionOfferModel, StorageExtensionOrderModel, reserveSaasPaymentReference, type ExtensionOffer, type ExtensionOrder } from "./saas-storage-extensions.model.js";
 import { canExtendQuota, extensionActive, extensionAmounts, extensionCancelSchema, extensionConfirmSchema, extensionGrantSchema, extensionId, extensionListSchema, extensionOfferEditSchema, extensionOfferSchema, extensionPaymentSchema, extensionPeriod, extensionPurchaseSchema, validExtensionPaymentDate } from "./saas-storage-extensions.policy.js";
@@ -18,6 +19,9 @@ const tenantId = (req: Request) => String(req.tenant!._id);
 const actor = (req: Request) => req.auth!.userId;
 storageExtensionOwnerRouter.use((req, _res, next) => req.auth && isSaasOperator(req.auth) && req.tenant?.saasInternal === true ? next() : next(fail("Réservé au propriétaire.", 403)), requireTrustedMutationOrigin);
 storageExtensionCustomerRouter.use((req, _res, next) => req.auth?.role === "TENANT_ADMIN" && !isSaasOperator(req.auth) && req.tenant && !req.tenant.saasInternal && mayManageClient(tenantId(req)) ? next() : next(fail("Réservé à une entreprise cliente.", 403)), requireTrustedMutationOrigin);
+for (const router of [storageExtensionOwnerRouter, storageExtensionCustomerRouter]) router.use((_req, res, next) => {
+  res.set("Cache-Control", "private, no-store"); res.set("X-Content-Type-Options", "nosniff"); next();
+});
 const offerView = (row: ExtensionOffer & { _id: unknown }) => ({ id: String(row._id), name: row.name, description: row.description, mongoMiB: row.mongoMiB, cloudMiB: row.cloudMiB, months: row.months, active: row.active, revision: row.revision, ...extensionAmounts(row.priceHtGnf) });
 const orderView = (row: ExtensionOrder & { _id: unknown }) => ({ id: String(row._id), tenantId: String(row.tenantId), reference: row.reference, name: row.name, clientName: row.clientName,
   mongoMiB: row.mongoMiB, cloudMiB: row.cloudMiB, months: row.months, priceHtGnf: row.priceHtGnf, vatGnf: row.vatGnf, taxRateBps: row.taxRateBps, amountGnf: row.amountGnf,
@@ -44,7 +48,9 @@ async function listOrders(req: Request, customer: boolean) {
   if (customer && query.tenantId) throw fail("Filtre entreprise non autorisé.", 403);
   const id = customer ? tenantId(req) : query.tenantId;
   if (id && !mayManageClient(id)) throw fail("Entreprise introuvable.", 404);
-  const filter = { ...(id ? { tenantId: id } : {}), ...(query.status ? { status: query.status } : {}) };
+  const literal = query.q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const filter = { ...(id ? { tenantId: id } : {}), ...(query.status ? { status: query.status } : {}),
+    ...(literal ? { $or: ["reference", "clientName", "name"].map(field => ({ [field]: { $regex: literal, $options: "i" } })) } : {}) };
   const [rows, total] = await Promise.all([StorageExtensionOrderModel.find(filter).sort({ createdAt: -1, _id: -1 }).skip((query.page - 1) * 20).limit(20).lean().exec(), StorageExtensionOrderModel.countDocuments(filter)]);
   return { items: rows.map(orderView), total, page: query.page, limit: 20 };
 }
@@ -68,7 +74,29 @@ storageExtensionCustomerRouter.get("/catalogue", handle(async (req, res) => {
   const id = tenantId(req), quota = (await companyQuotaRows([id])).get(id), enabled = Boolean(saasSelfServiceEnabled() && req.tenant!.status === "ACTIVE" && payable(req.tenant!));
   const settings = await getPlatformSettings();
   const offers = enabled && quota ? (await StorageExtensionOfferModel.find({ active: true }).sort({ priceHtGnf: 1, name: 1 }).limit(100).lean().exec()).filter(offer => canExtendQuota(quota.base, offer)).map(offerView) : [];
-  res.json({ success: true, data: { offers, enabled, vip: req.tenant!.saasLicense?.kind === "VIP", quota: quota?.effective ?? null, commercialExtra: quota?.commercialExtra ?? { mongoMiB: 0, cloudMiB: 0 }, paymentInstructions: settings.billing.paymentInstructions } });
+  res.json({ success: true, data: { offers, enabled, vip: req.tenant!.saasLicense?.kind === "VIP", quota: quota?.effective ?? null, base: quota?.base ?? null, commercialExtra: quota?.commercialExtra ?? { mongoMiB: 0, cloudMiB: 0 }, paymentInstructions: settings.billing.paymentInstructions } });
+}));
+// Keep extension revenue distinct from recurring subscription income (no double counting).
+storageExtensionOwnerRouter.get("/summary", handle(async (req, res) => {
+  const now = new Date();
+  const { year } = z.object({ year: z.coerce.number().int().min(2000).max(2200).default(now.getUTCFullYear()) }).strict().parse(req.query);
+  const internal = await TenantModel.distinct("_id", { saasInternal: true }).exec();
+  const excluded = [...new Set([...internal.map(String), ...operatorAccounts().map(account => account.split(":")[0]!)])].map(id => new Types.ObjectId(id));
+  type Totals = { count: number; amountGnf: number; priceHtGnf: number; vatGnf: number };
+  const [summary] = await StorageExtensionOrderModel.aggregate<{
+    paid: Totals[]; pending: { count: number; amountGnf: number }[]; active: { _id: "PAID" | "GRANTED"; count: number }[];
+  }>([
+    { $match: { tenantId: { $nin: excluded } } },
+    { $facet: {
+      paid: [{ $match: { status: "PAID", paidAt: { $gte: new Date(Date.UTC(year, 0, 1)), $lt: new Date(Date.UTC(year + 1, 0, 1)), $lte: now } } },
+        { $group: { _id: null, count: { $sum: 1 }, amountGnf: { $sum: "$amountGnf" }, priceHtGnf: { $sum: "$priceHtGnf" }, vatGnf: { $sum: "$vatGnf" } } }],
+      pending: [{ $match: { status: { $in: ["PENDING", "DECLARED"] } } }, { $group: { _id: null, count: { $sum: 1 }, amountGnf: { $sum: "$amountGnf" } } }],
+      active: [{ $match: { status: { $in: ["PAID", "GRANTED"] }, startsAt: { $lte: now }, endsAt: { $gt: now } } }, { $group: { _id: "$status", count: { $sum: 1 } } }],
+    } },
+  ]).exec();
+  res.json({ success: true, data: { year, paid: summary?.paid[0] ?? { count: 0, amountGnf: 0, priceHtGnf: 0, vatGnf: 0 },
+    pending: summary?.pending[0] ?? { count: 0, amountGnf: 0 }, activePaid: summary?.active.find(row => row._id === "PAID")?.count ?? 0,
+    activeGrants: summary?.active.find(row => row._id === "GRANTED")?.count ?? 0 } });
 }));
 storageExtensionOwnerRouter.get("/orders", handle(async (req, res) => { res.json({ success: true, data: await listOrders(req, false) }); }));
 storageExtensionCustomerRouter.get("/orders", handle(async (req, res) => { res.json({ success: true, data: await listOrders(req, true) }); }));
@@ -146,7 +174,7 @@ async function pdf(row: ExtensionOrder) {
     doc.fillColor("#046242").font("Helvetica-Bold").fontSize(15).text(row.issuer);
     doc.fillColor("#123141").fontSize(10).font("Helvetica").text([row.issuerTaxId && `NIF : ${row.issuerTaxId}`, row.issuerAddress].filter(Boolean).join(" | ")).moveDown();
     doc.font("Helvetica-Bold").fontSize(21).text(row.status === "PAID" ? "FACTURE - EXTENSION DE STOCKAGE" : "FACTURE PRO FORMA - STOCKAGE").moveDown(.4);
-    doc.font("Helvetica").fontSize(11).text(`${row.reference} | ${date(row.createdAt)}`).moveDown();
+    doc.font("Helvetica").fontSize(11).text(`${row.reference} | ${date(row.status === "PAID" ? row.paidAt : row.createdAt)}`).moveDown();
     for (const [label, value] of [["Client", row.clientName], ["NIF client", row.clientTaxId], ["Adresse client", row.clientAddress], ["Extension", row.name], ["MongoDB", `${row.mongoMiB} Mio`], ["Cloudinary", `${row.cloudMiB} Mio`], ["Durée", `${row.months} mois`], ["Période", `${date(row.startsAt)} - ${date(row.endsAt)}`], ["Montant HT", money(row.priceHtGnf)], [`TVA ${row.taxRateBps / 100} %`, money(row.vatGnf)], ["TOTAL TTC", money(row.amountGnf)]]) if (value) doc.font("Helvetica-Bold").text(`${label} : `, { continued: true }).font("Helvetica").text(value).moveDown(.35);
     if (row.status === "PAID") doc.moveDown().text(`Paiement vérifié : ${row.paymentProvider} / ${row.paymentReference} / ${date(row.paymentDate)}`);
     else doc.moveDown().text("En attente de paiement confirmé. Aucun quota activé.");

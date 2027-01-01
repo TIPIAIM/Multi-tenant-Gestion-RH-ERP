@@ -1,6 +1,6 @@
 import mongoose,{Schema,type Model,type Types} from "mongoose";
 export interface Archive{tenantId:Types.ObjectId;label:string;modules:string[];fileId:Types.ObjectId;hash:string;bytes:number;documents:number;collections:number;origin:"MANUAL"|"IMPORT"|"SAFETY"|"AUTOMATIC";scheduledDay?:string;createdBy:string;snapshotAt:Date;createdAt:Date;}
-export interface Operation{tenantId:Types.ObjectId;actorId:Types.ObjectId;actorName:string;kind:"BACKUP"|"RESTORE";status:"RUNNING"|"COMPLETED"|"FAILED";phase:string;modules:string[];scheduledDay?:string;sourceId?:Types.ObjectId;resultId?:Types.ObjectId;safetyId?:Types.ObjectId;inserted:number;skipped:number;details?:Array<{module:string;restored:number;existing:number}>;message:string;heartbeatAt:Date;createdAt:Date;updatedAt:Date;}
+export interface Operation{tenantId:Types.ObjectId;actorId:Types.ObjectId;actorName:string;kind:"BACKUP"|"RESTORE";status:"RUNNING"|"COMPLETED"|"FAILED";phase:string;modules:string[];scheduledDay?:string;sourceId?:Types.ObjectId;resultId?:Types.ObjectId;safetyId?:Types.ObjectId;inserted:number;skipped:number;details?:Array<{module:string;restored:number;existing:number}>;message:string;errorCode?:string;heartbeatAt:Date;createdAt:Date;updatedAt:Date;}
 export interface Lease{_id:string;owner:string;expiresAt:Date;revision:number;}
 export interface BackupAuditEntry{tenantId:Types.ObjectId;actorId:Types.ObjectId;actorName:string;archiveId?:Types.ObjectId;action:"CHECKED"|"DOWNLOAD_REQUESTED"|"IMPORTED"|"DELETED";createdAt:Date;}
 export interface Preview{records?:string[];modules?:string[];tenantId:Types.ObjectId;actorId:Types.ObjectId;archiveId:Types.ObjectId;tokenHash:string;expiresAt:Date;}
@@ -9,7 +9,7 @@ const archive=new Schema<Archive>({tenantId:{type:oid,required:true},label:Strin
 // Unique only for scheduled archives; older/manual backups are unaffected.
 archive.index({tenantId:1,scheduledDay:1},{unique:true,partialFilterExpression:{origin:"AUTOMATIC",scheduledDay:{$type:"string"}}});
 archive.index({tenantId:1,origin:1,snapshotAt:-1});
-const operation=new Schema<Operation>({tenantId:{type:oid,required:true},actorId:oid,actorName:String,kind:String,status:{type:String,enum:["RUNNING","COMPLETED","FAILED"]},phase:String,modules:[String],scheduledDay:String,sourceId:oid,resultId:oid,safetyId:oid,inserted:{type:Number,default:0},skipped:{type:Number,default:0},details:[{_id:false,module:String,restored:Number,existing:Number}],message:String,heartbeatAt:Date},{timestamps:true});operation.index({tenantId:1,createdAt:-1});
+const operation=new Schema<Operation>({tenantId:{type:oid,required:true},actorId:oid,actorName:String,kind:String,status:{type:String,enum:["RUNNING","COMPLETED","FAILED"]},phase:String,modules:[String],scheduledDay:String,sourceId:oid,resultId:oid,safetyId:oid,inserted:{type:Number,default:0},skipped:{type:Number,default:0},details:[{_id:false,module:String,restored:Number,existing:Number}],message:String,errorCode:String,heartbeatAt:Date},{timestamps:true});operation.index({tenantId:1,createdAt:-1});
 operation.index({tenantId:1,scheduledDay:1,createdAt:-1});
 operation.index({status:1,updatedAt:-1});
 const lease=new Schema<Lease>({_id:String,owner:String,expiresAt:Date,revision:{type:Number,default:0}},{versionKey:false});

@@ -514,3 +514,6 @@
 }
 .auth-mfa-field small { font-size: .76rem; color: inherit; opacity: .8; }
 .auth-mfa-switch { background: transparent; border: 0; color: inherit; text-decoration: underline; font: inherit; font-size: .78rem; padding: 4px 0; text-align: left; cursor: pointer; align-self: flex-start; }
+.auth-public-links { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 8px 18px; margin-top: 14px; font-size: 13px; }
+.auth-public-links a { color: #046242; font-weight: 680; text-decoration: none; }
+.auth-public-links a:hover { text-decoration: underline; }

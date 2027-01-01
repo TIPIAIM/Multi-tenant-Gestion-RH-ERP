@@ -1,3 +1,4 @@
+import { guardCloudUpload } from "../saas/saas-storage-admission.js";
 import { requireTenantFeature } from "../../middlewares/feature.middleware.js";
 import { agentPhotoRouter } from "./agent-photo.js";
 import { requireAgentDocumentScope } from "../agent-documents/agent-document-access.js";
@@ -73,7 +74,7 @@ agentRouter.post(
   "/:id/documents",
   requirePermissions("AGENT_MANAGE"),
   uploadAgentDocumentMiddleware,
-  uploadAgentDocumentController,
+  guardCloudUpload(uploadAgentDocumentController),
 );
 
 agentRouter.get(

@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../features/auth/auth.context";
+import { StorageQuotaRecoveryLink } from "../../features/saas/StorageQuotaDialog";
 import { getApiErrorMessage } from "../../features/auth/auth.api";
 import * as api from "./files.api";
 import type { FileItem, Filter } from "./files.api";
@@ -593,6 +594,7 @@ export default function FilesPage() {
                     ? `${job.processed} sur ${job.total} élément(s) traité(s)`
                     : job.message}
                 </p>
+                {job.errorCode === "STORAGE_QUOTA_EXCEEDED" && <StorageQuotaRecoveryLink />}
                 {job.status === "RUNNING" && (
                   <progress
                     value={job.processed}

@@ -187,7 +187,7 @@ export type NoticeProfile = {
   managedDirectionId?: Types.ObjectId;
   managedServiceId?: Types.ObjectId;
 };
-const managedModules = new Set<NoticeModule>(["tasks", "attendance", "agents", "evaluations", "reports"]);
+const managedModules = new Set<NoticeModule>(["tasks", "roadmaps", "attendance", "agents", "evaluations", "reports"]);
 export function noticeAudience(module: NoticeModule, role: UserRole, profile?: NoticeProfile | null): Record<string, unknown> | null {
   const config: ModuleConfig = noticeModules[module];
   if (config.permission && !hasPermission(role, config.permission)) return null;
@@ -196,7 +196,7 @@ export function noticeAudience(module: NoticeModule, role: UserRole, profile?: N
   const active = profile?.employmentStatus === "ACTIVE";
   const documentModule = module === "attestations" || module === "certificats";
   // Documents remain personally accessible to former agents with an active account.
-  const personal = config.personal && (documentModule || (active && (role === "AGENT" || (module === "roadmaps" && role === "SERVICE_MANAGER"))));
+  const personal = config.personal && (documentModule || (active && role === "AGENT"));
   if (personal && profile?._id) filters.push({ recipientAgentId: profile._id });
   if (config.scoped && hierarchicalRole(role)) {
     const managed = managedModules.has(module) && profile?.managedDirectionId;

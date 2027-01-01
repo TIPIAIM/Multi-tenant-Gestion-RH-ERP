@@ -48,6 +48,7 @@ export const api = axios.create({
   headers: { Accept: "application/json" },
 });
 export const AUTH_STATE_CHECK_EVENT = "rh:auth-state-check";
+export const STORAGE_QUOTA_EVENT = "rh:storage-quota-exceeded";
 function setTenantHeader(config: InternalAxiosRequestConfig, slug: string): void {
   config.headers.set("x-tenant-slug", slug);
 }
@@ -57,6 +58,8 @@ api.interceptors.request.use((config) => {
   }
   config.baseURL = apiBaseUrl;
   config.allowAbsoluteUrls = false;
+  // A finite storage quota can require a provider inventory before an upload.
+  if (typeof FormData !== "undefined" && config.data instanceof FormData && config.timeout === 15_000) config.timeout = 90_000;
   const isLoginRequest = /\/auth\/login\/?(?:\?|$)/.test(config.url ?? "");
   // Les anciennes sélections ne doivent pas limiter une connexion ordinaire.
   const tenantSlug = isLoginRequest ? getExplicitTenantSlug() : getSelectedTenantSlug();
@@ -69,6 +72,9 @@ api.interceptors.response.use(response => response, error => {
   const url = String(error?.config?.url ?? "");
   const isAuthEndpoint = /^\/auth\/(?:login|logout|session|refresh|me|change-password)(?:[/?]|$)/.test(url);
   const requiresChange = error?.response?.data?.error?.code === "AUTH_PASSWORD_CHANGE_REQUIRED";
+  if (typeof window !== "undefined" && error?.response?.data?.error?.code === "STORAGE_QUOTA_EXCEEDED") {
+    window.dispatchEvent(new CustomEvent(STORAGE_QUOTA_EVENT, { detail: error.response.data.error.details }));
+  }
   if (typeof window !== "undefined" && ["SAAS_LICENSE_REQUIRED", "SAAS_MODULE_DISABLED"].includes(error?.response?.data?.error?.code)) {
     window.dispatchEvent(new Event("rh:saas-access-check"));
   }

@@ -1,7 +1,7 @@
 import { useTenantSettings } from "../../features/settings/settings.context";
 import mascot from "../../assets/plateforme-rh-mascotte.webp";
 import AuthSubmitButton from "../../components/AuthSubmitButton";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import {
     useState,
@@ -207,6 +207,7 @@ import TenantSelectionBootstrap from "../../features/tenant-registration/TenantS
               <p className="auth-footer">
                 {settings?.branding.appName ?? "Plateforme RH"} · Espace sécurisé
               </p>
+              <nav className="auth-public-links" aria-label="Site public"><Link to="/">Accueil</Link><Link to="/register">Créer mon entreprise</Link></nav>
             </div>
           </section>
        

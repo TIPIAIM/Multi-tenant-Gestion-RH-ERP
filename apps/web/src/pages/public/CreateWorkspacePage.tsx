@@ -5,7 +5,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
@@ -272,6 +272,7 @@ export default function CreateWorkspacePage() {
         </aside>
 
         <section className="workspace-registration-card">
+          <Link to="/" className="workspace-public-home"><ArrowLeft size={15} /> Accueil</Link>
           <header className="workspace-registration-header">
             <div>
               <span>CRÉATION D’ESPACE</span>

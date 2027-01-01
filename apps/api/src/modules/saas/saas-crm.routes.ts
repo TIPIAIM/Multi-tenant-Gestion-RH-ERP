@@ -7,6 +7,8 @@ import { UserModel } from "../users/user.model.js";
 import { SaasAlertReceiptModel } from "./saas-alerts.models.js";
 import { assignmentAllowed, assignmentSchema, incomingFields, MAX_SUPPORT_FILES_PER_TICKET, MAX_SUPPORT_FILE_SIZE, messageFields, supportReadSchema, ticketUnread, unreadExpression } from "./saas-support.policy.js";
 import { saveSupportFiles, withSupportPayload } from "./saas-support.io.js";
+import { withStorageAdmission } from "./saas-storage-admission.js";
+import { databaseFileDemand } from "./saas-storage-admission.policy.js";
 import type { Tenant } from "../tenants/tenant.types.js";
 import { SaasBillingModel } from "./saas.models.js";
 import { isSaasOperator, licenseStatus, isAwaitingSubscription, mayManageClient, operatorAccounts } from "./saas-policy.js";
@@ -253,7 +255,9 @@ function supportRoutes(owner: boolean) {
   router.post("/:id/messages", handle(async (req, res) => {
     await withSupportPayload(req, res, async (payload, files) => {
     const _id = paramId(req), input = replyTicketSchema.parse(payload), scope = await ticketScope(req, owner), messageId = new Types.ObjectId();
-    await mongoose.connection.transaction(async session => {
+    const target = files.length ? await SaasSupportTicketModel.findOne({ _id, ...scope }).select("tenantId").lean().exec() : null;
+    if (files.length && !target) throw missing();
+    const write = () => mongoose.connection.transaction(async session => {
       const ticket = await SaasSupportTicketModel.findOne({ _id, ...scope }).session(session).exec();
       if (!ticket) throw missing();
       const status = ticketReplyStatus(ticket, owner);
@@ -267,6 +271,8 @@ function supportRoutes(owner: boolean) {
       const attachments = await saveSupportFiles(files, ticket.tenantId, _id, messageId, session);
       await SaasSupportMessageModel.create([{ _id: messageId, ticketId: _id, tenantId: ticket.tenantId, author: owner ? "SUPPORT" : "CUSTOMER", actorId: actor(req), body: input.body, attachments }], { session });
     });
+    if (target) await withStorageAdmission(target.tenantId, databaseFileDemand(files.map(file => file.size)), write);
+    else await write();
     res.status(201).json({ success: true, data: null });
     });
   }));
@@ -303,12 +309,12 @@ function supportRoutes(owner: boolean) {
     router.post("/", handle(async (req, res) => {
       await withSupportPayload(req, res, async (payload, files) => {
       const tenantId = supportClient(req), { body, ...input } = createTicketSchema.parse(payload), _id = new Types.ObjectId(), messageId = new Types.ObjectId();
-      await mongoose.connection.transaction(async session => {
+      await withStorageAdmission(tenantId, databaseFileDemand(files.map(file => file.size)), () => mongoose.connection.transaction(async session => {
         await SaasSupportTicketModel.create([{ _id, tenantId, companyName: req.tenant!.name, reference: "SUP-" + String(_id).toUpperCase(), ...input,
           status: "OPEN", revision: 0, lastMessageAt: new Date(), createdBy: actor(req), trackingFromCreation: true, lastCustomerMessageId: messageId, attachmentCount: files.length, attachmentBytes: files.reduce((sum, file) => sum + file.size, 0) }], { session });
         const attachments = await saveSupportFiles(files, tenantId, _id, messageId, session);
         await SaasSupportMessageModel.create([{ _id: messageId, ticketId: _id, tenantId, author: "CUSTOMER", actorId: actor(req), body, attachments }], { session });
-      });
+      }));
       res.status(201).json({ success: true, data: { id: String(_id) } });
       });
     }));

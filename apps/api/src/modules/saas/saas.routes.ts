@@ -1,4 +1,5 @@
 import { Router, type Request, type RequestHandler } from "express";
+import { saasLandingRouter } from "./saas-landing.routes.js";
 import mongoose, { Types, type ClientSession } from "mongoose";
 import { z } from "zod";
 import { AppError } from "../../core/errors/app-error.js";
@@ -138,6 +139,7 @@ function requireSelfService(request: Request) {
 }
 
 export const saasRouter = Router();
+saasRouter.use("/public", saasLandingRouter);
 saasRouter.use(requireAuth, tenantContextMiddleware);
 saasRouter.use((_request, response, next) => { response.set("Cache-Control", "private, no-store"); next(); });
 saasRouter.get("/me", handle(async (request, response) => {
@@ -502,7 +504,7 @@ platform.get("/clients/:id", handle(async (request, response) => {
     contactPhone: client.contactPhone, address: client.address, taxIdentifier: client.taxIdentifier, registrationNumber: client.registrationNumber,
     policy, firstEligible, status: client.status, revision: client.saasRevision ?? 0, license: licenseView(client.saasLicense),
     activeUsers: await activeUsers(value), invoices: await invoicesFor(value),
-    events: history.filter(row => request.tenant?.saasInternal === true || !["PLATFORM_COMPANY_ACCESS_CHANGED", "PLATFORM_USER_ACCESS_CHANGED", "CONTRACT_FOLLOWUP_CHANGED"].includes(row.action)).map(row => ({ id: String(row._id), action: row.action, createdAt: row.createdAt, details: row.details })) } });
+    events: history.filter(row => request.tenant?.saasInternal === true || !["PLATFORM_COMPANY_ACCESS_CHANGED", "PLATFORM_USER_ACCESS_CHANGED", "CLIENT_ADMIN_PASSWORD_RESET", "CONTRACT_FOLLOWUP_CHANGED"].includes(row.action)).map(row => ({ id: String(row._id), action: row.action, createdAt: row.createdAt, details: row.details })) } });
 }));
 platform.get("/clients/:id/archived-invoices", requireOwner, handle(async (request, response) => {
   const value = clientId(request);

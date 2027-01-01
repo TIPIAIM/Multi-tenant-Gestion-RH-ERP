@@ -122,6 +122,14 @@ test("company file inventory lists only selected namespaces and Mongo attachment
 });
 
 test("vault lifecycle: archive, verified encrypted copy, refuse referenced deletion, trash and restore without overwrite", async t => {
+  const { storageAdmissionIO, StorageAdmissionLease } = await import("../src/modules/saas/saas-storage-admission.js");
+  let mongoMiB: number | null = null, cloudMiB: number | null = null;
+  t.mock.method(storageAdmissionIO, "quotaFor", async () => ({ mongoMiB, cloudMiB }));
+  t.mock.method(storageAdmissionIO, "measureTenantMongoBytes", async () => 1024 ** 2);
+  t.mock.method(storageAdmissionIO, "measureTenantCloudBytes", async () => 1024 ** 2);
+  t.mock.method(TenantModel, "findById", () => query({ slug: a.slug }));
+  t.mock.method(StorageAdmissionLease, "findOneAndUpdate", () => query({}));
+  t.mock.method(StorageAdmissionLease, "updateOne", () => query({ matchedCount: 1 }));
   const previousKey = process.env.RH_BACKUP_ENCRYPTION_KEY;
   process.env.RH_BACKUP_ENCRYPTION_KEY = randomBytes(32).toString("hex");
   t.after(() => { if (previousKey === undefined) delete process.env.RH_BACKUP_ENCRYPTION_KEY; else process.env.RH_BACKUP_ENCRYPTION_KEY = previousKey; });
@@ -148,10 +156,16 @@ test("vault lifecycle: archive, verified encrypted copy, refuse referenced delet
   await assert.rejects(changeCompanyFile(b,asset.key,actor,"archive",reason,version),{code:"VAULT_NOT_FOUND"});
   await assert.rejects(changeCompanyFile(a,asset.key,actor,"archive",reason,"f".repeat(64)),{code:"VAULT_CHANGED"});
   await changeCompanyFile(a,asset.key,actor,"archive",reason,version);assert.equal(record!.state,"ARCHIVED");
+  mongoMiB=1;
+  await assert.rejects(changeCompanyFile(a,asset.key,actor,"backup",reason,version),{code:"STORAGE_QUOTA_EXCEEDED"});
+  assert.equal(copies.size,0);assert.equal(record!.state,"ARCHIVED");mongoMiB=null;
   await changeCompanyFile(a,asset.key,actor,"backup",reason,version);assert.equal(copies.size,1);assert.ok(record!.fileId);assert.equal([...copies.values()][0]!.data.includes(content),false);
   await assert.rejects(changeCompanyFile(a,asset.key,actor,"delete",reason,version,"SUPPRIMER"),{code:"VAULT_REFERENCED"});assert.equal(removes,0);
   referenced=false;await changeCompanyFile(a,asset.key,actor,"delete",reason,version,"SUPPRIMER");assert.equal(record!.state,"TRASHED");assert.equal(removes,1);assert.equal(copies.size,1);
   const copy=await downloadCompanyFile(a,asset.key,actor,reason,version,true);const received:Buffer[]=[];for await(const chunk of copy.stream)received.push(Buffer.from(chunk));assert.deepEqual(Buffer.concat(received),content);copy.release();
+  cloudMiB=1;
+  await assert.rejects(changeCompanyFile(a,asset.key,actor,"restore",reason,version,"RESTAURER"),{code:"STORAGE_QUOTA_EXCEEDED"});
+  assert.equal(uploads,0);assert.equal(record!.state,"TRASHED");cloudMiB=null;
   await changeCompanyFile(a,asset.key,actor,"restore",reason,version,"RESTAURER");assert.equal(record!.state,"ACTIVE");assert.equal(uploads,1);assert.equal(record!.asset.version,2);
   assert.ok(events.includes("STORAGE_FILE_DELETE_COMPLETED"));assert.ok(events.includes("STORAGE_FILE_RESTORE_COMPLETED"));
 });

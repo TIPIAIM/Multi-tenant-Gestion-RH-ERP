@@ -695,7 +695,8 @@ export async function listRoadmaps(
   actor: RoadmapActor,
   query: ListRoadmapsQuery,
 ): Promise<{ items: PublicRoadmap[]; pagination: { page: number; limit: number; total: number; totalPages: number } }> {
-  const filter: Record<string, any> = { tenantId: tenant._id, ...getRoadmapScopeFilter(actor) };
+  // La recherche ne peut que restreindre le périmètre autorisé, jamais le remplacer.
+  const filter: Record<string, any> = { tenantId: tenant._id, $and: [getRoadmapScopeFilter(actor)] };
 
   if (query.status) filter.status = query.status;
   if (query.calendarYear) filter.calendarYear = query.calendarYear;

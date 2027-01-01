@@ -1,3 +1,4 @@
+import { guardCloudUpload } from "../saas/saas-storage-admission.js";
 import { getCommunicationAvatar } from "./communication-avatar.js";
 import {
   Router,
@@ -120,7 +121,7 @@ pieceTransferRouter.delete(
 pieceTransferRouter.post(
   "/",
   uploadPieceTransferMiddleware,
-  createPieceTransferController,
+  guardCloudUpload(createPieceTransferController),
 );
 
 /* Communication */
@@ -159,7 +160,7 @@ pieceTransferRouter.get(
 pieceTransferRouter.post(
   "/:id/messages",
   uploadPieceTransferMessageMiddleware,
-  sendPieceTransferMessageController,
+  guardCloudUpload(sendPieceTransferMessageController),
 );
 
 pieceTransferRouter.patch(

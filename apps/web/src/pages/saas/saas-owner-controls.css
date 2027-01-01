@@ -13,6 +13,15 @@
 .saas-owner-warn { background: #fff4da; color: #84570b; }
 .saas-owner-confirm { display: flex !important; align-items: flex-start; gap: 8px; }
 .saas-owner-confirm input[type=checkbox] { width: 16px; height: 16px; flex: 0 0 auto; margin-top: 3px; }
+.saas-client-password-dialog { box-sizing: border-box; position: fixed; inset: 0; margin: auto; width: min(480px, calc(100% - 24px)); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow: auto; overscroll-behavior: contain; padding: 16px; border: 1px solid var(--ui-border); border-radius: 6px 0 6px 0; background: var(--ui-surface); color: var(--ui-text); }
+.saas-client-password-dialog::backdrop { background: rgba(15, 23, 42, .55); }
+.saas-client-password-dialog h3 { display: flex; align-items: center; gap: 6px; }
+.saas-client-password-dialog h3 svg { flex: 0 0 auto; }
+.saas-client-password-dialog .saas-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.saas-client-password-dialog .saas-actions button { flex: 1 1 auto; min-width: 0; white-space: normal; }
+.saas-password-value { display: flex; min-width: 0; gap: 6px; align-items: center; }
+.saas-password-value input { flex: 1 1 auto; min-width: 0; font-family: monospace; }
+.saas-password-feedback { padding: 10px; border-radius: 6px 0 6px 0; }
 .saas-owner-filters { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 8px; }
 .saas-owner-filters > label:first-child { grid-column: 1 / -1; }
 .saas-renewal-metrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--ui-space-2); }

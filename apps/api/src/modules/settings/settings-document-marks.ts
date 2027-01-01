@@ -1,3 +1,4 @@
+import { guardCloudUpload } from "../saas/saas-storage-admission.js";
 import mongoose, {
   Schema,
   Types,
@@ -459,7 +460,7 @@ const parseUpload: RequestHandler = (req, res, next) =>
 tenantDocumentMarksRouter.post(
   "/:kind",
   parseUpload,
-  handle(async (req, res) => {
+  guardCloudUpload(handle(async (req, res) => {
     const kind = z.enum(kinds).parse(req.params.kind);
     const revision = z.coerce.number().int().min(0).parse(req.body.revision);
     if (!req.file)
@@ -473,7 +474,7 @@ tenantDocumentMarksRouter.post(
       success: true,
       data: await replace(req.tenant!._id, kind, revision, req.file.buffer),
     });
-  }),
+  }), 2 * 1024 ** 2),
 );
 tenantDocumentMarksRouter.delete(
   "/:kind",

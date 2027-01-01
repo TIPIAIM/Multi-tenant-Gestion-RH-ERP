@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import { AppError } from "../../core/errors/app-error.js";
 import { AgentModel } from "../agents/agent.model.js";
+import { OrganizationUnitModel } from "../organisation/organization.model.js";
 import { UserModel } from "../users/user.model.js";
 import type { UserRole } from "../users/user.types.js";
 import type { TenantDocument } from "../tenants/tenant.types.js";
@@ -122,6 +123,23 @@ export async function resolveRoadmapActor(
     userId,
   );
 
+  // Le mandat organisationnel prime sur un rattachement RH éventuellement ancien.
+  const managedUnit = user.role === "DIRECTION" || user.role === "SERVICE_MANAGER"
+    ? await OrganizationUnitModel.findOne({
+        tenantId: tenant._id,
+        managerUserId: user._id,
+        type: user.role === "DIRECTION" ? "DIRECTION" : "SERVICE",
+        status: "ACTIVE",
+      }).select("_id parentId").lean().exec()
+    : null;
+  const managedService = user.role === "SERVICE_MANAGER" && managedUnit?.parentId ? managedUnit : null;
+  const directionId = user.role === "DIRECTION"
+    ? managedUnit?._id ?? agent?.directionId
+    : managedService?.parentId ?? agent?.directionId;
+  const serviceId = user.role === "DIRECTION"
+    ? null
+    : managedService?._id ?? agent?.serviceId ?? null;
+
   return {
     userId: user._id,
     fullName:
@@ -133,9 +151,21 @@ export async function resolveRoadmapActor(
       "Utilisateur FADES",
     role: user.role,
     agentId: agent?._id,
-    directionId: agent?.directionId,
-    serviceId: agent?.serviceId ?? null,
+    directionId,
+    serviceId,
   };
+}
+
+function hasRoadmapReadScope(actor: RoadmapActor): boolean {
+  if (actor.role === "TENANT_ADMIN" || actor.role === "RH_MANAGER") return true;
+  if (actor.role === "DIRECTION") return Boolean(actor.directionId);
+  if (actor.role === "SERVICE_MANAGER") return Boolean(actor.directionId && actor.serviceId);
+  return Boolean(actor.agentId && actor.directionId);
+}
+
+function hasOwnRoadmapProfile(actor: RoadmapActor): boolean {
+  return Boolean(actor.agentId && actor.directionId &&
+    (actor.role !== "SERVICE_MANAGER" || actor.serviceId));
 }
 
 export function toPublicRoadmapScope(
@@ -145,15 +175,14 @@ export function toPublicRoadmapScope(
     actor.role === "TENANT_ADMIN" ||
     actor.role === "RH_MANAGER";
 
-  const isConfigured = Boolean(
-    actor.agentId && actor.directionId,
-  );
-
-  const canCreate = isConfigured;
+  const isConfigured = hasRoadmapReadScope(actor);
+  const canCreate = hasOwnRoadmapProfile(actor);
 
   const configurationMessage = canCreate
     ? undefined
-    : "Pour créer une feuille de route personnelle, le compte connecté doit être rattaché à une fiche Agent active avec une Direction renseignée.";
+    : actor.role === "SERVICE_MANAGER"
+      ? "Pour créer une feuille de route personnelle, votre compte doit être rattaché à une fiche Agent active et à un Service."
+      : "Pour créer une feuille de route personnelle, le compte connecté doit être rattaché à une fiche Agent active avec une Direction renseignée.";
 
   return {
     role: actor.role,
@@ -177,9 +206,12 @@ export function requireOwnRoadmapOwner(
   serviceId: Types.ObjectId | null;
   ownerRole: UserRole;
 } {
-  if (!actor.agentId || !actor.directionId) {
+  if (!actor.agentId || !actor.directionId ||
+      (actor.role === "SERVICE_MANAGER" && !actor.serviceId)) {
     throw new AppError(
-      "Votre compte doit être lié à un Agent actif avec une Direction avant de créer une feuille de route.",
+      actor.role === "SERVICE_MANAGER"
+        ? "Votre compte doit être lié à un Agent actif et à un Service avant de créer une feuille de route."
+        : "Votre compte doit être lié à un Agent actif avec une Direction avant de créer une feuille de route.",
       400,
       "ROADMAP_OWNER_PROFILE_REQUIRED",
     );
@@ -203,9 +235,9 @@ export function getRoadmapScopeFilter(
     return {};
   }
 
-  if (!actor.agentId || !actor.directionId) {
+  if (!hasRoadmapReadScope(actor)) {
     throw new AppError(
-      "Votre compte doit être lié à un Agent actif pour accéder aux feuilles de route.",
+      "Votre compte ne dispose pas d'un périmètre organisationnel configuré pour accéder aux feuilles de route.",
       403,
       "ROADMAP_AGENT_PROFILE_REQUIRED",
     );
@@ -218,23 +250,11 @@ export function getRoadmapScopeFilter(
   }
 
   if (actor.role === "SERVICE_MANAGER") {
-    if (!actor.serviceId) {
-      return {
-        agentId: actor.agentId,
-      };
-    }
-
+    // Un lien personnel ne doit jamais étendre les droits à un autre service.
     return {
-      $or: [
-        {
-          agentId: actor.agentId,
-        },
-        {
-          directionId: actor.directionId,
-          serviceId: actor.serviceId,
-        },
-      ],
-    } as RoadmapScopeFilter;
+      directionId: actor.directionId,
+      serviceId: actor.serviceId,
+    };
   }
 
   return {
@@ -253,16 +273,12 @@ export function assertCanReadRoadmap(
     return;
   }
 
-  if (!actor.agentId || !actor.directionId) {
+  if (!hasRoadmapReadScope(actor)) {
     throw new AppError(
-      "Profil Agent requis.",
+      "Périmètre organisationnel requis.",
       403,
       "ROADMAP_AGENT_PROFILE_REQUIRED",
     );
-  }
-
-  if (sameId(actor.agentId, roadmap.agentId)) {
-    return;
   }
 
   if (
@@ -278,6 +294,10 @@ export function assertCanReadRoadmap(
     sameId(actor.directionId, roadmap.directionId) &&
     sameId(actor.serviceId, roadmap.serviceId)
   ) {
+    return;
+  }
+
+  if (actor.role === "AGENT" && sameId(actor.agentId, roadmap.agentId)) {
     return;
   }
 

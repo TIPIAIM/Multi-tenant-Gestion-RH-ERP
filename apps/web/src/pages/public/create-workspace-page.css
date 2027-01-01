@@ -108,6 +108,8 @@
 .workspace-registration-header > div > span { color: var(--wr-green); font-size: 10px; font-weight: 900; letter-spacing: .13em; }
 .workspace-registration-header h2 { margin: 5px 0 0; color: var(--wr-dark); font-size: 27px; letter-spacing: -.025em; }
 .workspace-login-link { border: 0; background: transparent; color: var(--wr-green); font-weight: 750; cursor: pointer; padding: 8px; }
+.workspace-public-home { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px; color: var(--wr-green); font-weight: 650; font-size: 13px; text-decoration: none; }
+.workspace-public-home:hover { text-decoration: underline; }
 
 .workspace-stepper { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin: 28px 0 34px; }
 .workspace-stepper > div { position: relative; display: flex; align-items: center; gap: 9px; color: #98a6a1; }

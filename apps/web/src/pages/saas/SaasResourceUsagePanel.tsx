@@ -4,6 +4,7 @@ import { Building2, ChevronRight, Cloud, Database, Files, Gauge, HardDrive, Info
 import { saasGet, saasPost } from "../../features/saas/saas-api";
 import { CrmBadge, CrmPageNav, CrmSearch } from "./SaasCrmUi";
 import SaasStorageManagementPanel, { QuotaMeter, type CompanyQuota } from "./SaasStorageManagementPanel";
+import { SaasStorageExtensionsOwner } from "./SaasStorageExtensionsPanel";
 import "./saas-resource-usage.css";
 
 type Volume = { bytes: number; count: number };
@@ -70,7 +71,7 @@ function CompanyRow({ company, onCompany, onFiles, onQuotas }: { company: Compan
 export default function SaasResourceUsagePanel({ userKey, onCompany, initialQuotaCompanyId }: { userKey: string; onCompany: (id: string) => void; initialQuotaCompanyId?: string }) {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1), [search, setSearch] = useState(""), [sort, setSort] = useState<Sort>("mongo"), [now, setNow] = useState(Date.now);
-  const [management,setManagement]=useState<{mode:"files"|"quotas";company:Company|null}|null>(initialQuotaCompanyId ? { mode:"quotas",company:{ id:initialQuotaCompanyId,name:"Entreprise",status:"",internal:false,mongo:null,cloud:null } } : null);
+  const [management,setManagement]=useState<{mode:"files"|"quotas"|"extensions";company:Company|null}|null>(initialQuotaCompanyId ? { mode:"quotas",company:{ id:initialQuotaCompanyId,name:"Entreprise",status:"",internal:false,mongo:null,cloud:null } } : null);
   const path = "/platform/supervision/resources";
   const q = useQuery({ queryKey: ["saas-resource-usage", userKey, page, search, sort], queryFn: ({ signal }) => saasGet<Usage>(`${path}?${new URLSearchParams({ page: String(page), q: search, sort })}`, signal),
     refetchInterval: query => query.state.data?.running ? 3000 : false, refetchOnWindowFocus: false, staleTime: 0, retry: false });
@@ -90,10 +91,11 @@ export default function SaasResourceUsagePanel({ userKey, onCompany, initialQuot
     const timer = window.setInterval(() => setNow(Date.now()), 15000);
     return () => window.clearInterval(timer);
   }, [d?.nextRefreshAt, available]);
+  if(management?.mode==="extensions") return <SaasStorageExtensionsOwner userKey={userKey} onBack={()=>setManagement(null)}/>;
   if(management) return <SaasStorageManagementPanel key={`${management.mode}:${management.company?.id??"all"}`} userKey={userKey} mode={management.mode} initial={management.company} onBack={()=>setManagement(null)}/>;
   return <div className="sup-stack resource-usage">
     <div className="sup-toolbar"><div><h3>Consommation des ressources</h3><small>Volumes de stockage par entreprise</small></div><div className="sup-actions"><button type="button" className="saas-secondary resource-refresh" disabled={!d || busy || !available} title={busy ? "Mesure en cours" : !available && d?.nextRefreshAt ? `Prochaine mesure : ${date(d.nextRefreshAt)}` : "Lancer une mesure des deux stockages"} onClick={() => refresh.mutate()}><RefreshCw size={15} aria-hidden="true" className={busy ? "resource-spinning" : ""} />{busy ? "Mesure en cours" : d?.nextRefreshAt ? "Recalculer" : "Mesurer"}</button></div></div>
-    <div className="storage-tabs"><button type="button" onClick={()=>setManagement({mode:"files",company:null})}><Files size={15} aria-hidden="true"/> Pièces par entreprise</button><button type="button" onClick={()=>setManagement({mode:"quotas",company:null})}><Gauge size={15} aria-hidden="true"/> Quotas de stockage</button></div>
+    <div className="storage-tabs"><button type="button" onClick={()=>setManagement({mode:"files",company:null})}><Files size={15} aria-hidden="true"/> Pièces par entreprise</button><button type="button" onClick={()=>setManagement({mode:"quotas",company:null})}><Gauge size={15} aria-hidden="true"/> Quotas de stockage</button><button type="button" onClick={()=>setManagement({mode:"extensions",company:null})}><HardDrive size={15} aria-hidden="true"/> Extensions commerciales</button></div>
     {q.isPending && <p className="saas-card" role="status">Chargement.</p>}
     {(q.isError || refresh.isError) && <div className="saas-card sup-toolbar" role="alert"><span>{refresh.isError ? "Impossible de lancer la mesure." : "Impossible de lire les résultats."}</span><button type="button" className="saas-icon-btn" aria-label="Réessayer la lecture" onClick={() => void q.refetch()} title="Réessayer"><RefreshCw size={15} /></button></div>}
     {d && <>

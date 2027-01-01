@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import mongoose, { Types } from "mongoose";
 import { automaticBackupDecision, dueBackupDay, getBackupSchedulePolicy, RETRY_DELAY_MS } from "../src/modules/backups/backup.schedule.js";
-import { BackupArchive, BackupLease } from "../src/modules/backups/backup.model.js";
-import { createAutomaticBackup } from "../src/modules/backups/backup.service.js";
+import { BackupArchive, BackupLease, BackupOperation } from "../src/modules/backups/backup.model.js";
+import { createAutomaticBackup, create, drainBackupOperations, importFile } from "../src/modules/backups/backup.service.js";
+import { modelsFor, schemaFingerprint } from "../src/modules/backups/backup.catalog.js";
+import { StorageAdmissionLease, storageAdmissionIO } from "../src/modules/saas/saas-storage-admission.js";
+import "../src/modules/settings/settings.model.js";
 import { seal, unseal } from "../src/modules/backups/backup.crypto.js";
 
 mongoose.set("bufferCommands", false);
@@ -74,4 +77,45 @@ test("encrypted copies detect tampering without a live database or cloud account
   corrupted[corrupted.length - 1] = (corrupted[corrupted.length - 1] ?? 0) ^ 1;
   await assert.rejects(unseal(corrupted, "tenant-test", key));
   await assert.rejects(unseal(backup, "wrong-tenant", key));
+});
+
+test("full MongoDB quota refuses backup import and marks a manual backup failed without creating an archive", async t => {
+  const previousKey = process.env.RH_BACKUP_ENCRYPTION_KEY;
+  process.env.RH_BACKUP_ENCRYPTION_KEY = Buffer.alloc(32, 6).toString("hex");
+  t.after(() => {
+    if (previousKey === undefined) delete process.env.RH_BACKUP_ENCRYPTION_KEY;
+    else process.env.RH_BACKUP_ENCRYPTION_KEY = previousKey;
+  });
+  const actor = { tenantId: new Types.ObjectId("a".repeat(24)), userId: new Types.ObjectId("b".repeat(24)), fullName: "Recette fictive", role: "TENANT_ADMIN" };
+  const descriptors = modelsFor(["settings"]); assert.ok(descriptors.length);
+  const snapshot = { format: 1, tenantId: String(actor.tenantId), createdAt: new Date().toISOString(), modules: ["settings"],
+    collections: descriptors.map(({ model }) => ({ model: model.modelName, schema: schemaFingerprint(model), documents: [] })) };
+  const file = await seal(mongoose.mongo.BSON.EJSON.stringify(snapshot, { relaxed: false }), String(actor.tenantId));
+  const query = <T>(value: T) => ({ lean: () => query(value), exec: async () => value });
+  t.mock.method(storageAdmissionIO, "quotaFor", async () => ({ mongoMiB: 1, cloudMiB: null }));
+  t.mock.method(storageAdmissionIO, "measureTenantMongoBytes", async id => { assert.equal(id, String(actor.tenantId)); return 1024 ** 2; });
+  t.mock.method(StorageAdmissionLease, "findOneAndUpdate", () => query({}));
+  t.mock.method(StorageAdmissionLease, "updateOne", () => query({ matchedCount: 1 }));
+  const archiveWrites = t.mock.method(BackupArchive, "create", async () => { throw new Error("no archive may be created"); });
+  await assert.rejects(importFile(actor, file, "copie fictive"), { code: "STORAGE_QUOTA_EXCEEDED" });
+  assert.equal(archiveWrites.mock.callCount(), 0);
+
+  t.mock.method(BackupLease, "findOneAndUpdate", () => query({}));
+  t.mock.method(BackupLease, "updateOne", () => query({ matchedCount: 1 }));
+  t.mock.method(BackupOperation, "create", async () => ({}));
+  const states: Record<string, unknown>[] = [];
+  t.mock.method(BackupOperation, "updateOne", (_filter: unknown, update: { $set: Record<string, unknown> }) => {
+    states.push(update.$set); return query({ matchedCount: 1 });
+  });
+  t.mock.method(mongoose, "startSession", async () => ({
+    withTransaction: async (work: () => Promise<unknown>) => work(), endSession: async () => {},
+  }));
+  for (const { model } of descriptors) t.mock.method(model.collection, "find", (filter: { tenantId: Types.ObjectId }) => {
+    assert.equal(String(filter.tenantId), String(actor.tenantId)); return [];
+  });
+  await create(actor, ["settings"], "copie fictive");
+  await drainBackupOperations();
+  const failed = states.find(value => value.status === "FAILED");
+  assert.equal(failed?.errorCode, "STORAGE_QUOTA_EXCEEDED");
+  assert.equal(archiveWrites.mock.callCount(), 0);
 });

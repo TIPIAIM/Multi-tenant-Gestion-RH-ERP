@@ -1,3 +1,4 @@
+import { guardCloudUpload } from "../saas/saas-storage-admission.js";
 import { roadmapNotificationRouter } from "./roadmap-notifications.js";
 import { requireTenantFeature } from "../../middlewares/feature.middleware.js";
 import { Router } from "express";
@@ -68,7 +69,7 @@ roadmapRouter.post(
 roadmapRouter.post(
   "/:id/items/:itemId/kpi",
   roadmapKpiUpload.single("kpiFile"),
-  submitItemKpiController,
+  guardCloudUpload(submitItemKpiController),
 );
 
 roadmapRouter.post(

@@ -1,3 +1,4 @@
+import { guardCloudUpload } from "../saas/saas-storage-admission.js";
 import { requireTrustedMutationOrigin } from "../../middlewares/mutation-origin.middleware.js";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
@@ -147,7 +148,7 @@ agentPhotoRouter.get("/", async (req, res, next) => {
     next(photoError(e));
   }
 });
-agentPhotoRouter.post("/", manage, upload, async (req, res, next) => {
+agentPhotoRouter.post("/", manage, upload, guardCloudUpload(async (req, res, next) => {
   let asset: any;
   try {
     const { agent, tenant } = await context(req, true);
@@ -246,7 +247,7 @@ agentPhotoRouter.post("/", manage, upload, async (req, res, next) => {
         .catch(() => undefined);
     next(photoError(e));
   }
-});
+}, 1280 * 1024));
 agentPhotoRouter.delete("/", manage, async (req, res, next) => {
   try {
     const { agent, tenant } = await context(req, true);

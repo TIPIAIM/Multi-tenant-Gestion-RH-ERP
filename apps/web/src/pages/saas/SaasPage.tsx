@@ -16,6 +16,7 @@ import { CommercialRulesPanel, DurationOptions, InvoicePricing, PricingBreakdown
 import { previewSubscription } from "../../features/saas/saas-pricing-preview";
 import SaasPaymentSimulationPanel, { SaasContractHistory } from "./SaasPaymentSimulationPanel";
 const SaasContractsPanel = lazy(() => import("./SaasContractsPanel"));
+const SaasStorageExtensionsCustomer = lazy(() => import("./SaasStorageExtensionsPanel").then(module => ({ default: module.SaasStorageExtensionsCustomer })));
 const SaasCustomerContracts = lazy(() => import("./SaasContractsPanel").then(module => ({ default: module.SaasCustomerContracts })));
 const SaasPlatformAccessPanel = lazy(() => import("./SaasPlatformAccessPanel"));
 const SaasContractRenewalsPanel = lazy(() => import("./SaasContractRenewalsPanel"));
@@ -35,7 +36,7 @@ const SaasServiceBulletin = lazy(() => import("./SaasMaintenancePanel").then(mod
 
 type Run = (action: () => Promise<unknown>, message: string) => Promise<boolean>;
 const eventLabels: Record<string, string> = {
-  PLATFORM_COMPANY_ACCESS_CHANGED: "Accès de l'entreprise modifié", PLATFORM_USER_ACCESS_CHANGED: "Accès utilisateur modifié", CONTRACT_FOLLOWUP_CHANGED: "Suivi contractuel mis à jour",
+  PLATFORM_COMPANY_ACCESS_CHANGED: "Accès de l'entreprise modifié", PLATFORM_USER_ACCESS_CHANGED: "Accès utilisateur modifié", CLIENT_ADMIN_PASSWORD_RESET: "Mot de passe administrateur réinitialisé", CONTRACT_FOLLOWUP_CHANGED: "Suivi contractuel mis à jour",
   MODULE_ACCESS_CHANGED: "Autorisation de module modifiée", LICENSE_TRIAL: "Essai ouvert", LICENSE_SUSPEND: "Licence suspendue", LICENSE_RESUME: "Licence réactivée",
   LICENSE_PLAN_CHANGED: "Offre modifiée par le propriétaire",
   VIP_GRANT: "Accès VIP accordé", VIP_CAPACITY: "Capacité VIP modifiée", VIP_PAUSE: "Accès VIP mis en pause", VIP_RESUME: "Accès VIP réactivé", VIP_END: "Accès VIP terminé",
@@ -452,7 +453,7 @@ function ClientContract({ client, plans, run, busy, owner }: { client: ClientDet
     {owner && <SaasContractHistory clientId={client.id} />}
     {owner && <Suspense fallback={<p className="saas-muted" role="status">Chargement des documents…</p>}><SaasContractsPanel key={client.id} client={client} /></Suspense>}
     <details className="saas-card saas-disclosure"><summary>Journal des opérations commerciales ({client.events.length})</summary>
-      {client.events.map(event => <div className="saas-history-row" key={event.id}><span>{eventLabels[event.action] ?? event.action}{["PLATFORM_COMPANY_ACCESS_CHANGED", "PLATFORM_USER_ACCESS_CHANGED", "CONTRACT_FOLLOWUP_CHANGED"].includes(event.action) && <small className="saas-owner-event-detail">{event.action === "CONTRACT_FOLLOWUP_CHANGED" ? String(event.details.reference ?? "") + " · " + String(event.details.note ?? "") : `${event.details.userName ? String(event.details.userName) + " · " : ""}${event.details.blocked === true ? "Bloqué" : "Blocage levé"} · ${String(event.details.reason ?? "")}`}</small>}{event.action === "MODULE_ACCESS_CHANGED" && <small className="saas-owner-event-detail">{String(event.details.module ?? "")} : {event.details.enabled === true ? "Autorisé" : "Masqué"} · {String(event.details.reason ?? "")}</small>}{event.action === "LICENSE_PLAN_CHANGED" && <PlanChangeHistory details={event.details} />}{event.action.startsWith("VIP_") && <small className="saas-owner-event-detail">{String(event.details.reason ?? "")}</small>}{["PAYMENT_TEST_VOIDED", "BILLING_ARCHIVED", "BILLING_RESTORED"].includes(event.action) && <small className="saas-owner-event-detail">{String(event.details.reference ?? "")} · {String(event.details.reason ?? "")}</small>}</span><small>{dateLabel(event.createdAt)}</small></div>)}</details>
+      {client.events.map(event => <div className="saas-history-row" key={event.id}><span>{eventLabels[event.action] ?? event.action}{["PLATFORM_COMPANY_ACCESS_CHANGED", "PLATFORM_USER_ACCESS_CHANGED", "CONTRACT_FOLLOWUP_CHANGED"].includes(event.action) && <small className="saas-owner-event-detail">{event.action === "CONTRACT_FOLLOWUP_CHANGED" ? String(event.details.reference ?? "") + " · " + String(event.details.note ?? "") : `${event.details.userName ? String(event.details.userName) + " · " : ""}${event.details.blocked === true ? "Bloqué" : "Blocage levé"} · ${String(event.details.reason ?? "")}`}</small>}{event.action === "CLIENT_ADMIN_PASSWORD_RESET" && <small className="saas-owner-event-detail">{String(event.details.userName ?? "")} · {String(event.details.reason ?? "")} · {Number(event.details.revokedSessions ?? 0)} session(s) révoquée(s)</small>}{event.action === "MODULE_ACCESS_CHANGED" && <small className="saas-owner-event-detail">{String(event.details.module ?? "")} : {event.details.enabled === true ? "Autorisé" : "Masqué"} · {String(event.details.reason ?? "")}</small>}{event.action === "LICENSE_PLAN_CHANGED" && <PlanChangeHistory details={event.details} />}{event.action.startsWith("VIP_") && <small className="saas-owner-event-detail">{String(event.details.reason ?? "")}</small>}{["PAYMENT_TEST_VOIDED", "BILLING_ARCHIVED", "BILLING_RESTORED"].includes(event.action) && <small className="saas-owner-event-detail">{String(event.details.reference ?? "")} · {String(event.details.reason ?? "")}</small>}</span><small>{dateLabel(event.createdAt)}</small></div>)}</details>
   </div>;
 }
 
@@ -656,6 +657,7 @@ export default function SaasPage({ standalone = false }: { standalone?: boolean 
             <InvoiceList invoices={currentInvoices} platform={false} orangeMoney={account.data.orangeMoney} paymentInstructions={account.data.paymentInstructions} run={run} busy={busy} />
           </section>}
           {account.data.license.kind !== "VIP" && account.data.selfService && account.data.admin && invoices.isSuccess && <SubscriptionOffers userKey={userKey} invoices={invoices.data} activeUsers={account.data.activeUsers} run={run} busy={busy} />}
+          {account.data.admin && !account.data.operator && <Suspense fallback={<p role="status" className="saas-muted">Chargement du stockage.</p>}><SaasStorageExtensionsCustomer key={`${userKey}:${params.get("storage") === "1"}`} userKey={userKey} focusStorage={params.get("storage") === "1"}/></Suspense>}
           {account.data.admin && <section className="saas-customer-history saas-stack" aria-label="Historique des paiements">
             <div className="saas-section-heading"><h2>Historique des paiements</h2><small>{pastInvoices.length} document(s)</small></div>
             {invoices.isLoading ? <p role="status">Chargement…</p> : invoices.isError ? <div className="saas-card"><p role="alert">Impossible de charger les appels de paiement.</p><button className="saas-secondary" type="button" onClick={() => void invoices.refetch()}>Réessayer</button></div>

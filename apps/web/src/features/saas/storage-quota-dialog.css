@@ -1,0 +1,27 @@
+.rh-storage-quota-dialog {
+  box-sizing: border-box; width: min(460px, calc(100% - 24px)); max-height: calc(100dvh - 24px);
+  padding: 20px; margin: auto; overflow: auto; overscroll-behavior: contain; border: 1px solid #e2e8f0;
+  border-radius: 6px 0 6px 0; background: #fff; color: #172b2a;
+  box-shadow: 0 18px 60px #0f172a40; font-size: .875rem;
+}
+.rh-storage-quota-dialog::backdrop { background: #0f172a80; }
+.rh-storage-quota-dialog header { display: flex; align-items: center; gap: 11px; }
+.rh-storage-quota-dialog header > div { min-width: 0; overflow-wrap: anywhere; }
+.rh-storage-quota-dialog h2 { font-size: 1.05rem; line-height: 1.35; margin: 0 0 3px; }
+.rh-storage-quota-dialog header span { color: #64748b; font-size: .75rem; }
+.rh-storage-quota-dialog .rh-storage-quota-icon { flex: 0 0 40px; height: 40px; display: grid; place-items: center; color: #b91c1c; background: #fef2f2; border-radius: 6px 0 6px 0; }
+.rh-storage-quota-dialog .rh-storage-quota-close { margin-left: auto; flex: 0 0 32px; height: 32px; background: transparent; border: 0; color: #475569; cursor: pointer; display: grid; place-items: center; }
+.rh-storage-quota-dialog p { margin: 15px 0; line-height: 1.55; }
+.rh-storage-quota-meter { padding: 12px; border: 1px solid #fecaca; background: #fff7f7; border-radius: 6px 0 6px 0; }
+.rh-storage-quota-meter div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; color: #991b1b; font-size: .8rem; }
+.rh-storage-quota-meter progress { display: block; width: 100%; height: 9px; margin: 9px 0; border: 0; border-radius: 4px; overflow: hidden; appearance: none; background: #fee2e2; accent-color: #dc2626; }
+.rh-storage-quota-meter progress::-webkit-progress-bar { background: #fee2e2; }
+.rh-storage-quota-meter progress::-webkit-progress-value { background: #dc2626; }
+.rh-storage-quota-meter small, .rh-storage-quota-help { color: #475569; }
+.rh-storage-quota-dialog footer { display: grid; gap: 8px; }
+.rh-storage-quota-dialog footer button { display: flex; justify-content: center; align-items: center; gap: 7px; min-height: 44px; padding: 9px; line-height: 1.3; font: inherit; font-weight: 600; border-radius: 6px 0 6px 0; cursor: pointer; }
+.rh-storage-quota-buy { background: #173d32; color: #fff; border: 1px solid #173d32; }
+.rh-storage-quota-secondary { background: #fff; color: #334155; border: 1px solid #cbd5e1; }
+.rh-storage-quota-dialog button:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.rh-storage-quota-recovery-link { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 10px; border-radius: 6px 0 6px 0; background: #173d32; color: #fff; font-weight: 600; text-decoration: none; font-size: .8rem; }
+@media (max-width: 420px) { .rh-storage-quota-dialog { padding: 14px; } }

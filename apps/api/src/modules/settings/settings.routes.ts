@@ -1,3 +1,4 @@
+import { guardCloudUpload } from "../saas/saas-storage-admission.js";
 import { tenantDocumentMarksRouter } from "./settings-document-marks.js";
 import { isTrustedRequestOrigin } from "../../config/web-origin.js";
 import { Router, type RequestHandler } from "express";
@@ -67,7 +68,7 @@ settingsRouter.post(
   "/branding/logo",
   adminOnly,
   settingsLogoUploadMiddleware,
-  uploadSettingsLogoController,
+  guardCloudUpload(uploadSettingsLogoController, 5 * 1024 ** 2),
 );
 settingsRouter.post(
   "/draft/branding/reset",

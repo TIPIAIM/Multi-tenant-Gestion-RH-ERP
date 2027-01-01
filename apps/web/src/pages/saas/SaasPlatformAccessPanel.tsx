@@ -1,9 +1,10 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, LockKeyhole, LockKeyholeOpen, Search, ShieldCheck, UserRound, X } from "lucide-react";
+import { Building2, KeyRound, LockKeyhole, LockKeyholeOpen, Search, ShieldCheck, UserRound, X } from "lucide-react";
 import { useAuth } from "../../features/auth/auth.context";
 import { dateLabel, saasGet, saasPost, type ClientDetail } from "../../features/saas/saas-api";
 import { CrmIcon, CrmPageNav } from "./SaasCrmUi";
+import SaasClientPasswordReset from "./SaasClientPasswordReset";
 import "./saas-owner-controls.css";
 
 type Access = { blocked: boolean; revision: number };
@@ -19,6 +20,7 @@ export default function SaasPlatformAccessPanel({ client }: { client: ClientDeta
   const { user } = useAuth(), queryClient = useQueryClient();
   const [open, setOpen] = useState(false), [search, setSearch] = useState(""), [q, setQ] = useState(""), [filter, setFilter] = useState<Filter>("ALL"), [page, setPage] = useState(1);
   const [change, setChange] = useState<Change | null>(null), [reason, setReason] = useState(""), [confirm, setConfirm] = useState(false), [busy, setBusy] = useState(false);
+  const [resetAccount, setResetAccount] = useState<Account | null>(null);
   const [notice, setNotice] = useState<{ error: boolean; text: string } | null>(null), lock = useRef(false);
   const path = `/platform/access/${client.id}`, prefix = ["saas", "platform-access", user?.tenantId, user?.id, client.id] as const;
   const list = useQuery({ queryKey: [...prefix, page, q, filter], queryFn: ({ signal }) => saasGet<Data>(`${path}?page=${page}&q=${encodeURIComponent(q)}&state=${filter}`, signal), enabled: open, retry: false, staleTime: 10_000 });
@@ -44,8 +46,9 @@ export default function SaasPlatformAccessPanel({ client }: { client: ClientDeta
         <div className="saas-section-heading"><h3>Utilisateurs de l'entreprise</h3><span className="saas-badge">{list.data?.blockedUsers ?? 0} bloqué(s)</span></div>
         {company.blocked && <small role="status">Le blocage général prévaut sur les autorisations individuelles.</small>}
         <form className="saas-owner-filters" onSubmit={event => { event.preventDefault(); setQ(search.trim()); setPage(1); }}><label>Accès<select value={filter} onChange={event => { setFilter(event.target.value as Filter); setPage(1); }}><option value="ALL">Tous</option><option value="BLOCKED">Bloqués par le propriétaire</option><option value="ALLOWED">Comptes actifs non bloqués</option><option value="INACTIVE">Inactifs côté RH</option></select></label><label>Rechercher<input maxLength={80} placeholder="Nom ou e-mail" value={search} onChange={event => setSearch(event.target.value)} /></label><button type="submit" className="saas-icon-btn" title="Rechercher" aria-label="Rechercher"><Search size={16} aria-hidden="true" /></button></form>
-        {!list.data?.items.length ? <small>Aucun utilisateur correspondant.</small> : list.data.items.map(account => <article key={account.id} className="saas-owner-row"><div className="saas-access-copy"><UserRound size={17} aria-hidden="true" /><div><strong>{account.fullName}</strong><small>{account.email} · {roleLabels[account.role] ?? account.role}</small><small>Dernière connexion : {dateLabel(account.lastLoginAt)}</small></div></div><div className="saas-owner-row-side"><span className={`saas-badge ${account.blocked || company.blocked ? "saas-owner-danger" : !account.isActive ? "saas-owner-neutral" : "saas-owner-ok"}`}>{account.blocked ? "Bloqué par le propriétaire" : !account.isActive ? "Inactif côté RH" : company.blocked ? "Entreprise bloquée" : "Non bloqué"}</span><CrmIcon icon={account.blocked ? LockKeyholeOpen : LockKeyhole} label={account.blocked ? `Lever le blocage de ${account.fullName}` : `Bloquer ${account.fullName}`} disabled={busy || company.status === "ARCHIVED"} onClick={() => prepare("user", account, account.fullName)} /></div></article>)}
+        {!list.data?.items.length ? <small>Aucun utilisateur correspondant.</small> : list.data.items.map(account => <article key={account.id} className="saas-owner-row"><div className="saas-access-copy"><UserRound size={17} aria-hidden="true" /><div><strong>{account.fullName}</strong><small>{account.email} · {roleLabels[account.role] ?? account.role}</small><small>Dernière connexion : {dateLabel(account.lastLoginAt)}</small></div></div><div className="saas-owner-row-side"><span className={`saas-badge ${account.blocked || company.blocked ? "saas-owner-danger" : !account.isActive ? "saas-owner-neutral" : "saas-owner-ok"}`}>{account.blocked ? "Bloqué par le propriétaire" : !account.isActive ? "Inactif côté RH" : company.blocked ? "Entreprise bloquée" : "Non bloqué"}</span>{account.role === "TENANT_ADMIN" && <CrmIcon icon={KeyRound} label={`Réinitialiser le mot de passe de ${account.fullName}`} disabled={busy || !account.isActive || account.blocked || company.blocked || company.status !== "ACTIVE"} onClick={() => { clear(); setNotice(null); setResetAccount(account); }} />}<CrmIcon icon={account.blocked ? LockKeyholeOpen : LockKeyhole} label={account.blocked ? `Lever le blocage de ${account.fullName}` : `Bloquer ${account.fullName}`} disabled={busy || company.status === "ARCHIVED"} onClick={() => prepare("user", account, account.fullName)} /></div></article>)}
         {list.data && <CrmPageNav page={page} total={list.data.total} limit={list.data.limit} change={setPage} />}
+        {resetAccount && user && <SaasClientPasswordReset company={company} account={resetAccount} ownerKey={`${user.tenantId}:${user.id}`} onClose={() => setResetAccount(null)} onSuccess={() => { setNotice({ error: false, text: "Mot de passe provisoire généré. Changement obligatoire à la prochaine connexion." }); void queryClient.invalidateQueries({ queryKey: prefix }); void queryClient.invalidateQueries({ queryKey: ["saas", "client"] }); }} />}
       </>}
     </div>}</details>;
 }

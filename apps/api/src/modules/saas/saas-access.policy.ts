@@ -1,8 +1,15 @@
 import { z } from "zod";
 import { AppError } from "../../core/errors/app-error.js";
+import { existingPasswordSchema } from "../auth/password-policy.js";
 
 export const accessId = z.string().regex(/^[a-f\d]{24}$/i);
 export const accessChangeSchema = z.object({ blocked: z.boolean(), revision: z.number().int().min(0), reason: z.string().trim().min(3).max(250), confirm: z.literal(true) }).strict();
+export const clientPasswordResetSchema = z.object({
+  password: existingPasswordSchema,
+  code: z.string().trim().min(1).max(32).optional(),
+  reason: z.string().trim().min(3).max(250),
+  confirm: z.literal(true),
+}).strict();
 export const accessUsersSchema = z.object({ q: z.string().trim().max(80).default(""), page: z.coerce.number().int().min(1).max(1000).default(1), state: z.enum(["ALL", "BLOCKED", "ALLOWED", "INACTIVE"]).default("ALL") }).strict();
 export type PlatformAccess = { saasAccessBlocked?: boolean; saasAccessRevision?: number };
 export const accessState = (value: PlatformAccess) => ({ blocked: value.saasAccessBlocked === true, revision: value.saasAccessRevision ?? 0 });

@@ -1,6 +1,8 @@
 import mongoose, { Schema, Types } from "mongoose";
 import { Readable } from "node:stream";
 import { AppError } from "../../core/errors/app-error.js";
+import { withStorageAdmission } from "./saas-storage-admission.js";
+import { cloudFileDemand, databaseFileDemand } from "./saas-storage-admission.policy.js";
 import { encryptionKey } from "../backups/backup.crypto.js";
 import { BackupArchive, BackupLease } from "../backups/backup.model.js";
 import { safeName } from "../files/files.rules.js";
@@ -159,15 +161,18 @@ export async function changeCompanyFile(tenant: Scope, key: string, actor: strin
       const data = await collect(await storageVaultIO.open(original, tenant));
       if (data.length !== original.bytes) throw conflict();
       const latest = await storageVaultIO.current(original, tenant); if (!latest || !sameAsset(original, latest)) throw conflict();
-      const hash = contentHash(data), encoded = sealPiece(data, tenant.id, key, encryption), fileId = new Types.ObjectId(), store = storageVaultIO.bucket();
-      let committed = false;
-      try {
-        const stream = store.openUploadStreamWithId(fileId, "piece.rharchive", { metadata: { tenantId: tenant.id, vaultKey: key } });
-        await new Promise<void>((resolve, reject) => { stream.once("finish", resolve); stream.once("error", reject); stream.end(encoded); });
-        const check = await collect(store.openDownloadStream(fileId), VAULT_MAX_FILE_BYTES + 128);
-        if (contentHash(unsealPiece(check, tenant.id, key, encryption)) !== hash) throw unavailable();
-        await saveRow(tenant, original, actor, row, { state: row?.state ?? "ACTIVE", fileId, copyBytes: encoded.length, hash, copiedAt: new Date() }); committed = true;
-      } catch (error) { if (!committed) await store.delete(fileId).catch(() => {}); throw error; }
+      const hash = contentHash(data), encoded = sealPiece(data, tenant.id, key, encryption);
+      await withStorageAdmission(tenant.id, databaseFileDemand([encoded.length]), async () => {
+        const fileId = new Types.ObjectId(), store = storageVaultIO.bucket();
+        let committed = false;
+        try {
+          const stream = store.openUploadStreamWithId(fileId, "piece.rharchive", { metadata: { tenantId: tenant.id, vaultKey: key } });
+          await new Promise<void>((resolve, reject) => { stream.once("finish", resolve); stream.once("error", reject); stream.end(encoded); });
+          const check = await collect(store.openDownloadStream(fileId), VAULT_MAX_FILE_BYTES + 128);
+          if (contentHash(unsealPiece(check, tenant.id, key, encryption)) !== hash) throw unavailable();
+          await saveRow(tenant, original, actor, row, { state: row?.state ?? "ACTIVE", fileId, copyBytes: encoded.length, hash, copiedAt: new Date() }); committed = true;
+        } catch (error) { if (!committed) await store.delete(fileId).catch(() => {}); throw error; }
+      });
     } else if (action === "delete") {
       if (!row || !original) throw missing();
       if (!recognizedPath(original)) throw new AppError("Cette pièce doit être administrée par son module d'origine.", 409, "VAULT_PROTECTED");
@@ -192,9 +197,12 @@ export async function changeCompanyFile(tenant: Scope, key: string, actor: strin
         await saveRow(tenant, original, actor, row, { state: "ACTIVE" });
       }
       else {
-        const data = await readBackup(tenant, row); const restored = await storageVaultIO.upload(asset, tenant, data);
-        const verified = await collect(await storageVaultIO.open(restored, tenant)); if (contentHash(verified) !== row.hash) throw unavailable();
-        await saveRow(tenant, restored, actor, row, { state: "ACTIVE" });
+          const data = await readBackup(tenant, row);
+          await withStorageAdmission(tenant.id, cloudFileDemand([data.length]), async () => {
+            const restored = await storageVaultIO.upload(asset, tenant, data);
+            const verified = await collect(await storageVaultIO.open(restored, tenant)); if (contentHash(verified) !== row.hash) throw unavailable();
+            await saveRow(tenant, restored, actor, row, { state: "ACTIVE" });
+          });
       }
     }
     await event(tenant, actor, `${action.toUpperCase()}_COMPLETED`, key);

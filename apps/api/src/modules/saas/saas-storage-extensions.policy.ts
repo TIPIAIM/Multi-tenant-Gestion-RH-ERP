@@ -15,7 +15,7 @@ export const extensionGrantSchema = z.object({ tenantId: extensionId, ...capacit
   .refine(v => v.mongoMiB + v.cloudMiB > 0, "Précisez au moins un volume supplémentaire.");
 export const extensionCancelSchema = z.object({ revision, reason: z.string().trim().min(5).max(300) }).strict();
 export const extensionConfirmSchema = z.object({ revision, reference: z.string().trim().min(3).max(120), amountGnf: z.number().int().positive(), paymentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), verified: z.literal(true) }).strict();
-export const extensionListSchema = z.object({ page: z.coerce.number().int().min(1).max(10000).default(1), status: z.enum(["PENDING", "DECLARED", "PAID", "GRANTED", "CANCELLED"]).optional(), tenantId: extensionId.optional() }).strict();
+export const extensionListSchema = z.object({ page: z.coerce.number().int().min(1).max(10000).default(1), status: z.enum(["PENDING", "DECLARED", "PAID", "GRANTED", "CANCELLED"]).optional(), tenantId: extensionId.optional(), q: z.string().trim().max(80).default("") }).strict();
 export const extensionPaymentSchema = z.object({ revision, method: z.enum(["MOBILE_MONEY", "BANK_TRANSFER"]), provider: z.string().trim().min(2).max(80), reference: z.string().trim().min(3).max(120), paymentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), amountGnf: z.number().int().positive() }).strict();
 
 export function extensionAmounts(priceHtGnf: number) {

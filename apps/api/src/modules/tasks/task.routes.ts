@@ -1,3 +1,4 @@
+import { guardCloudUpload } from "../saas/saas-storage-admission.js";
 import { taskNotificationRouter } from "./task-notifications.js";
 import { requireTenantFeature } from "../../middlewares/feature.middleware.js";
 import { Router } from "express";
@@ -61,7 +62,7 @@ taskRouter.patch(
 taskRouter.post(
   "/:id/kpis/:kpiId/file",
   uploadTaskKpiFileMiddleware,
-  uploadTaskKpiFileController,
+  guardCloudUpload(uploadTaskKpiFileController),
 );
 
 taskRouter.get(

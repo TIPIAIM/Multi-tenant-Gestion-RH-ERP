@@ -47,6 +47,7 @@ export type ExportJob = {
   downloaded: number;
   failed: number;
   message: string;
+  errorCode?: string;
   expiresAt: string;
   parts: { id: string; name: string; bytes: number }[];
 };

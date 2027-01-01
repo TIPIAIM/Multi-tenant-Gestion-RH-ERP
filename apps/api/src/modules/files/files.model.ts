@@ -52,6 +52,7 @@ export interface Export {
   parts: ExportPart[];
   selectedKeys?: string[];
   message: string;
+  errorCode?: string;
   heartbeatAt: Date;
   expiresAt: Date;
   createdAt: Date;
@@ -133,6 +134,7 @@ const exportsSchema = new Schema<Export>(
       default: [],
     },
     message: String,
+      errorCode: String,
     heartbeatAt: Date,
     expiresAt: Date,
   },

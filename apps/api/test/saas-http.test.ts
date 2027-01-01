@@ -19,6 +19,7 @@ const { UserModel } = await import("../src/modules/users/user.model.js");
 const { AuthSessionModel } = await import("../src/modules/auth/auth-session.model.js");
 const { issueAuthTokens } = await import("../src/modules/auth/auth.tokens.js");
 const { SaasPlanModel, SaasBillingModel, SaasEventModel } = await import("../src/modules/saas/saas.models.js");
+const { StorageExtensionOrderModel, SaasPaymentReferenceModel } = await import("../src/modules/saas/saas-storage-extensions.model.js");
 const { SaasPaymentSimulationModel } = await import("../src/modules/saas/saas-payment-simulation.js");
 const { calculateSubscription } = await import("../src/modules/saas/saas-pricing.js");
 const { SaasCommercialSettingsModel } = await import("../src/modules/saas/saas-commercial-settings.js");
@@ -46,6 +47,18 @@ test("SaaS HTTP: tenant isolation, restricted owner, declaration does not renew,
   const sessions = accounts.map((account, index) => ({ _id: oid(String(6 + index)), tenantId: account.tenantId, userId: account._id }));
   const oldOperators = process.env.SAAS_OPERATOR_ACCOUNTS;
   const oldSelfService = process.env.SAAS_ENABLE_SELF_SERVICE;
+  // The shared payment-reference registry covers both subscriptions and storage.
+  const reservedReferences = new Set<string>();
+  let extensionPaymentUsed = false;
+  t.mock.method(StorageExtensionOrderModel, "exists", () => query(extensionPaymentUsed ? { _id: oid("e") } : null));
+  t.mock.method(SaasPaymentReferenceModel, "create", async (rows: { _id: string; kind: string }[]) => {
+    for (const row of rows) {
+      assert.equal(row.kind, "SUBSCRIPTION");
+      if (reservedReferences.has(row._id)) throw Object.assign(new Error("duplicate reference"), { code: 11000 });
+      reservedReferences.add(row._id);
+    }
+    return rows;
+  });
   process.env.SAAS_OPERATOR_ACCOUNTS = `${a._id}:${adminA._id}`;
   process.env.SAAS_ENABLE_SELF_SERVICE = "true";
   t.after(() => { if (oldOperators === undefined) delete process.env.SAAS_OPERATOR_ACCOUNTS; else process.env.SAAS_OPERATOR_ACCOUNTS = oldOperators; });
@@ -402,6 +415,11 @@ test("SaaS HTTP: tenant isolation, restricted owner, declaration does not renew,
   assert.equal(response.status, 409); await response.text();
   assert.equal(row.status, "DECLARED");
   paymentExists.mock.restore();
+  extensionPaymentUsed = true;
+  response = await post(`/saas/platform/invoices/${row._id}/confirm`, adminA, confirmation);
+  assert.equal(response.status, 409); await response.text();
+  assert.equal(row.status, "DECLARED");
+  extensionPaymentUsed = false;
   response = await post(`/saas/platform/invoices/${row._id}/confirm`, adminA, confirmation);
   assert.equal(response.status, 200); await response.text();
   assert.equal(row.paymentReference, "OM-TEST-2026");

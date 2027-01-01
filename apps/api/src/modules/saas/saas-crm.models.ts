@@ -12,7 +12,7 @@ export interface Relationship {
   companyName: string; contactName?: string; email?: string; phone?: string;
   source: typeof prospectSources[number]; stage: typeof prospectStages[number];
   tenantId?: Types.ObjectId; relation: typeof relationshipStates[number]; relationReason?: string; relationChangedAt?: Date; lostReason?: string;
-  nextFollowUpAt?: Date | null; lastActivityAt: Date; revision: number; createdBy: Types.ObjectId; createdAt: Date; updatedAt: Date;
+  nextFollowUpAt?: Date | null; lastActivityAt: Date; revision: number; createdBy?: Types.ObjectId; publicSubmission?: boolean; createdAt: Date; updatedAt: Date;
 }
 const relationshipSchema = new Schema<Relationship>({
   companyName: { type: String, required: true, maxlength: 180, trim: true },
@@ -21,7 +21,8 @@ const relationshipSchema = new Schema<Relationship>({
   tenantId: { type: Schema.Types.ObjectId }, relation: { type: String, enum: [...relationshipStates], default: "NORMAL", required: true },
   relationReason: { type: String, maxlength: 500 }, relationChangedAt: Date, lostReason: { type: String, maxlength: 500 },
   nextFollowUpAt: Date, lastActivityAt: { type: Date, required: true }, revision: { type: Number, required: true, default: 0, min: 0 },
-  createdBy: { type: Schema.Types.ObjectId, required: true },
+  publicSubmission: { type: Boolean, default: false },
+  createdBy: { type: Schema.Types.ObjectId, required: function (this: Relationship) { return !this.publicSubmission; } },
 }, { timestamps: true, versionKey: false });
 relationshipSchema.index({ tenantId: 1 }, { unique: true, partialFilterExpression: { tenantId: { $type: "objectId" } } });
 relationshipSchema.index({ stage: 1, updatedAt: -1, _id: -1 });
@@ -30,9 +31,9 @@ relationshipSchema.index({ stage: 1, relation: 1 });
 relationshipSchema.index({ updatedAt: -1, _id: -1 });
 export const SaasRelationshipModel = (mongoose.models.SaasRelationship as Model<Relationship> | undefined) ?? mongoose.model<Relationship>("SaasRelationship", relationshipSchema);
 
-export interface RelationshipActivity { relationshipId: Types.ObjectId; kind: typeof activityKinds[number]; description: string; actorId: Types.ObjectId; createdAt: Date }
+export interface RelationshipActivity { relationshipId: Types.ObjectId; kind: typeof activityKinds[number]; description: string; actorId?: Types.ObjectId; publicSubmission?: boolean; createdAt: Date }
 const activitySchema = new Schema<RelationshipActivity>({ relationshipId: { type: Schema.Types.ObjectId, required: true },
-  kind: { type: String, enum: [...activityKinds], required: true }, description: { type: String, required: true, maxlength: 1500 }, actorId: { type: Schema.Types.ObjectId, required: true },
+  kind: { type: String, enum: [...activityKinds], required: true }, description: { type: String, required: true, maxlength: 1500 }, publicSubmission: { type: Boolean, default: false }, actorId: { type: Schema.Types.ObjectId, required: function (this: RelationshipActivity) { return !this.publicSubmission; } },
 }, { timestamps: { createdAt: true, updatedAt: false }, versionKey: false });
 activitySchema.index({ relationshipId: 1, createdAt: -1, _id: -1 });
 export const SaasRelationshipActivityModel = (mongoose.models.SaasRelationshipActivity as Model<RelationshipActivity> | undefined) ?? mongoose.model<RelationshipActivity>("SaasRelationshipActivity", activitySchema);
