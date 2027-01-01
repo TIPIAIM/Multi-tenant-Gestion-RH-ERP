@@ -1,0 +1,12 @@
+/* Platform identity, not tenant branding. Consumers opt in by scope. */
+:root {
+  --rh-identity-bg: #092d26;
+  --rh-identity-panel: #10372e;
+  --rh-identity-raised: #194638;
+  --rh-identity-field: #0b3028;
+  --rh-identity-accent: #c6e88d;
+  --rh-identity-ink: #eff7ee;
+  --rh-identity-muted: #b9d3c3;
+  --rh-identity-divider: #39604f;
+  --rh-identity-radius: 6px 0 6px 0;
+}

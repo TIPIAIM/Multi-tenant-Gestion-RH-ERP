@@ -17,9 +17,8 @@ const format = new Intl.NumberFormat("fr-FR");
 
 export default function LandingPricing({ plans }: { plans: PublicPlan[] }) {
   return <div className="rh-price-grid" data-plan-count={plans.length}>
-    {plans.map((plan, index) => {
-      const highlighted = index === 1 && plans.length > 1;
-      return <article className={`rh-price-card${highlighted ? " rh-price-highlight" : ""}`} key={plan.id}>
+    {plans.map(plan => {
+      return <article className="rh-price-card" key={plan.id}>
         <div className="rh-price-top"><span className="rh-module-icon"><Building2 size={22}/></span><h3>{plan.name}</h3>{plan.description && <p>{plan.description}</p>}</div>
         <div className="rh-price"><strong>{format.format(plan.monthlyPriceGnf)}</strong><span>GNF <small>/ mois HT</small></span></div>
         <ul className="rh-plan-benefits">
@@ -36,7 +35,7 @@ export default function LandingPricing({ plans }: { plans: PublicPlan[] }) {
             </div>)}
           </div>
         </div>
-        <Link to="/register" className={`rh-landing-btn ${highlighted ? "rh-landing-btn-primary" : "rh-landing-btn-light"}`}>Créer mon entreprise<ArrowRight size={16}/></Link>
+        <Link to="/register" className="rh-landing-btn rh-landing-btn-light">Créer mon entreprise<ArrowRight size={16}/></Link>
       </article>;
     })}
   </div>;

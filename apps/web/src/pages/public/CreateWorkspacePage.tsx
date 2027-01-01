@@ -13,12 +13,14 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  Circle,
   CircleAlert,
   Eye,
   EyeOff,
   KeyRound,
   LoaderCircle,
   LockKeyhole,
+  LogIn,
   Mail,
   MapPin,
   Palette,
@@ -36,7 +38,11 @@ import type {
   SelfRegisterTenantResult,
   TenantSlugAvailability,
 } from "../../features/tenant-registration/tenant-registration.types";
+import mascotLogo from "../../assets/plateforme-rh-mascotte.webp";
+import WorkspaceConfirmation from "./WorkspaceConfirmation";
 import "./create-workspace-page.css";
+import "./create-workspace-theme.css";
+import "./create-workspace-compact.css";
 
 const initialForm: SelfRegisterTenantInput = {
   organization: {
@@ -94,6 +100,15 @@ function passwordChecks(password: string) {
     { label: "Au moins un chiffre", valid: /\d/.test(password) },
     { label: "Au moins un caractère spécial", valid: /[^A-Za-z0-9]/.test(password) },
   ];
+}
+
+function WorkspaceBrand() {
+  return (
+    <div className="workspace-brand-identity">
+      <span className="workspace-brand-mark" aria-hidden="true"><img src={mascotLogo} alt="" width={640} height={640} /></span>
+      <span>RH Plateforme</span>
+    </div>
+  );
 }
 
 export default function CreateWorkspacePage() {
@@ -208,47 +223,18 @@ export default function CreateWorkspacePage() {
   }
 
   if (created) {
-    return (
-      <main className="workspace-registration-page">
-        <div className="workspace-registration-success">
-          <div className="workspace-success-icon"><CheckCircle2 size={34} /></div>
-          <span className="workspace-kicker">ESPACE CRÉÉ AVEC SUCCÈS</span>
-          <h1>{created.tenant.name} est prêt.</h1>
-          <p>
-            Le compte administrateur principal a été créé et votre session sécurisée est déjà ouverte.
-            Vous pouvez maintenant compléter la configuration et inviter votre équipe.
-          </p>
-          <div className="workspace-success-summary">
-            <div><span>Espace</span><strong>{created.tenant.slug}</strong></div>
-            <div><span>Administrateur</span><strong>{created.administrator.email}</strong></div>
-            <div><span>Rôle initial</span><strong>Administrateur du tenant</strong></div>
-          </div>
-          <button
-            type="button"
-            className="workspace-primary-button"
-            onClick={() => window.location.assign(created.onboarding.nextStep === "SUBSCRIPTION" ? "/abonnement" : "/dashboard")}
-          >
-            {created.onboarding.nextStep === "SUBSCRIPTION" ? "Consulter mon abonnement" : "Ouvrir mon tableau de bord"} <ArrowRight size={18} />
-          </button>
-          <small>
-            La configuration premium du tenant sera initialisée lors du premier accès au Centre d’administration.
-          </small>
-        </div>
-      </main>
-    );
+    return <WorkspaceConfirmation created={created} brand={<WorkspaceBrand />} />;
   }
 
   return (
     <main className="workspace-registration-page">
       <section className="workspace-registration-shell">
         <aside className="workspace-registration-aside">
-          <div className="workspace-brand-mark">FR</div>
-          <div>
-            <span className="workspace-kicker">RH · MULTI-TENANT</span>
-            <h1>Créez votre espace RH sécurisé.</h1>
+          <WorkspaceBrand />
+          <div className="workspace-registration-intro">
+            <h1>Créez votre espace RH <em>sécurisé.</em></h1>
             <p>
-              Une organisation, ses données, ses règles, son identité visuelle et ses utilisateurs :
-              chaque tenant reste isolé dès sa création.
+              Un espace dédié à votre organisation, avec vos données, vos équipes et votre identité visuelle.
             </p>
           </div>
 
@@ -272,39 +258,36 @@ export default function CreateWorkspacePage() {
         </aside>
 
         <section className="workspace-registration-card">
-          <Link to="/" className="workspace-public-home"><ArrowLeft size={15} /> Accueil</Link>
           <header className="workspace-registration-header">
+            <Link to="/" className="workspace-public-home" aria-label="Retour à l'accueil" title="Accueil"><ArrowLeft size={20} aria-hidden="true" /></Link>
             <div>
-              <span>CRÉATION D’ESPACE</span>
               <h2>{step === 1 ? "Votre organisation" : step === 2 ? "Compte administrateur" : "Vérification finale"}</h2>
             </div>
-            <button type="button" className="workspace-login-link" onClick={() => navigate("/login")}>Se connecter</button>
+            <button type="button" className="workspace-login-link" aria-label="Se connecter" title="Se connecter" onClick={() => navigate("/login")}><LogIn size={18} aria-hidden="true" /><span>Se connecter</span></button>
           </header>
 
-          <div className="workspace-stepper">
+          <div className="workspace-stepper" role="group" aria-label="Étapes de création">
             {[1, 2, 3].map((item) => (
-              <div key={item} className={item <= step ? "active" : ""}>
-                <span>{item < step ? <Check size={15} /> : item}</span>
+              <div key={item} className={item <= step ? "active" : ""} data-step-state={item < step ? "complete" : item === step ? "current" : "upcoming"} aria-current={item === step ? "step" : undefined}>
+                <span aria-hidden="true">{item < step ? <Check size={17} /> : item === 1 ? <Building2 size={18} /> : item === 2 ? <UserRound size={18} /> : <ShieldCheck size={18} />}</span>
                 <small>{item === 1 ? "Organisation" : item === 2 ? "Administrateur" : "Validation"}</small>
               </div>
             ))}
           </div>
 
-          <form onSubmit={submit}>
+          <form className="workspace-registration-form" onSubmit={submit}>
             {step === 1 && (
-              <div className="workspace-form-section">
-                <div className="workspace-form-grid two-columns">
-                  <label>
+              <div className="workspace-form-section" data-step="organization">
+                <div className="workspace-organization-fields">
+                  <label className="workspace-field-name">
                     <span>Nom usuel *</span>
                     <div className="workspace-input"><Building2 size={18} /><input value={form.organization.name} onChange={(e) => updateOrganization("name", e.target.value)} placeholder="Ex. Horizon Consulting" autoFocus /></div>
                   </label>
-                  <label>
+                  <label className="workspace-field-legal">
                     <span>Dénomination légale *</span>
                     <div className="workspace-input"><Building2 size={18} /><input value={form.organization.legalName} onChange={(e) => updateOrganization("legalName", e.target.value)} placeholder="Ex. Horizon Consulting SARL" /></div>
                   </label>
-                </div>
-
-                <label>
+                <label className="workspace-field-slug">
                   <span>Identifiant de l’espace *</span>
                   <div className={`workspace-input workspace-slug-input ${slugStatus?.available ? "available" : slugStatus && !slugStatus.available ? "unavailable" : ""}`}>
                     <span className="workspace-slug-prefix"> rh /</span>
@@ -324,24 +307,20 @@ export default function CreateWorkspacePage() {
                         ? "Cet identifiant est réservé."
                         : slugStatus?.reason === "ALREADY_USED"
                           ? "Cet identifiant est déjà utilisé."
-                          : "Il sera utilisé pour identifier votre organisation dans la plateforme."}
+                          : "Identifiant unique de votre espace."}
                   </small>
                 </label>
 
-                <div className="workspace-form-grid two-columns">
-                  <label>
+                  <label className="workspace-field-phone">
                     <span>Téléphone</span>
                     <div className="workspace-input"><Phone size={18} /><input value={form.organization.contactPhone ?? ""} onChange={(e) => updateOrganization("contactPhone", e.target.value)} placeholder="+224 ..." /></div>
                   </label>
-                  <label>
+                  <label className="workspace-field-address">
                     <span>Adresse</span>
                     <div className="workspace-input"><MapPin size={18} /><input value={form.organization.address ?? ""} onChange={(e) => updateOrganization("address", e.target.value)} placeholder="Ville, quartier, pays" /></div>
                   </label>
-                </div>
-
-                <div className="workspace-form-grid two-columns">
-                  <label><span>NIF (facultatif)</span><div className="workspace-input"><BadgeCheck size={16} /><input maxLength={80} value={form.organization.taxIdentifier ?? ""} onChange={e => updateOrganization("taxIdentifier", e.target.value)} placeholder="Identifiant fiscal" /></div></label>
-                  <label><span>RCCM (facultatif)</span><div className="workspace-input"><Building2 size={16} /><input maxLength={80} value={form.organization.registrationNumber ?? ""} onChange={e => updateOrganization("registrationNumber", e.target.value)} placeholder="Numéro d'immatriculation" /></div></label>
+                  <label className="workspace-field-nif"><span>NIF (facultatif)</span><div className="workspace-input"><BadgeCheck size={16} /><input maxLength={80} value={form.organization.taxIdentifier ?? ""} onChange={e => updateOrganization("taxIdentifier", e.target.value)} placeholder="Identifiant fiscal" /></div></label>
+                  <label className="workspace-field-rccm"><span>RCCM (facultatif)</span><div className="workspace-input"><Building2 size={16} /><input maxLength={80} value={form.organization.registrationNumber ?? ""} onChange={e => updateOrganization("registrationNumber", e.target.value)} placeholder="Numéro d'immatriculation" /></div></label>
                 </div>
                 <div className="workspace-branding-mini">
                   <div><Palette size={18} /><div><strong>Identité visuelle initiale</strong><span>Modifiable ensuite dans Configuration.</span></div></div>
@@ -355,21 +334,22 @@ export default function CreateWorkspacePage() {
             )}
 
             {step === 2 && (
-              <div className="workspace-form-section">
+              <div className="workspace-form-section" data-step="administrator">
                 <div className="workspace-admin-note">
                   <ShieldCheck size={21} />
-                  <div><strong>Compte propriétaire de l’espace</strong><span>Ce premier utilisateur recevra le rôle TENANT_ADMIN et pourra ensuite créer les autres comptes.</span></div>
+                  <div><strong>Compte propriétaire de l'espace</strong><span>Administrateur principal : il pourra créer les comptes de son organisation.</span></div>
                 </div>
 
-                <label>
-                  <span>Nom complet *</span>
-                  <div className="workspace-input"><UserRound size={18} /><input value={form.administrator.fullName} onChange={(e) => updateAdministrator("fullName", e.target.value)} placeholder="Nom et prénom" autoFocus /></div>
-                </label>
-
-                <label>
-                  <span>E-mail professionnel *</span>
-                  <div className="workspace-input"><Mail size={18} /><input type="email" value={form.administrator.email} onChange={(e) => updateAdministrator("email", e.target.value)} placeholder="admin@organisation.com" /></div>
-                </label>
+                <div className="workspace-form-grid two-columns">
+                  <label>
+                    <span>Nom complet *</span>
+                    <div className="workspace-input"><UserRound size={18} /><input value={form.administrator.fullName} onChange={(e) => updateAdministrator("fullName", e.target.value)} placeholder="Nom et prénom" autoFocus /></div>
+                  </label>
+                  <label>
+                    <span>E-mail professionnel *</span>
+                    <div className="workspace-input"><Mail size={18} /><input type="email" value={form.administrator.email} onChange={(e) => updateAdministrator("email", e.target.value)} placeholder="admin@organisation.com" /></div>
+                  </label>
+                </div>
 
                 <div className="workspace-form-grid two-columns">
                   <label>
@@ -383,13 +363,13 @@ export default function CreateWorkspacePage() {
                 </div>
 
                 <div className="workspace-password-checks">
-                  {checks.map((item) => <span key={item.label} className={item.valid ? "valid" : ""}><Check size={14} /> {item.label}</span>)}
+                  {checks.map((item) => <span key={item.label} className={item.valid ? "valid" : ""}>{item.valid ? <CheckCircle2 size={15} aria-hidden="true" /> : <Circle size={15} aria-hidden="true" />} {item.label}</span>)}
                 </div>
               </div>
             )}
 
             {step === 3 && (
-              <div className="workspace-form-section">
+              <div className="workspace-form-section" data-step="validation">
                 <div className="workspace-review-card">
                   <header><Building2 size={20} /><div><strong>{form.organization.name}</strong><span>{form.organization.legalName}</span></div></header>
                   <dl>
@@ -402,7 +382,7 @@ export default function CreateWorkspacePage() {
 
                 <div className="workspace-security-card">
                   <ShieldCheck size={21} />
-                  <div><strong>Isolation multi-tenant dès la création</strong><span>L’organisation et son administrateur sont liés au même tenant. Les modules existants continueront d’appliquer tenantId et les contrôles de périmètre.</span></div>
+                  <div><strong>Un espace sécurisé et indépendant</strong><span>Les données et les comptes de votre organisation restent isolés des autres entreprises.</span></div>
                 </div>
 
                 <label className="workspace-terms-row">
@@ -435,7 +415,7 @@ export default function CreateWorkspacePage() {
                 </button>
               ) : (
                 <button type="submit" className="workspace-primary-button" disabled={submitting || !form.termsAccepted}>
-                  {submitting ? <><LoaderCircle size={18} className="is-spinning" /> Création sécurisée...</> : <>Créer mon espace</>}
+                  {submitting ? <><LoaderCircle size={18} className="is-spinning" /> Création sécurisée...</> : <>Créer mon espace <CheckCircle2 size={17} aria-hidden="true" /></>}
                 </button>
               )}
             </footer>

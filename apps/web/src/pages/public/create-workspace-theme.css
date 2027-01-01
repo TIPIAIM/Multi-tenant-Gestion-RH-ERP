@@ -1,0 +1,156 @@
+/* Public registration and its completion page: mirror the public landing
+   palette, without altering the organisation's own branding inputs. */
+:root:root .workspace-registration-page {
+  --wr-u: 1px;
+  --wr-green: var(--rh-identity-accent);
+  --wr-dark: var(--rh-identity-bg);
+  --wr-ink: var(--rh-identity-ink);
+  --wr-muted: var(--rh-identity-muted);
+  --wr-border: var(--rh-identity-divider);
+  --wr-field: var(--rh-identity-field);
+  --wr-red: #ffc1b3;
+  --wr-gold: var(--wr-green);
+  --ui-radius: 6px 0 6px 0;
+  --ui-control-height: calc(46 * var(--wr-u));
+  --ui-icon-target: calc(44 * var(--wr-u));
+  --ui-action-glyph: calc(18 * var(--wr-u));
+  --ui-field-font: calc(15 * var(--wr-u));
+  --ui-font-label: calc(13 * var(--wr-u));
+  --ui-border: var(--wr-border);
+  --ui-form-gap: calc(16 * var(--wr-u));
+  --ui-panel-inset: 0px;
+  --wr-pad: clamp(13px,2.5vw,36px);
+  min-height: 100vh;
+  min-height: 100dvh;
+  min-width: 0;
+  width: 100%;
+  padding: var(--wr-pad);
+  background: var(--rh-identity-bg);
+  color: var(--wr-ink);
+  color-scheme: dark;
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  font-size: calc(15 * var(--wr-u));
+  isolation: isolate;
+}
+html:has(.workspace-registration-page) { background: #092d26; scroll-padding: 12px 0 90px; scrollbar-color: #4c8265 #0b3128; }
+body:has(.workspace-registration-page) { background: #092d26; }
+.workspace-registration-page :where(a,button,input):focus-visible { outline: 3px solid var(--wr-green); outline-offset: 3px; }
+.workspace-registration-page :where(h1,h2,p,dd) { overflow-wrap: anywhere; }
+.workspace-brand-identity { display: flex; align-items: center; gap: calc(9 * var(--wr-u)); min-width: 0; color: var(--wr-ink); font-size: calc(20 * var(--wr-u)); font-weight: 800; line-height: 1.15; letter-spacing: -.035em; }
+.workspace-brand-identity > span:last-child { overflow-wrap: anywhere; }
+.workspace-brand-identity .workspace-brand-mark { position: relative; flex: none; display: grid; place-items: center; padding: 0; width: calc(57 * var(--wr-u)); height: calc(57 * var(--wr-u)); border: 0; background: transparent; animation: wr-logo-in .7s cubic-bezier(.2,.8,.3,1) both; }
+.workspace-brand-mark::before { display: none; }
+.workspace-brand-mark img { position: relative; display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 3px 6px #061f1980); }
+@keyframes wr-logo-in { from { opacity: .5; transform: scale(.75) rotate(-15deg); } 65% { opacity: 1; transform: scale(1.05) rotate(7deg); } to { opacity: 1; transform: none; } }
+@keyframes wr-logo-wave { 0%,100% { transform: rotate(0); } 25% { transform: rotate(-12deg) scale(1.08); } 65% { transform: rotate(8deg) scale(1.04); } }
+@keyframes wr-enter { from { opacity: .3; transform: translateY(11px); } to { opacity: 1; transform: none; } }
+@keyframes wr-icon-turn { to { transform: rotate(360deg); } }
+@media (hover:hover) and (pointer:fine) {
+  .workspace-brand-identity:hover .workspace-brand-mark img { animation: wr-logo-wave .7s ease-out both; }
+  .workspace-benefits > div:hover > svg,.workspace-confirmation-list > div:hover .workspace-confirmation-icon svg { animation: wr-icon-turn .65s ease-in-out 1 both; }
+}
+
+/* Registration steps. Keep fields, state, validation, palette picker and
+   navigation unchanged; style only the existing controls. */
+:root:root .workspace-registration-page .workspace-registration-shell { width: 100%; min-width: 0; min-height: 0; overflow: visible; border: 1px solid var(--wr-border); border-radius: 12px 0 12px 0; background: #164235; box-shadow: 0 22px 65px #041b174d; }
+.workspace-registration-aside { padding: calc(36 * var(--wr-u)); gap: calc(26 * var(--wr-u)); background: var(--rh-identity-raised); border-radius: 12px 0 12px 0; color: var(--wr-ink); }
+.workspace-registration-aside::after { display: none; }
+.workspace-kicker { color: var(--wr-green); font-size: calc(11 * var(--wr-u)); letter-spacing: .09em; }
+:root:root .workspace-registration-page .workspace-registration-aside h1 { font-size: calc(43 * var(--wr-u)); line-height: 1.07; letter-spacing: -.045em; }
+.workspace-registration-aside h1 em { color: var(--wr-green); font-style: normal; }
+.workspace-registration-aside p { color: #dceee0; font-size: calc(15 * var(--wr-u)); max-width: 46ch; }
+.workspace-benefits { gap: calc(13 * var(--wr-u)); }
+.workspace-benefits > div { color: #dceee0; font-size: calc(14 * var(--wr-u)); }
+.workspace-benefits svg { color: var(--wr-green); width: calc(20 * var(--wr-u)); height: calc(20 * var(--wr-u)); }
+.workspace-preview-card { background: #123b30bd; border-color: #a6cba66e; padding: calc(18 * var(--wr-u)); min-width: 0; }
+.workspace-preview-card > span { font-size: calc(10 * var(--wr-u)); color: #bddbb7; }.workspace-preview-card > strong { font-size: calc(18 * var(--wr-u)); color: var(--wr-ink); overflow-wrap: anywhere; }.workspace-preview-card > small { font-size: calc(12 * var(--wr-u)); color: var(--wr-muted); overflow-wrap: anywhere; }
+.workspace-preview-colors i { border: 1px solid #bdd7bf75; }
+:root:root .workspace-registration-page .workspace-registration-card { min-width: 0; padding: calc(32 * var(--wr-u)) calc(40 * var(--wr-u)); display: flex; flex-direction: column; justify-content: center; border-radius: 0; background: var(--rh-identity-panel); color: var(--wr-ink); }
+.workspace-registration-header { align-items: center; gap: calc(13 * var(--wr-u)); }.workspace-registration-header > div { min-width: 0; }.workspace-registration-header > div > span { font-size: calc(11 * var(--wr-u)); color: var(--wr-green); }.workspace-registration-header h2 { color: var(--wr-ink); font-size: calc(29 * var(--wr-u)); line-height: 1.16; }
+.workspace-public-home { color: var(--wr-green); font-size: calc(13 * var(--wr-u)); align-self: flex-start; }
+.workspace-login-link { flex: none; min-height: calc(41 * var(--wr-u)); padding: calc(9 * var(--wr-u)) calc(12 * var(--wr-u)); border: 1px solid #a5c9957a; border-radius: var(--ui-radius); background: #c6e88d10; color: var(--wr-green); font-size: calc(13 * var(--wr-u)); }
+.workspace-login-link:hover { background: #c6e88d26; }
+.workspace-stepper { border-block: 1px solid var(--wr-border); margin: calc(21 * var(--wr-u)) 0 calc(25 * var(--wr-u)); padding: calc(13 * var(--wr-u)) 0; }
+.workspace-stepper > div { flex-direction: column; align-items: center; gap: calc(6 * var(--wr-u)); min-width: 0; color: var(--wr-muted); text-align: center; }
+.workspace-stepper > div:not(:last-child)::after { left: calc(50% + 17 * var(--wr-u)); right: calc(-50% + 17 * var(--wr-u)); top: calc(15 * var(--wr-u)); background: #80aa8659; }.workspace-stepper > div[data-step-state="complete"]::after { background: var(--wr-green); }
+.workspace-stepper span { width: calc(31 * var(--wr-u)); height: calc(31 * var(--wr-u)); background: #265440; border: 1px solid #82b28c75; color: #d1e6d0; font-size: calc(12 * var(--wr-u)); }.workspace-stepper small { display: block; background: transparent; padding: 0; font-size: calc(11 * var(--wr-u)); overflow-wrap: anywhere; }
+.workspace-stepper > div.active span { background: var(--wr-green); color: #173629; }.workspace-stepper > div[data-step-state="current"] span { box-shadow: 0 0 0 4px #c6e88d24; }
+:root:root .workspace-registration-page .workspace-form-section { padding: 0; gap: calc(16 * var(--wr-u)); min-width: 0; animation: wr-enter .4s ease-out both; }
+:root:root .workspace-registration-page .workspace-form-grid.two-columns { grid-template-columns: repeat(2,minmax(0,1fr)); gap: calc(16 * var(--wr-u)); }
+.workspace-form-section label { min-width: 0; }.workspace-form-section label > span { font-size: calc(13 * var(--wr-u)); color: #dceee0; }.workspace-form-section label > small { font-size: calc(12 * var(--wr-u)); color: var(--wr-muted); }
+.workspace-input { min-height: calc(50 * var(--wr-u)); padding-inline: calc(12 * var(--wr-u)); gap: calc(9 * var(--wr-u)); border-radius: var(--ui-radius); background: var(--wr-field); border-color: #81af8f80; }
+.workspace-input:focus-within { border-color: var(--wr-green); background: #133d30; box-shadow: 0 0 0 3px #c6e88d24; }.workspace-input svg { color: #b6d6b3; width: calc(18 * var(--wr-u)); height: calc(18 * var(--wr-u)); }
+.workspace-input input { width: 100%; flex: 1 1 0; color: var(--wr-ink); }.workspace-input input::placeholder { color: #a6c2b0; opacity: 1; }
+.workspace-input input:-webkit-autofill { -webkit-text-fill-color: var(--wr-ink); -webkit-box-shadow: 0 0 0 1000px var(--wr-field) inset; caret-color: var(--wr-ink); }
+.workspace-input button { color: #b6d6b3; }.workspace-input.available { background: #153f31; border-color: #b6db91; }.workspace-input.unavailable { background: #413e32; border-color: #ffa898; }.workspace-slug-prefix { font-size: calc(12 * var(--wr-u)); color: #c0dbc7; }
+.workspace-branding-mini,.workspace-admin-note,.workspace-security-card { padding: calc(15 * var(--wr-u)); gap: calc(15 * var(--wr-u)); background: #225440; border-color: var(--wr-border); border-radius: var(--ui-radius); }
+.workspace-registration-page :is(.workspace-branding-mini,.workspace-admin-note,.workspace-security-card) strong { color: var(--wr-ink); font-size: calc(14 * var(--wr-u)); }.workspace-registration-page :is(.workspace-branding-mini,.workspace-admin-note,.workspace-security-card) span { color: var(--wr-muted); font-size: calc(12 * var(--wr-u)); }.workspace-color-fields input { width: calc(42 * var(--wr-u)); height: calc(35 * var(--wr-u)); background: #113c30; border-color: #9bbd9d8c; }
+.workspace-password-checks,.workspace-review-card { background: #103a2e; border: 1px solid var(--wr-border); padding: calc(15 * var(--wr-u)); }.workspace-password-checks span { color: var(--wr-muted); font-size: calc(12 * var(--wr-u)); }.workspace-password-checks span.valid { color: var(--wr-green); }
+.workspace-review-card header { border-color: var(--wr-border); }.workspace-review-card header strong,.workspace-review-card dd { color: var(--wr-ink); overflow-wrap: anywhere; font-size: calc(14 * var(--wr-u)); }.workspace-review-card header span,.workspace-review-card dt { color: var(--wr-muted); font-size: calc(12 * var(--wr-u)); }
+.workspace-terms-row { padding: calc(12 * var(--wr-u)); border: 1px solid var(--wr-border); border-radius: var(--ui-radius); background: #c6e88d0e; }.workspace-terms-row input { flex: none; accent-color: var(--wr-green); }
+.workspace-error-banner { color: #ffe0d5; background: #643d35; border-color: #f8ab9575; font-size: calc(13 * var(--wr-u)); }.workspace-form-actions { border-color: var(--wr-border); }
+:root:root .workspace-registration-page .workspace-primary-button { min-height: calc(47 * var(--wr-u)); background: var(--wr-green); color: #173629; border: 1px solid var(--wr-green); border-radius: var(--ui-radius); box-shadow: 0 7px 22px #09291d45; padding: calc(10 * var(--wr-u)) calc(17 * var(--wr-u)); font-size: calc(14 * var(--wr-u)); font-weight: 750; line-height: 1.35; }
+:root:root .workspace-registration-page .workspace-primary-button:not(:disabled):hover { background: #ddf2b5; border-color: #ddf2b5; }
+:root:root .workspace-registration-page .workspace-primary-button:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; }
+:root:root .workspace-registration-page .workspace-secondary-button { background: #c6e88d12; color: var(--wr-green); border-color: #add19a82; }
+
+/* Completion: a single compact composition, split into a branded welcome
+   and a readable account summary. No arbitrary empty white space. */
+.workspace-confirmation-page { align-items: center; }
+.workspace-confirmation {
+  width: min(100%,calc(970 * var(--wr-u))); min-width: 0;
+  display: grid; grid-template-columns: minmax(0,.96fr) minmax(0,1.04fr);
+  border: 0; border-radius: 12px 0 12px 0; overflow: hidden;
+  background: var(--rh-identity-panel); box-shadow: none;
+  animation: wr-enter .55s cubic-bezier(.16,1,.3,1) both;
+}
+.workspace-confirmation-intro { position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: center; gap: calc(23 * var(--wr-u)); min-width: 0; padding: calc(32 * var(--wr-u)); background: var(--rh-identity-raised); overflow: hidden; }
+.workspace-confirmation-intro::before,.workspace-confirmation-intro::after { display: none; }
+.workspace-confirmation-message { display: flex; flex-direction: column; align-items: flex-start; gap: calc(13 * var(--wr-u)); min-width: 0; }
+.workspace-confirmation-status { display: inline-flex; align-items: center; gap: calc(7 * var(--wr-u)); max-width: 100%; background: transparent; border: 0; padding: 0; color: var(--wr-green); font-size: calc(12 * var(--wr-u)); font-weight: 700; line-height: 1.35; }
+.workspace-confirmation-status svg { width: calc(19 * var(--wr-u)); height: calc(19 * var(--wr-u)); flex: none; }
+.workspace-confirmation h1 { color: var(--wr-ink); font-size: calc(42 * var(--wr-u)); line-height: 1.09; letter-spacing: -.05em; font-weight: 760; margin: 0; }
+.workspace-confirmation h1 em { color: var(--wr-green); font-style: normal; }
+.workspace-confirmation-message p { font-size: calc(14 * var(--wr-u)); line-height: 1.65; color: #d9e9dd; margin: 0; max-width: 42ch; }
+.workspace-confirmation-details { min-width: 0; padding: calc(30 * var(--wr-u)); display: flex; flex-direction: column; justify-content: center; gap: calc(15 * var(--wr-u)); border: 0; background: var(--rh-identity-panel); }
+.workspace-confirmation-details h2 { margin: 0; font-size: calc(21 * var(--wr-u)); line-height: 1.2; letter-spacing: -.025em; font-weight: 740; color: var(--wr-ink); }
+.workspace-confirmation-list { display: grid; gap: 0; margin: 0; min-width: 0; padding: 0; border: 0; border-radius: 8px 0 8px 0; background: var(--rh-identity-field); overflow: hidden; }
+.workspace-confirmation-list > div { position: relative; display: grid; align-content: center; min-height: calc(65 * var(--wr-u)); padding: calc(13 * var(--wr-u)) calc(13 * var(--wr-u)) calc(13 * var(--wr-u)) calc(63 * var(--wr-u)); min-width: 0; }
+.workspace-confirmation-list > div + div { border-top: 1px solid var(--wr-border); }
+.workspace-confirmation-icon { position: absolute; left: calc(13 * var(--wr-u)); top: 50%; transform: translateY(-50%); width: calc(38 * var(--wr-u)); height: calc(38 * var(--wr-u)); display: grid; place-items: center; border: 0; border-radius: var(--ui-radius); color: var(--wr-green); background: #c6e88d15; }
+.workspace-confirmation-icon svg { width: calc(20 * var(--wr-u)); height: calc(20 * var(--wr-u)); }
+.workspace-confirmation-list dt { font-size: calc(11 * var(--wr-u)); color: var(--wr-muted); font-weight: 650; line-height: 1.35; }
+.workspace-confirmation-list dd { margin: 4px 0 0; font-size: calc(14 * var(--wr-u)); font-weight: 720; color: var(--wr-ink); line-height: 1.35; overflow-wrap: anywhere; }
+:root:root .workspace-registration-page .workspace-confirmation-action { display: flex; justify-content: space-between; align-items: center; width: 100%; gap: calc(12 * var(--wr-u)); text-align: left; min-width: 0; white-space: normal; }
+.workspace-confirmation-action svg { flex: none; width: calc(18 * var(--wr-u)); height: calc(18 * var(--wr-u)); transition: transform .2s; }.workspace-confirmation-action:hover svg { transform: translateX(3px); }
+.workspace-confirmation-note { color: var(--wr-muted); margin: 0; font-size: calc(12 * var(--wr-u)); line-height: 1.5; }
+
+@media (min-width: 1000px) {
+  :root:root .workspace-registration-page { --wr-u: clamp(1px,.06944vw,2.6px); --wr-pad: clamp(24px,2.5vw,96px); }
+  :root:root .workspace-registration-page .workspace-registration-shell { grid-template-columns: minmax(0,.83fr) minmax(0,1.17fr); min-height: calc(100svh - 2 * var(--wr-pad)); }
+}
+@media (min-width: 901px) and (max-width: 1099px) { :root:root .workspace-registration-page .workspace-registration-card { padding: 24px; }.workspace-registration-aside { padding: 24px; }.workspace-branding-mini { flex-wrap: wrap; } }
+@media (max-width: 900px) { :root:root .workspace-registration-page .workspace-registration-shell { grid-template-columns: minmax(0,1fr); }.workspace-registration-aside { padding: 25px; gap: 17px; }.workspace-preview-card { margin-top: 0; } }
+@media (max-width: 740px) {
+  .workspace-confirmation { grid-template-columns: minmax(0,1fr); max-width: 510px; }
+  .workspace-confirmation-intro { padding: 22px; gap: 17px; }.workspace-confirmation h1 { font-size: clamp(29px,8vw,38px); }.workspace-confirmation-message { gap: 10px; }
+  .workspace-confirmation-details { border-left: 0; border-top: 1px solid var(--wr-border); padding: 22px; gap: 14px; }
+}
+@media (max-width: 767px) {
+  :root:root .workspace-registration-page { --ui-field-font: 16px; }
+  :root:root .workspace-registration-page:not(.workspace-confirmation-page) { --wr-pad: 0px; }
+  :root:root .workspace-registration-page .workspace-registration-shell { border: 0; border-radius: 0; box-shadow: none; }.workspace-registration-aside { padding: 18px 20px; gap: 13px; }.workspace-brand-identity .workspace-brand-mark { width: 48px; height: 48px; }.workspace-brand-identity { font-size: 18px; }
+  :root:root .workspace-registration-page .workspace-registration-aside h1 { font-size: clamp(28px,7.5vw,37px); }.workspace-registration-aside p { font-size: 13px; margin-top: 9px; line-height: 1.5; }.workspace-preview-card { padding: 12px; }.workspace-preview-card > strong { font-size: 16px; }.workspace-preview-colors { margin-top: 9px; }
+  :root:root .workspace-registration-page .workspace-registration-card { padding: 23px 20px 0; }.workspace-registration-header h2 { font-size: clamp(21px,5.6vw,26px); }.workspace-login-link { font-size: 12px; padding-inline: 10px; }
+  :root:root .workspace-registration-page .workspace-form-grid.two-columns,.workspace-password-checks,.workspace-review-card dl { grid-template-columns: minmax(0,1fr); }.workspace-branding-mini { align-items: flex-start; flex-direction: column; }.workspace-color-fields { width: 100%; justify-content: space-between; }
+  .workspace-form-actions { position: static; margin: 20px -20px 0; padding: 12px 20px max(12px,env(safe-area-inset-bottom,0px)); background: #123d32; }.workspace-form-actions .workspace-primary-button { flex: 1; }.workspace-form-actions > span:empty { display: none; }
+  .workspace-registration-page .workspace-stepper small { display: block; font-size: 11px; }
+}
+@media (max-width: 620px) { .workspace-confirmation-page { align-items: center; }.workspace-confirmation-message p { font-size: 13px; }.workspace-confirmation-intro,.workspace-confirmation-details { padding: 18px; }.workspace-confirmation-list > div { padding: 11px 11px 11px 59px; }.workspace-confirmation-icon { left: 11px; } }
+@media (max-width: 767px) and (min-height: 560px) { .workspace-form-actions { position: sticky; bottom: 0; z-index: 5; box-shadow: 0 -7px 18px #092d263b; } }
+@media (prefers-reduced-motion: reduce) { .workspace-registration-page *, .workspace-registration-page *::before,.workspace-registration-page *::after { animation: none !important; transition: none !important; } }
+/* Keep the confirmation balanced on very wide, short screens as well. */
+:root:root .workspace-registration-page.workspace-confirmation-page {
+  --wr-u: clamp(1px,min(.065vw,.119dvh),2px);
+  --wr-pad: clamp(12px,2.4vw,64px);
+}

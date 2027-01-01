@@ -10,6 +10,7 @@ import ModuleRoute from "./ModuleRoute";
 import ProtectedRoute from "./ProtectedRoute";
 import WorkspaceLoading from "../../components/WorkspaceLoading";
 import { useTenantSettings } from "../../features/settings/settings.context";
+import "../../styles/rh-public-identity.css";
 
 // Keep login light: private module code and styles load only when needed.
 const DashboardLayout = lazy(() => import("../../layouts/DashboardLayout"));
@@ -51,7 +52,7 @@ export default function AppRouter() {
   }
 
   return (
-    <Suspense fallback={publicHome && !user ? <main role="status" aria-live="polite" style={{ minHeight: "100svh", display: "grid", placeItems: "center", background: "#092d26", color: "#c6e88d", fontSize: "0.875rem" }}>Chargement de RH Plateforme…</main> : <WorkspaceLoading />}>
+    <Suspense fallback={<WorkspaceLoading />}>
     {user && !user.mustChangePassword && <Suspense fallback={null}><StorageQuotaDialog key={`${user.tenantId}:${user.id}`}/></Suspense>}
     <Routes>
       <Route path="/" element={user ? <Navigate to={user.mustChangePassword ? "/change-password" : "/dashboard"} replace /> : tenantLink ? <Navigate to={`/login${search}`} replace /> : <LandingPage />} />

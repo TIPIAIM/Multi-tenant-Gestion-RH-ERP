@@ -9,6 +9,8 @@ import { saasGet, saasPost, saasPatch, useSaasAccount, licenseLabels, invoiceLab
   type OrangeMoneyConfig, type License, type Plan, type Invoice, type Client, type ClientDetail, type CommercialOverview, type Followup } from "../../features/saas/saas-api";
 import "./saas-page.css";
 import "./saas-customer.css";
+import "./saas-customer-theme.css";
+import mascot from "../../assets/plateforme-rh-mascotte.webp";
 import { normalizePayerPhone, orangeMoneyCode, formatGuineanPhone } from "../../features/saas/saas-orange-money";
 import "./saas-alerts.css";
 import { defaultAlertFilters, useCommercialAlerts, type AlertFilters, type AlertTarget } from "../../features/saas/saas-alerts-api";
@@ -618,10 +620,12 @@ export default function SaasPage({ standalone = false }: { standalone?: boolean 
   }, [invoices.isSuccess, currentInvoiceId, userKey]);
   const pastInvoices = (invoices.data ?? []).filter(invoice => invoice.status !== "PENDING" && invoice.status !== "DECLARED");
   const Container = standalone ? "main" : "section";
-  return <Container className={`saas-page${standalone ? " saas-page--standalone" : ""}${account.data?.owner ? " saas-page--owner" : account.data && !account.data.operator ? " saas-page--customer" : ""}`} style={standalone && settings ? appearanceVariables(settings.branding) : undefined} aria-label={account.data?.operator ? "Administration SaaS" : "Abonnement"}>
-    {standalone && <header className="saas-header"><div className="saas-header-title"><div className="saas-header-icon">{account.data?.owner ? <ShieldCheck size={16} aria-hidden="true" /> : <CreditCard size={16} aria-hidden="true" />}</div><div><h1>{account.data?.owner ? "Espace propriétaire" : "Abonnement"}</h1><small>{account.data?.owner ? (account.data.platform?.displayName ?? "RH Plateforme") + " | " + (user?.fullName ?? "") : account.data?.tenant.name ?? "Plateforme RH"}</small></div></div>
+  const isCustomer = Boolean(account.data && !account.data.owner && !account.data.operator);
+  return <Container className={`saas-page${standalone ? " saas-page--standalone" : ""}${account.data?.owner ? " saas-page--owner" : isCustomer ? " saas-page--customer" : ""}`} style={standalone && settings && !isCustomer ? appearanceVariables(settings.branding) : undefined} aria-label={account.data?.operator ? "Administration SaaS" : "Abonnement"}>
+    {standalone && <header className="saas-header"><div className="saas-header-title">{isCustomer ? <span className="saas-customer-brand"><img src={mascot} alt="RH Plateforme" /></span> : <div className="saas-header-icon">{account.data?.owner ? <ShieldCheck size={16} aria-hidden="true" /> : <CreditCard size={16} aria-hidden="true" />}</div>}<div><h1>{account.data?.owner ? "Espace propriétaire" : "Abonnement"}</h1><small>{account.data?.owner ? (account.data.platform?.displayName ?? "RH Plateforme") + " | " + (user?.fullName ?? "") : account.data?.tenant.name ?? "Plateforme RH"}</small></div></div>
       <div className="saas-owner-header-actions"><IconAction icon={ShieldCheck} label="Confidentialite et donnees personnelles" onClick={() => navigate("/confidentialite")} />{account.data?.owner && <IconAction icon={KeyRound} label="Modifier le mot de passe" onClick={() => navigate("/change-password")} />}<IconAction icon={LogOut} label="Déconnexion" onClick={() => void logout()} /></div></header>}
     <div className="saas-content">
+      {isCustomer && !standalone && <header className="saas-customer-heading"><span className="saas-customer-brand"><img src={mascot} alt="RH Plateforme" /></span><div><h2>Mon abonnement</h2><small>{account.data?.tenant.name}</small></div></header>}
       {account.isLoading ? <div className="saas-card saas-empty" role="status">Chargement de l'abonnement…</div> : account.isError || !account.data ? <div className="saas-card saas-empty"><p>Informations d'abonnement indisponibles.</p><button className="saas-secondary" onClick={() => void account.refetch()}><RefreshCw size={16} aria-hidden="true" /> Réessayer</button></div> : <>
         {account.data.license.blocked && <div className="saas-alert" role="status"><CircleAlert size={16} aria-hidden="true" /><div><strong>{account.data.license.kind === "VIP" ? "Accès VIP en pause" : account.data.license.awaitingSubscription && account.data.license.status !== "SUSPENDED" ? "Activez votre abonnement" : "Accès métier suspendu"}</strong><p>Vos données sont conservées. {account.data.license.kind === "VIP" ? "Aucun paiement n'est requis. Contactez le propriétaire de la plateforme pour demander une réactivation." : account.data.admin ? account.data.license.awaitingSubscription && account.data.license.status !== "SUSPENDED" ? (account.data.selfService ? "Choisissez une offre ou contactez votre fournisseur pour demander un essai." : "Contactez votre fournisseur pour obtenir une offre ou demander un essai.") : "Régularisez l'abonnement auprès de votre fournisseur." : "Contactez l'administrateur de votre entreprise."}</p></div></div>}
         <div className={`saas-workspace${account.data.operator ? " saas-workspace--operator" : ""}`}>
@@ -653,13 +657,13 @@ export default function SaasPage({ standalone = false }: { standalone?: boolean 
           <LicenseCards license={account.data.license} activeUsers={account.data.activeUsers} />
           {account.data.license.kind === "VIP" && !account.data.license.blocked && <section className="saas-card saas-stack"><div className="saas-section-heading"><h2>Accès VIP</h2><strong>{money(0)}</strong></div><small>Votre entreprise dispose d'un accès gratuit sans échéance. Aucun règlement ni renouvellement n'est nécessaire.</small></section>}
           {account.data.license.kind !== "VIP" && account.data.admin && invoices.isSuccess && currentInvoices.length > 0 && <section className="saas-customer-current saas-stack" aria-label="Règlement en cours" ref={currentInvoiceRef} tabIndex={-1}>
-            <div className="saas-section-heading"><h2>Votre règlement en cours</h2><span className="saas-muted">GNF</span></div>
+            <div className="saas-section-heading"><h2>{isCustomer && <Wallet size={18} aria-hidden="true"/>} Règlement en cours</h2><span className="saas-muted">GNF</span></div>
             <InvoiceList invoices={currentInvoices} platform={false} orangeMoney={account.data.orangeMoney} paymentInstructions={account.data.paymentInstructions} run={run} busy={busy} />
           </section>}
           {account.data.license.kind !== "VIP" && account.data.selfService && account.data.admin && invoices.isSuccess && <SubscriptionOffers userKey={userKey} invoices={invoices.data} activeUsers={account.data.activeUsers} run={run} busy={busy} />}
           {account.data.admin && !account.data.operator && <Suspense fallback={<p role="status" className="saas-muted">Chargement du stockage.</p>}><SaasStorageExtensionsCustomer key={`${userKey}:${params.get("storage") === "1"}`} userKey={userKey} focusStorage={params.get("storage") === "1"}/></Suspense>}
           {account.data.admin && <section className="saas-customer-history saas-stack" aria-label="Historique des paiements">
-            <div className="saas-section-heading"><h2>Historique des paiements</h2><small>{pastInvoices.length} document(s)</small></div>
+            <div className="saas-section-heading"><h2>{isCustomer && <Receipt size={18} aria-hidden="true"/>} Historique des paiements</h2><small>{pastInvoices.length} document(s)</small></div>
             {invoices.isLoading ? <p role="status">Chargement…</p> : invoices.isError ? <div className="saas-card"><p role="alert">Impossible de charger les appels de paiement.</p><button className="saas-secondary" type="button" onClick={() => void invoices.refetch()}>Réessayer</button></div>
               : <InvoiceList invoices={pastInvoices} platform={false} orangeMoney={account.data.orangeMoney} paymentInstructions={account.data.paymentInstructions} run={run} busy={busy} />}
           </section>}

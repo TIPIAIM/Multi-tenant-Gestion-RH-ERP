@@ -1,0 +1,112 @@
+/* RH Plateforme — a quiet, editorial interface built around solid colour,
+   the product preview, readable type and a single accent. */
+.rh-landing {
+  --rh-dark: var(--rh-identity-bg);
+  --rh-ink: var(--rh-identity-ink);
+  --rh-muted: var(--rh-identity-muted);
+  --rh-leaf: var(--rh-identity-accent);
+  --rh-green: var(--rh-identity-accent);
+  --rh-paper: var(--rh-identity-panel);
+  --rh-border: var(--rh-identity-divider);
+  --rh-surface: var(--rh-identity-panel);
+  --rh-surface-deep: var(--rh-identity-field);
+  --rh-surface-raised: var(--rh-identity-raised);
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+}
+.rh-landing .rh-landing-header { background: var(--rh-dark); border-color: var(--rh-border); backdrop-filter: none; }
+.rh-landing .rh-landing-header[data-scrolled="true"] { background: var(--rh-surface-raised); border-color: var(--rh-border); box-shadow: none; }
+.rh-landing .rh-brand-emblem::before { display: none; }
+.rh-landing .rh-brand-emblem img { filter: none; }
+.rh-landing .rh-landing-header .rh-brand-emblem { animation: none; }
+.rh-landing .rh-nav-desktop { gap: clamp(8px,1.1vw,24px); }
+.rh-landing .rh-nav-desktop a, .rh-landing .rh-login-link { align-items: center; gap: calc(6 * var(--rh-u)); }
+.rh-landing .rh-nav-desktop a { display: inline-flex; padding: 9px 5px; border-radius: var(--rh-radius); }
+.rh-landing .rh-nav-desktop a::after { inset: auto 5px 2px; height: 1px; }
+.rh-landing .rh-nav-desktop a svg, .rh-landing .rh-login-link svg { color: var(--rh-leaf); flex: none; width: calc(16 * var(--rh-u)); height: calc(16 * var(--rh-u)); }
+.rh-landing .rh-nav-actions { gap: clamp(10px,1vw,22px); }
+.rh-landing .rh-menu-toggle { border: 0; background: var(--rh-surface-raised); }
+.rh-landing .rh-mobile-nav { background: var(--rh-surface); box-shadow: none; border-top: 0; }
+.rh-landing .rh-mobile-nav > a:not(.rh-landing-btn) { border: 0; padding: 12px 8px; }
+.rh-landing .rh-mobile-nav > a > span { display: inline-flex; align-items: center; gap: 10px; }
+.rh-landing .rh-mobile-nav > a > span svg { color: var(--rh-leaf); flex: none; }
+.rh-landing .rh-landing-btn { box-shadow: none; border-radius: var(--rh-radius); }
+.rh-landing .rh-landing-btn:is(.rh-landing-btn-primary,.rh-landing-btn-bright) { box-shadow: none; border-color: transparent; color: var(--rh-dark); }
+.rh-landing .rh-landing-btn:is(.rh-landing-btn-light,.rh-landing-btn-outline) { background: var(--rh-surface-raised); border-color: transparent; color: var(--rh-ink); }
+.rh-landing .rh-landing-btn:is(.rh-landing-btn-light,.rh-landing-btn-outline):hover { background: #24563f; }
+.rh-landing .rh-landing-btn:hover:not(:disabled) { transform: none; }
+
+/* The only dominant visual in the opening is the product itself. */
+.rh-landing .rh-landing-hero { background: var(--rh-dark); }
+.rh-landing .rh-landing-hero::after { display: none; }
+.rh-landing .rh-hero-grid { gap: clamp(28px,4vw,88px); }
+.rh-landing .rh-hero-copy h1 { font-weight: 720; letter-spacing: -.052em; line-height: 1.06; text-wrap: balance; }
+.rh-landing .rh-hero-eyebrow { letter-spacing: 0; color: var(--rh-muted); font-weight: 600; }
+.rh-landing .rh-hero-eyebrow > span { box-shadow: none; width: 6px; height: 6px; border-radius: 1px; }
+.rh-landing .rh-hero-lead { max-width: 43ch; line-height: 1.6; }
+.rh-landing .rh-hero-benefits { color: var(--rh-muted); }
+.rh-landing .rh-hero-visual { padding-bottom: calc(22 * var(--rh-u)); }
+.rh-landing .rh-hero-visual figcaption { bottom: 0; }
+.rh-landing .rh-preview-window { background: var(--rh-surface); border: 1px solid var(--rh-border); border-radius: 10px 0 10px 0; box-shadow: 0 16px 48px #051f1966; }
+.rh-landing .rh-preview-titlebar { background: var(--rh-surface-raised); border-color: var(--rh-border); }
+.rh-landing .rh-preview-sidebar { background: var(--rh-surface-deep); }
+.rh-landing :is(.rh-preview-kpi,.rh-preview-chart,.rh-preview-tasks,.rh-preview-members) { background: var(--rh-surface-raised); border: 0; box-shadow: none; }
+.rh-landing .rh-preview-bars { background: none; border-bottom: 1px solid var(--rh-border); }
+.rh-landing .rh-preview-bars > div > span { background: #6b9c7c; border-radius: 2px 2px 0 0; }
+.rh-landing .rh-preview-bars > div:nth-child(even) > span { background: var(--rh-leaf); }
+
+/* Solid tonal bands and one lightweight divider per section. */
+.rh-landing .rh-trust-strip { background: var(--rh-surface); border: 0; }
+.rh-landing .rh-trust-grid > div { border: 0; }
+.rh-landing :is(.rh-features,.rh-start-section,.rh-faq-section) { background: var(--rh-dark); }
+.rh-landing :is(.rh-benefits-section,.rh-pricing-section,.rh-contact-section) { background: var(--rh-surface); }
+.rh-landing .rh-landing-section { border: 0; }
+.rh-landing .rh-section-label { text-transform: none; letter-spacing: 0; color: var(--rh-muted); font-weight: 600; }
+.rh-landing .rh-section-label::before { display: none; }
+.rh-landing .rh-section-heading h2, .rh-landing .rh-benefits-copy h2, .rh-landing .rh-contact-copy h2, .rh-landing .rh-faq-copy h2 { font-weight: 710; }
+.rh-landing :is(.rh-trust-grid > div > span,.rh-module-icon,.rh-benefits-copy li > span,.rh-photo-callout > span,.rh-contact-method > span) { border: 0; background: #c6e88d15; border-radius: var(--rh-radius); }
+.rh-landing .rh-module-large { background: var(--rh-leaf); color: var(--rh-dark); }
+.rh-landing .rh-feature-tabs button { border: 0; box-shadow: none; background: var(--rh-surface); }
+.rh-landing .rh-feature-tabs button.rh-tab-active { background: var(--rh-leaf); color: var(--rh-dark); box-shadow: none; }
+.rh-landing .rh-feature-intro { background: var(--rh-surface-raised); border: 0; }
+.rh-landing .rh-feature-intro::after { display: none; }
+.rh-landing .rh-module-grid { gap: 1px; background: var(--rh-border); border-radius: var(--rh-card-radius); overflow: hidden; }
+.rh-landing .rh-module-card { background: var(--rh-surface); border: 0; border-radius: 0; box-shadow: none; min-height: 0; }
+.rh-landing .rh-module-card:hover { background: var(--rh-surface-raised); box-shadow: none; }
+.rh-landing .rh-photo-callout { background: var(--rh-surface); border: 0; box-shadow: none; }
+.rh-landing .rh-step-grid > article, .rh-landing .rh-price-card { background: var(--rh-surface-raised); border: 0; box-shadow: none; }
+.rh-landing .rh-step-grid > article:hover, .rh-landing .rh-price-card:hover { background: #20503d; box-shadow: none; transform: none; }
+.rh-landing .rh-price-card.rh-price-highlight { background: var(--rh-surface-raised); box-shadow: none; }
+.rh-landing .rh-price-card .rh-plan-benefits { border: 0; }
+.rh-landing .rh-price-card .rh-price { border-color: var(--rh-border); }
+.rh-landing .rh-price-card .rh-price > strong { color: var(--rh-ink); }
+.rh-landing .rh-faq-list details { border-color: var(--rh-border); }
+.rh-landing .rh-contact-form { background: var(--rh-surface-raised); border: 0; box-shadow: none; }
+.rh-landing .rh-contact-form :is(input:not([type="checkbox"]),select,textarea) { background: var(--rh-surface-deep); border: 0; box-shadow: inset 0 -1px var(--rh-border); }
+.rh-landing .rh-contact-form :is(input:not([type="checkbox"]),select,textarea):focus { box-shadow: 0 0 0 2px var(--rh-leaf); }
+.rh-landing .rh-final-cta { background: var(--rh-surface-raised); border: 0; }
+.rh-landing .rh-landing-footer { background: var(--rh-dark); }
+
+/* No perpetual ornamentation or stagger of each individual element. */
+.rh-landing :is(.rh-hero-eyebrow,.rh-hero-line,.rh-hero-lead,.rh-hero-actions,.rh-hero-benefits,.rh-preview-kpi,.rh-preview-bars > div > span) { animation: none; }
+.rh-landing .rh-hero-copy { animation: rh-editorial-in .45s ease-out both; }
+.rh-landing .rh-hero-visual { animation: rh-editorial-in .55s .08s ease-out both; }
+.rh-landing .rh-in-view :is(.rh-section-heading,.rh-benefits-copy,.rh-team-photo,.rh-faq-copy,.rh-faq-list,.rh-contact-copy,.rh-contact-form,.rh-feature-tabs,.rh-feature-intro,.rh-module-card,.rh-step-grid > article,.rh-price-card) { animation: none; }
+.rh-landing :is(.rh-mascot-halo,.rh-mascot-spark) { display: none; }
+.rh-landing .rh-mascot-gesture { filter: drop-shadow(0 5px 8px #031b1759); }
+@keyframes rh-editorial-in { from { opacity: .55; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes rh-mascot-arrive { from { opacity: 0; transform: translate3d(18%,15%,0) scale(.93); } to { opacity: 1; transform: none; } }
+@keyframes rh-mascot-salute { 0%,100% { transform: none; } 35% { transform: rotate(-3deg) translateY(-2%); } 70% { transform: rotate(2deg); } }
+@keyframes rh-mascot-thumb { 0%,100% { transform: rotate(0); } 30% { transform: rotate(-10deg); } 60% { transform: rotate(4deg); } }
+@keyframes rh-mascot-depart { from { opacity: 1; transform: none; } to { opacity: 0; transform: translate3d(40%,10%,0); } }
+@media (min-width: 1180px) {
+  .rh-landing .rh-login-link { display: inline-flex; }
+}
+@media (max-width: 1179px) {
+  .rh-landing .rh-nav-desktop, .rh-landing .rh-nav-register { display: none; }
+  .rh-landing .rh-menu-toggle { display: grid; }
+  .rh-landing .rh-mobile-nav { display: flex; }
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .rh-landing .rh-nav-desktop a:hover svg, .rh-landing .rh-mobile-nav > a:hover > span svg { animation: rh-icon-turn .55s ease-out 1; }
+}
+@media (prefers-reduced-motion:reduce) { .rh-landing *, .rh-landing *::before, .rh-landing *::after { animation: none !important; transition: none !important; } }
