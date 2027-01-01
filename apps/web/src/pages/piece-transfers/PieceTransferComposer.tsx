@@ -27,6 +27,7 @@ import type {
   PieceTransferAudienceMode,
   PieceTransferRecipientOption,
 } from "../../features/piece-transfers/piece-transfer.types";
+import "./communication-composer.css";
 
 type Props = {
   open: boolean;
@@ -56,6 +57,7 @@ export default function PieceTransferComposer({
   onSubmit,
 }: Props) {
   const { user } = useAuth();
+  const layerRef = useRef<HTMLDivElement | null>(null);
   const formRef = useRef<HTMLFormElement | null>(null);
   const closeRef = useRef(onClose);
   const pendingRef = useRef(pending);
@@ -97,11 +99,25 @@ export default function PieceTransferComposer({
     return () => window.clearTimeout(timer);
   }, [search]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const dialog = formRef.current;
-    dialog?.querySelector<HTMLInputElement>("input")?.focus();
+    const layer = layerRef.current;
+    const viewport = window.visualViewport;
+    const previousOverflow = document.body.style.overflow;
+    const fitViewport = () => {
+      if (!layer) return;
+      layer.style.setProperty("--compose-viewport-height", `${viewport?.height ?? window.innerHeight}px`);
+      layer.style.setProperty("--compose-viewport-top", `${viewport?.offsetTop ?? 0}px`);
+    };
+    document.body.style.overflow = "hidden";
+    fitViewport();
+    window.addEventListener("resize", fitViewport);
+    viewport?.addEventListener("resize", fitViewport);
+    viewport?.addEventListener("scroll", fitViewport);
+    // Ne pas déclencher le clavier virtuel à l'ouverture du formulaire.
+    dialog?.focus({ preventScroll: true });
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -113,11 +129,18 @@ export default function PieceTransferComposer({
       )).filter((element) => element.getClientRects().length > 0);
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+      if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog || !dialog.contains(document.activeElement))) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) { event.preventDefault(); first?.focus(); }
     };
     document.addEventListener("keydown", handleKey);
-    return () => { document.removeEventListener("keydown", handleKey); previous?.focus(); };
+    return () => {
+      document.removeEventListener("keydown", handleKey);
+      window.removeEventListener("resize", fitViewport);
+      viewport?.removeEventListener("resize", fitViewport);
+      viewport?.removeEventListener("scroll", fitViewport);
+      document.body.style.overflow = previousOverflow;
+      previous?.focus({ preventScroll: true });
+    };
   }, [open]);
 
   const recipientsQuery = useQuery({
@@ -192,6 +215,7 @@ export default function PieceTransferComposer({
 
   return (
     <div
+      ref={layerRef}
       className="piece-transfer-modal-layer"
       role="presentation"
       onMouseDown={(event) => {
@@ -200,7 +224,7 @@ export default function PieceTransferComposer({
         }
       }}
     >
-      <form ref={formRef} role="dialog" aria-modal="true" aria-labelledby="piece-transfer-compose-title" aria-busy={pending} className="piece-transfer-composer piece-transfer-composer-v5" onSubmit={submit}>
+      <form ref={formRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="piece-transfer-compose-title" aria-busy={pending} className="piece-transfer-composer piece-transfer-composer-v5" onSubmit={submit}>
         <header className="piece-transfer-composer-header">
           <div>
             <span>NOUVELLE COMMUNICATION</span>
@@ -219,6 +243,7 @@ export default function PieceTransferComposer({
           </button>
         </header>
 
+        <div className="piece-transfer-compose-body">
         <fieldset disabled={pending} className="piece-transfer-compose-fields">
         <div className="piece-transfer-compose-grid">
           {isGroup && <label className="piece-transfer-field"><span>Nom du groupe</span><input value={groupName} onChange={event => setGroupName(event.target.value)} maxLength={180} required placeholder="Ex. Coordination des activités" aria-label="Nom du groupe" /><small>Ce nom sera visible par tous les participants.</small></label>}
@@ -357,6 +382,7 @@ export default function PieceTransferComposer({
         </fieldset>
         {fileError && <div className="piece-transfer-error" role="alert">{fileError}</div>}
         {error && <div className="piece-transfer-error" role="alert">{error}</div>}
+        </div>
 
         <footer className="piece-transfer-composer-footer piece-transfer-composer-footer-v5">
           <span className="piece-transfer-compose-hint">
