@@ -78,7 +78,7 @@ async function renderCommercialDocument(invoice: Billing, clientName: string, re
       line("Date du règlement", date(invoice.paymentDate));
     }
     if (doc.y > doc.page.height - 80) doc.addPage();
-    doc.moveDown(.5).font("Helvetica").fontSize(9).fillColor(muted).text(receipt ? "Justificatif de règlement. Ce document ne constitue pas une facture fiscale." : "Document commercial établi par RH Plateforme. La conformité fiscale et les mentions obligatoires de l'émetteur doivent être validées avant utilisation fiscale.", x, doc.y, { width });
+    doc.moveDown(.5).font("Helvetica").fontSize(9).fillColor(muted).text(receipt ? "Justificatif de règlement. Ce document ne constitue pas une facture fiscale." : "Document commercial établi par " + (invoice.receiptIssuer || receiptIssuerName()) + ". La conformité fiscale et les mentions obligatoires de l'émetteur doivent être validées avant utilisation fiscale.", x, doc.y, { width });
     doc.end();
   });
 }

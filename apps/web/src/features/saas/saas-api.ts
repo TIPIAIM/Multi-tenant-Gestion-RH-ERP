@@ -10,7 +10,9 @@ export type License = { status: LicenseStatus; blocked: boolean; planName: strin
   awaitingSubscription?: boolean; canStartTrial?: boolean;
   reminder?: { days: number; status: LicenseStatus; kind: "TRIAL" | "PAID"; endsAt: string } | null };
 export type OrangeMoneyConfig = { recipient: string; shortcutEnabled: boolean };
-export type Account = { orangeMoney?: OrangeMoneyConfig | null; modules?: ModuleAccess; operator: boolean; supportEnabled?: boolean; owner?: boolean; admin: boolean; selfService?: boolean; tenant: { id: string; name: string }; license: License; activeUsers: number | null; supportContact?: string; paymentInstructions?: string };
+export type TermsPublication = { title: string; body: string; version: number; publishedAt: string };
+export type PublicPlatform = { displayName: string; mark: string; welcomeMessage: string; supportImagePreview: boolean; terms: Omit<TermsPublication, "body"> | null };
+export type Account = { orangeMoney?: OrangeMoneyConfig | null; modules?: ModuleAccess; operator: boolean; supportEnabled?: boolean; owner?: boolean; admin: boolean; selfService?: boolean; tenant: { id: string; name: string }; license: License; activeUsers: number | null; supportContact?: string; paymentInstructions?: string; platform?: PublicPlatform };
 export type CommercialPolicy = { annualRebateBps: number; firstRebateBps: number; promotionBps: number; revision: number; taxRateBps: number };
 export type SubscriptionOptions = { plans: Plan[]; policy: CommercialPolicy; firstEligible: boolean };
 export type Plan = { id: string; name: string; description: string; monthlyPriceGnf: number; maxUsers: number; active: boolean };
@@ -48,7 +50,7 @@ export type Invoice = { id: string; reference: string; planName: string; months:
   netHtGnf?: number; taxRateBps?: number; vatGnf?: number };
 export type Followup = "all" | "awaiting" | "renewal" | "renewal_urgent" | "expired" | "expired_blocked" | "grace" | "pending" | "declared" | "vip" | "vip_active" | "vip_paused" | "active" | "trial" | "suspended";
 export type Client = { id: string; name: string; legalName: string; slug: string; status: string; contactEmail?: string; contactPhone?: string;
-  manageable: boolean; license: License; activeUsers: number };
+  manageable: boolean; license: License; activeUsers: number; platformBlocked?: boolean };
 export type ClientDetail = { id: string; name: string; status: string; revision: number; license: License; activeUsers: number; invoices: Invoice[];
   legalName?: string; contactEmail?: string; contactPhone?: string; taxIdentifier?: string; registrationNumber?: string; address?: string;
   policy?: CommercialPolicy; firstEligible?: boolean;

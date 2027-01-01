@@ -568,6 +568,8 @@ export function assertCanCreateTaskInScope(
   input: {
     directionId: string;
     serviceId?: string | null;
+    assignedToAgentId: string;
+    status?: TaskDocument["status"];
   },
 ): void {
   // RH : création globale dans l'entreprise, sans droit de modification.
@@ -576,11 +578,29 @@ export function assertCanCreateTaskInScope(
   ensureActorConfigured(actor);
 
   if (actor.role === "AGENT") {
-    throw new AppError(
-      "Un agent ne peut pas créer une tâche organisationnelle.",
-      403,
-      "TASK_CREATE_FORBIDDEN",
-    );
+    if (!sameId(actor.agentId, input.assignedToAgentId)) {
+      throw new AppError(
+        "Un agent peut uniquement créer une tâche pour lui-même.",
+        403,
+        "TASK_CREATE_FORBIDDEN",
+      );
+    }
+    if (!sameId(actor.directionId, input.directionId) ||
+        String(actor.serviceId ?? "") !== String(input.serviceId ?? "")) {
+      throw new AppError(
+        "Vous pouvez uniquement créer une tâche dans votre propre périmètre.",
+        403,
+        "TASK_SERVICE_SCOPE_FORBIDDEN",
+      );
+    }
+    if (input.status === "CANCELLED") {
+      throw new AppError(
+        "Un agent ne peut pas créer une tâche annulée.",
+        403,
+        "TASK_CREATE_FORBIDDEN",
+      );
+    }
+    return;
   }
 
   if (actor.role === "DIRECTION") {
@@ -634,8 +654,14 @@ export function assertCanAssignTaskToAgent(
   ensureActorConfigured(actor);
 
   if (actor.role === "AGENT") {
+    if (operation === "CREATE" &&
+        sameId(actor.agentId, assignee._id ?? assignee.id) &&
+        sameId(actor.directionId, assignee.directionId) &&
+        String(actor.serviceId ?? "") === String(assignee.serviceId ?? "")) {
+      return;
+    }
     throw new AppError(
-      "Un agent ne peut pas attribuer une tâche organisationnelle.",
+      "Un agent peut uniquement s'attribuer une tâche lors de sa création.",
       403,
       "TASK_ASSIGN_FORBIDDEN",
     );

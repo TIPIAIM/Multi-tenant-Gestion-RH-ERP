@@ -22,6 +22,9 @@ const { SaasPlanModel, SaasBillingModel, SaasEventModel } = await import("../src
 const { SaasPaymentSimulationModel } = await import("../src/modules/saas/saas-payment-simulation.js");
 const { calculateSubscription } = await import("../src/modules/saas/saas-pricing.js");
 const { SaasCommercialSettingsModel } = await import("../src/modules/saas/saas-commercial-settings.js");
+const { SaasPlatformSettingsModel } = await import("../src/modules/saas/saas-platform-settings.model.js");
+const { resourceUsageMonitor, modelInventory } = await import("../src/modules/saas/saas-resource-usage.service.js");
+const { RESOURCE_LIMITS } = await import("../src/modules/saas/saas-resource-usage.policy.js");
 const { SaasOperatingCostModel } = await import("../src/modules/saas/saas-finance-costs.js");
 const { withLicensedSeat } = await import("../src/modules/saas/saas-seats.js");
 const oid = (value: string) => new Types.ObjectId(value.repeat(24));
@@ -48,7 +51,9 @@ test("SaaS HTTP: tenant isolation, restricted owner, declaration does not renew,
   t.after(() => { if (oldOperators === undefined) delete process.env.SAAS_OPERATOR_ACCOUNTS; else process.env.SAAS_OPERATOR_ACCOUNTS = oldOperators; });
   t.after(() => { if (oldSelfService === undefined) delete process.env.SAAS_ENABLE_SELF_SERVICE; else process.env.SAAS_ENABLE_SELF_SERVICE = oldSelfService; });
   let rulesRow: { annualRebateBps: number; firstRebateBps: number; promotionBps: number; revision: number } | null = null;
+  let platformRow: { revision: number; overrides: { billing: { issuer: string; taxId: string; address: string; paymentInstructions: string } } } | null = null;
   t.mock.method(SaasCommercialSettingsModel, "findById", () => query(rulesRow));
+  t.mock.method(SaasPlatformSettingsModel, "findById", () => query(platformRow));
   t.mock.method(SaasCommercialSettingsModel, "findOneAndUpdate", (filter: { revision: number }, update: { $set: Omit<NonNullable<typeof rulesRow>, "revision"> }) => {
     assert.equal(filter.revision, rulesRow?.revision ?? 0);
     rulesRow = { ...update.$set, revision: filter.revision + 1 }; return query(rulesRow);
@@ -231,6 +236,8 @@ test("SaaS HTTP: tenant isolation, restricted owner, declaration does not renew,
   assert.equal(issued[0]!.grossAmountGnf, 600000); assert.equal(issued[0]!.amountGnf, 575840);
   assert.equal(issued[0]!.discountGnf, 112000);
   assert.equal(issued[0]!.netHtGnf, 488000); assert.equal(issued[0]!.vatGnf, 87840);
+  const originalIssuer = issued[0]!.receiptIssuer;
+  platformRow = { revision: 1, overrides: { billing: { issuer: "Émetteur de recette fictif", taxId: "TEST-NIF", address: "Adresse fictive", paymentInstructions: "Instructions fictives" } } };
   response = await get("/saas/platform/commercial-policy", adminB);
   assert.equal(response.status, 403); await response.text();
   response = await get("/saas/platform/commercial-policy", adminA);
@@ -246,6 +253,9 @@ test("SaaS HTTP: tenant isolation, restricted owner, declaration does not renew,
   response = await post("/saas/subscription", adminB, { planId: String(oid("c")), months: 12, expectedTotalGnf: 2747040 });
   assert.equal(response.status, 201); await response.text();
   assert.equal(issued[1]!.amountGnf, 2747040); assert.equal(issued[1]!.firstRebateBps, 200); assert.equal(issued[1]!.annualRebateBps, 100);
+  assert.equal(issued[1]!.receiptIssuer, platformRow.overrides.billing.issuer);
+  assert.equal(issued[1]!.receiptIssuerTaxId, "TEST-NIF");
+  assert.equal(issued[0]!.receiptIssuer, originalIssuer);
   response = await patch("/saas/platform/commercial-policy", adminB, { revision: 0, rules: { annualRebateBps: 100, firstRebateBps: 200, promotionBps: 500 } });
   assert.equal(response.status, 403); await response.text();
   // Operating costs and platform-wide journal exports are never accessible to a client admin.
@@ -271,9 +281,40 @@ test("SaaS HTTP: tenant isolation, restricted owner, declaration does not renew,
   assert.equal(response.status, 403); await response.text();
   // Even a delegated platform operator outside the internal owner workspace cannot access the strategy.
   const originalOperators = process.env.SAAS_OPERATOR_ACCOUNTS;
+  const resourcesPath = "/saas/platform/supervision/resources";
+  const profitabilityPath = "/saas/platform/supervision/profitability";
+  response = await get(profitabilityPath, adminB, "customer"); assert.equal(response.status, 403); await response.text();
+  response = await get(profitabilityPath, agentB, "customer"); assert.equal(response.status, 403); await response.text();
+  response = await get(profitabilityPath + "?tenantId=forged", adminA); assert.equal(response.status, 400); await response.text();
+  response = await patch(profitabilityPath + "/settings", adminA, {revision:0, hostingGnf:-1}); assert.equal(response.status, 400); await response.text();
+  const storagePath = "/saas/platform/storage";
+  response = await get(storagePath + "/companies", adminB, "customer"); assert.equal(response.status, 403); await response.text();
+  response = await get(storagePath + "/quotas/plans", agentB, "customer"); assert.equal(response.status, 403); await response.text();
+  response = await get(storagePath + `/companies/${b._id}/files?tenantId=${a._id}`, adminA); assert.equal(response.status, 400); await response.text();
+  response = await patch(storagePath + `/quotas/TENANT/${b._id}`, adminA, { revision: 0, mongoMiB: -1, cloudMiB: 10 }); assert.equal(response.status, 400); await response.text();
+  response = await post(storagePath + `/companies/${b._id}/files/${"a".repeat(64)}/delete`, adminA, { reason: "" }); assert.equal(response.status, 400); await response.text();
+  assert.ok(modelInventory().length <= RESOURCE_LIMITS.collections);
+  assert.ok(modelInventory().some(source => source.collection === UserModel.collection.name && source.owner === "$tenantId"));
+  let refreshCalls = 0;
+  t.mock.method(resourceUsageMonitor, "refresh", () => { refreshCalls++; return true; });
+  response = await get(resourcesPath, adminB, "customer"); assert.equal(response.status, 403); await response.text();
+  response = await get(resourcesPath, agentB, "customer"); assert.equal(response.status, 403); await response.text();
+  response = await get(resourcesPath + "?tenantId=forged", adminA); assert.equal(response.status, 400); await response.text();
+  response = await get(resourcesPath, adminA); assert.equal(response.status, 200); assert.equal(response.headers.get("cache-control"), "private, no-store");
+  assert.equal((await response.json()).data.mongo.total, null);
+  response = await post(resourcesPath + "/refresh", adminA, { tenantId: String(b._id) }); assert.equal(response.status, 400); await response.text();
+  response = await post(resourcesPath + "/refresh", adminA, {}); assert.equal(response.status, 202); await response.text();
+  assert.equal(refreshCalls, 1);
   try {
     process.env.SAAS_OPERATOR_ACCOUNTS = `${a._id}:${adminA._id},${b._id}:${adminB._id}`;
+    response = await get(profitabilityPath, adminB, "customer"); assert.equal(response.status, 403); await response.text();
+    response = await patch(profitabilityPath + "/settings", adminB, {}); assert.equal(response.status, 403); await response.text();
     response = await get("/saas/platform/strategy", adminB, "customer"); assert.equal(response.status, 403); await response.text(); response = await get("/saas/platform/supervision", adminB, "customer"); assert.equal(response.status, 403); await response.text();
+    response = await get(resourcesPath, adminB, "customer"); assert.equal(response.status, 403); await response.text();
+    response = await fetch(base + resourcesPath + "/refresh", { method: "POST", headers: headersFor(adminB, "customer"), body: "{}" }); assert.equal(response.status, 403); await response.text();
+    response = await get(storagePath + `/companies/${b._id}/files`, adminB, "customer"); assert.equal(response.status, 403); await response.text();
+    response = await fetch(base + storagePath + `/companies/${b._id}/files/${"a".repeat(64)}/delete`, { method: "POST", headers: headersFor(adminB, "customer"), body: JSON.stringify({reason:"Test de refus", confirmation:"SUPPRIMER"}) }); assert.equal(response.status, 403); await response.text();
+    assert.equal(refreshCalls, 1);
   } finally { process.env.SAAS_OPERATOR_ACCOUNTS = originalOperators; }
   response = await patch("/saas/platform/commercial-policy", adminA, { revision: 0, rules: { annualRebateBps: 100, firstRebateBps: 200, promotionBps: 500 } });
   assert.equal(response.status, 200); assert.equal((await response.json()).data.revision, 1);

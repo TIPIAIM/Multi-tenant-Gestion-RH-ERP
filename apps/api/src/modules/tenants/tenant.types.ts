@@ -29,6 +29,9 @@ export interface Tenant {
   registrationNumber?: string;
   branding: TenantBranding;
   saasInternal?: boolean;
+  /** Independent of license, company status, and RH module entitlements. */
+  saasAccessBlocked?: boolean;
+  saasAccessRevision?: number;
   saasLicense?: SaasLicense;
   saasRevision?: number;
   saasModuleAccess?: ModuleAccessOverrides;

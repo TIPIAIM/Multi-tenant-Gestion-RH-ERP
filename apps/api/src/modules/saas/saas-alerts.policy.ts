@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { DAY_MS, RENEWAL_WINDOW_DAYS } from "./saas-commercial.js";
 
-export const alertKinds = ["RENEWAL", "PAYMENT", "SUPPORT", "FOLLOWUP", "RISK"] as const;
+export const alertKinds = ["RENEWAL", "PAYMENT", "SUPPORT", "FOLLOWUP", "RISK", "CONTRACT", "STORAGE"] as const;
 export type AlertKind = typeof alertKinds[number];
 export const ALERT_PAGE_SIZE = 25;
-export const alertKeySchema = z.string().max(120).regex(/^(RENEWAL|PAYMENT|SUPPORT|FOLLOWUP|RISK):[a-f0-9]{24}:[A-Za-z0-9_:-]+$/);
+export const alertKeySchema = z.string().max(120).regex(/^(RENEWAL|PAYMENT|SUPPORT|FOLLOWUP|RISK|CONTRACT|STORAGE):[a-f0-9]{24}:[A-Za-z0-9_:-]+$/);
 export const alertsQuerySchema = z.object({
   kind: z.enum(["ALL", ...alertKinds]).default("ALL"),
   state: z.enum(["ALL", "UNREAD", "READ"]).default("ALL"),

@@ -4,7 +4,8 @@ import { test } from "node:test";
 import express from "express";
 import mongoose, { Types, type ClientSession } from "mongoose";
 import { TenantModel } from "../src/modules/tenants/tenant.model.js";
-import { SaasSupportTicketModel, SaasSupportMessageModel, type SupportTicket } from "../src/modules/saas/saas-crm.models.js";
+import { SaasSupportTicketModel, SaasSupportMessageModel, SaasSupportAttachmentModel, type SupportTicket } from "../src/modules/saas/saas-crm.models.js";
+import { SaasAlertReceiptModel } from "../src/modules/saas/saas-alerts.models.js";
 import { crmCustomerRouter, crmOperatorRouter } from "../src/modules/saas/saas-crm.routes.js";
 
 const oid = (ch: string) => new Types.ObjectId(ch.repeat(24));
@@ -16,7 +17,7 @@ test("CRM HTTP: operator-only management; tenant-scoped reads, replies, resoluti
   const query = (value: unknown) => { const q = { select: () => q, lean: () => q, sort: () => q, skip: () => q, limit: () => q, session: () => q, exec: async () => value }; return q; };
   const row: SupportTicket & { _id: Types.ObjectId } = { _id: ticketId, tenantId: a, companyName: "Entreprise A", reference: "SUP-TEST", subject: "Assistance test", category: "TECHNICAL", priority: "NORMAL", status: "OPEN", revision: 0, createdAt: new Date(), updatedAt: new Date(), lastMessageAt: new Date(), createdBy: admin };
   const fakeSession = {} as ClientSession;
-  const writes: { tenantId: unknown; ticketId: unknown; author: unknown; actorId: unknown }[] = [];
+  const writes: { _id: Types.ObjectId; tenantId: unknown; ticketId: unknown; author: unknown; actorId: unknown }[] = [];
   t.mock.method(mongoose.connection, "transaction", async (callback: (session: ClientSession) => Promise<unknown>) => callback(fakeSession));
   t.mock.method(TenantModel, "distinct", () => query([ownerTenant]));
   t.mock.method(SaasSupportTicketModel, "findOne", (filter: { _id?: unknown; tenantId?: unknown }) => {
@@ -29,6 +30,16 @@ test("CRM HTTP: operator-only management; tenant-scoped reads, replies, resoluti
     return query([{ _id: oid("7"), author: "CUSTOMER", actorId: admin, body: "Message test", createdAt: new Date() }]);
   });
   t.mock.method(SaasSupportMessageModel, "countDocuments", () => query(1));
+  t.mock.method(SaasSupportMessageModel, "findOne", (filter: { _id?: unknown; tenantId?: unknown; ticketId?: unknown; author?: unknown }) => query(writes.find(message => String(message._id) === String(filter._id) && String(message.tenantId) === String(filter.tenantId) && String(message.ticketId) === String(filter.ticketId) && message.author === filter.author) ?? null));
+  t.mock.method(SaasSupportTicketModel, "updateOne", (filter: Record<string, unknown>, update: { $set: Partial<SupportTicket> }) => {
+    assert.equal(String(filter._id), String(ticketId)); assert.equal(String(filter.tenantId), String(a));
+    const incoming = "lastCustomerMessageId" in filter ? "lastCustomerMessageId" : "lastSupportMessageId";
+    if (String(row[incoming]) === String(filter[incoming])) Object.assign(row, update.$set);
+    return query({ acknowledged: true });
+  });
+  t.mock.method(SaasAlertReceiptModel, "updateOne", () => query({ acknowledged: true }));
+  const attachmentId = oid("8"), attachmentBytes = Buffer.from("%PDF-1.4\nTest");
+  t.mock.method(SaasSupportAttachmentModel, "findOne", (filter: { _id?: unknown; tenantId?: unknown; ticketId?: unknown }) => query(String(filter._id) === String(attachmentId) && String(filter.tenantId) === String(a) && String(filter.ticketId) === String(ticketId) ? { name: "preuve.pdf", content: attachmentBytes } : null));
   t.mock.method(SaasSupportTicketModel, "findOneAndUpdate", (filter: { _id?: unknown; tenantId?: unknown; revision?: number }, update: { $set: Partial<SupportTicket>; $inc: { revision: number } }) => {
     const value = filter.tenantId;
     const allowed = String(value) === String(a) || (typeof value === "object" && value !== null && "$nin" in value);
@@ -65,14 +76,27 @@ test("CRM HTTP: operator-only management; tenant-scoped reads, replies, resoluti
   assert.equal((await get("/crm/tickets/" + ticketId, "owner")).status, 200);
   const send = (path: string, as: string, body: unknown, method = "POST") => fetch("http://127.0.0.1:" + address.port + path, { method, headers: { "x-test-user": as, "content-type": "application/json" }, body: JSON.stringify(body) });
   const clientTicket = "/tickets/" + ticketId, ownerTicket = "/crm/tickets/" + ticketId;
+  assert.equal((await get(clientTicket + "/attachments/" + attachmentId, "other")).status, 404);
+  const attachment = await get(clientTicket + "/attachments/" + attachmentId, "client");
+  assert.equal(attachment.status, 200);
+  assert.equal(attachment.headers.get("content-type"), "application/octet-stream");
+  assert.match(attachment.headers.get("content-disposition") ?? "", /attachment/);
+  assert.deepEqual(Buffer.from(await attachment.arrayBuffer()), attachmentBytes);
   assert.equal((await send(clientTicket + "/messages", "other", { revision: 0, body: "Message étranger" })).status, 404);
   assert.equal((await send(clientTicket + "/messages", "client", { revision: 0, body: "Faux support", author: "SUPPORT" })).status, 400);
   assert.equal(writes.length, 0);
   assert.equal((await send(clientTicket + "/messages", "client", { revision: 0, body: "Demande client" })).status, 201);
   assert.equal(writes[0]?.author, "CUSTOMER"); assert.equal(String(writes[0]?.actorId), String(admin));
+  const customerMessageId = String(writes[0]?._id);
+  assert.equal((await send(clientTicket + "/read", "other", { messageId: customerMessageId })).status, 404);
+  assert.equal((await send(clientTicket + "/read", "client", { messageId: customerMessageId })).status, 404);
+  assert.equal((await send(ownerTicket + "/read", "owner", { messageId: customerMessageId })).status, 200);
+  assert.equal(String(row.supportReadMessageId), customerMessageId);
   assert.equal((await send(clientTicket + "/messages", "client", { revision: 0, body: "Révision ancienne" })).status, 409);
   assert.equal((await send(ownerTicket + "/messages", "owner", { revision: 1, body: "Réponse du support" })).status, 201);
   assert.equal(writes[1]?.author, "SUPPORT"); assert.equal(String(writes[1]?.actorId), String(owner)); assert.equal(row.status, "IN_PROGRESS");
+  assert.equal((await send(clientTicket + "/read", "client", { messageId: String(writes[1]?._id) })).status, 200);
+  assert.equal(String(row.customerReadMessageId), String(writes[1]?._id));
   assert.equal((await send(clientTicket + "/rating", "client", { revision: 2, rating: 5 })).status, 409);
   assert.equal((await send(ownerTicket, "owner", { revision: 2, status: "RESOLVED", priority: "NORMAL" }, "PATCH")).status, 200);
   assert.equal((await send(clientTicket + "/rating", "other", { revision: 3, rating: 1 })).status, 404);

@@ -9,7 +9,7 @@ export type AuthenticatedUser = {
   emailVerifiedAt?: string | null; lastLoginAt?: string | null;
   createdAt?: string; updatedAt?: string;
 };
-export type LoginInput = { email: string; password: string };
+export type LoginInput = { email: string; password: string; verificationCode?: string };
 type ApiSuccess<T> = { success: true; data: T };
 type SessionRestorePayload = {
   authenticated: boolean; user: AuthenticatedUser | null;
@@ -20,6 +20,7 @@ export async function loginRequest(input: LoginInput): Promise<AuthenticatedUser
     user: AuthenticatedUser; tenant: { id: string; slug: string };
   }>>("/auth/login", {
     email: input.email.trim().toLowerCase(), password: input.password,
+    ...(input.verificationCode?.trim() ? { verificationCode: input.verificationCode.trim() } : {}),
   });
   setSelectedTenantSlug(response.data.data.tenant.slug);
   // A successful POST alone does not prove that the browser accepted the cookies.
@@ -77,6 +78,9 @@ export async function changePasswordRequest(input: {
 }
 export function isUnauthorizedError(error: unknown): boolean {
   return axios.isAxiosError(error) && error.response?.status === 401;
+}
+export function getApiErrorCode(error: unknown): string | undefined {
+  return axios.isAxiosError(error) ? error.response?.data?.error?.code : undefined;
 }
 export function getApiErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {

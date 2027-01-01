@@ -45,6 +45,9 @@ const userSchema = new Schema<User>(
     },
 
     authVersion: { type: Number, default: 0, min: 0 },
+    authMfa: { type: new Schema({ secret: { type: String, required: true }, recoveryHashes: { type: [String], required: true }, lastCounter: { type: Number, required: true }, enabledAt: { type: Date, required: true } }, { _id: false }), select: false, default: undefined },
+    saasAccessBlocked: { type: Boolean, default: false },
+    saasAccessRevision: { type: Number, default: 0, min: 0 },
 
     role: {
       type: String,
@@ -92,6 +95,7 @@ userSchema.index(
 userSchema.index({ tenantId: 1, role: 1, isActive: 1 });
 userSchema.index({ tenantId: 1, agentId: 1 });
 userSchema.index({ tenantId: 1, createdAt: -1 });
+userSchema.index({ tenantId: 1, saasAccessBlocked: 1, _id: 1 });
 
 export const UserModel =
   (mongoose.models.User as Model<User> | undefined) || model<User>("User", userSchema);

@@ -13,12 +13,28 @@ import { annualEncashments, commercialFollowups, commercialLicenseFilter, DAY_MS
 import { financeLedgerSchema, financeQuerySchema, getFinanceLedger, getFinanceOverview } from "./saas-finance.js";
 import { costInput, costEdit, costVoid, costListQuery, createOperatingCost, editOperatingCost, voidOperatingCost, listOperatingCosts } from "./saas-finance-costs.js";
 import { crmOperatorRouter, crmCustomerRouter } from "./saas-crm.routes.js";
+import { contractOwnerRouter, contractCustomerRouter } from "./saas-contracts.routes.js";
+import { saasAccessRouter } from "./saas-access.routes.js";
+import { contractRenewalsRouter } from "./saas-contract-renewals.routes.js";
+import { saasSecurityRouter } from "./saas-security.routes.js";
+import { platformSettingsRouter, platformTermsRouter } from "./saas-platform-settings.routes.js";
+import { complianceOwnerRouter, privacyCustomerRouter } from "./saas-compliance.routes.js";
+import { getPlatformSettings } from "./saas-platform-settings.model.js";
+import { publicPlatformSettings } from "./saas-platform-settings.policy.js";
 import { saasAlertsRouter } from "./saas-alerts.routes.js";
 import { editableStrategyMonth, strategyMonth, strategyRiskQuerySchema, strategySettingsQuerySchema, strategySettingsSchema } from "./saas-strategy.policy.js";
 import { getStrategyOverview, getStrategyRisks } from "./saas-strategy.service.js";
 import { getStrategySettings, updateStrategySettings } from "./saas-strategy.settings.js";
 import { getSupervisionOverview, getSupervisionCompanies, getSupervisionBackups, getSupervisionIncidents, getSupervisionJournal } from "./saas-supervision.service.js";
 import { supervisionCompanyQuery, supervisionIncidentQuery, supervisionJournalQuery } from "./saas-supervision.policy.js";
+import { resourceUsageQuery } from "./saas-resource-usage.policy.js";
+import { hydrateResourceUsage, resourceUsageMonitor } from "./saas-resource-usage.service.js";
+import { quotaMeasurements, storageOwnerRouter } from "./saas-storage.routes.js";
+import { storageExtensionOwnerRouter, storageExtensionCustomerRouter } from "./saas-storage-extensions.routes.js";
+import { reserveSaasPaymentReference } from "./saas-storage-extensions.model.js";
+import { getProfitability, saveProfitabilitySettings } from "./saas-profitability.service.js";
+import { profitabilityQuery, profitabilitySettingsInput } from "./saas-profitability.policy.js";
+import { requireTrustedMutationOrigin } from "../../middlewares/mutation-origin.middleware.js";
 import { maintenanceOwnerRouter, serviceCustomerRouter } from "./saas-maintenance.routes.js";
 import { effectiveModuleAccess } from "./saas-module-access.policy.js";
 import { saasModuleAccessRouter } from "./saas-module-access.routes.js";
@@ -127,6 +143,7 @@ saasRouter.use((_request, response, next) => { response.set("Cache-Control", "pr
 saasRouter.get("/me", handle(async (request, response) => {
   const admin = auth(request).role === "TENANT_ADMIN";
   const operator = isSaasOperator(auth(request));
+  const configuration = await getPlatformSettings();
   response.json({ success: true, data: { operator, owner: operator && request.tenant!.saasInternal === true, admin,
     tenant: { id: tenantId(request), name: request.tenant!.name },
     modules: effectiveModuleAccess(request.tenant!.saasModuleAccess),
@@ -134,9 +151,10 @@ saasRouter.get("/me", handle(async (request, response) => {
     license: licenseView(request.tenant!.saasLicense),
     supportEnabled: admin && !operator && !request.tenant!.saasInternal && operatorAccounts().length > 0 && mayManageClient(tenantId(request)),
     activeUsers: admin ? await activeUsers(tenantId(request)) : null,
-    supportContact: (process.env.SAAS_SUPPORT_CONTACT ?? "").trim().slice(0, 200),
+    supportContact: configuration.brand.supportContact,
+    platform: publicPlatformSettings(configuration),
     orangeMoney: admin && !operator ? orangeMoneyInstructions() : null,
-    paymentInstructions: admin ? (process.env.SAAS_PAYMENT_INSTRUCTIONS ?? "").trim().slice(0, 1200) : "" } });
+    paymentInstructions: admin ? configuration.billing.paymentInstructions : "" } });
 }));
 saasRouter.get("/invoices", requireAdmin, handle(async (request, response) => {
   response.json({ success: true, data: await invoicesFor(tenantId(request)) });
@@ -217,12 +235,43 @@ platform.use("/alerts", saasAlertsRouter);
 const requireOwner: RequestHandler = (request, _response, next) => request.tenant?.saasInternal === true ? next() : next(forbid("Réservé au compte propriétaire de la plateforme."));
 platform.use("/maintenance", requireOwner, maintenanceOwnerRouter);
 platform.use("/module-access", requireOwner, saasModuleAccessRouter);
+platform.use("/contracts", requireOwner, contractOwnerRouter);
+platform.use("/access", requireOwner, saasAccessRouter);
+platform.use("/contract-renewals", requireOwner, contractRenewalsRouter);
+platform.use("/security", requireOwner, saasSecurityRouter);
+platform.use("/configuration", requireOwner, platformSettingsRouter);
+platform.use("/compliance", requireOwner, complianceOwnerRouter);
+platform.use("/storage", requireOwner, storageOwnerRouter);
+platform.use("/storage-extensions", requireOwner, storageExtensionOwnerRouter);
+saasRouter.use("/storage-extensions", requireAdmin, storageExtensionCustomerRouter);
+saasRouter.use("/privacy", privacyCustomerRouter);
+saasRouter.use("/terms", platformTermsRouter);
+saasRouter.use("/contracts", requireAdmin, contractCustomerRouter);
 saasRouter.use("/service", serviceCustomerRouter);
 platform.get("/supervision", requireOwner, handle(async (_request, response) => {
   response.set("Cache-Control", "private, no-store").json({ success: true, data: await getSupervisionOverview() });
 }));
 platform.get("/supervision/companies", requireOwner, handle(async (request, response) => {
   response.set("Cache-Control", "private, no-store").json({ success: true, data: await getSupervisionCompanies(supervisionCompanyQuery.parse(request.query)) });
+}));
+platform.get("/supervision/resources", requireOwner, handle(async (request, response) => {
+  const query = resourceUsageQuery.parse(request.query);
+  await hydrateResourceUsage();
+  const data = resourceUsageMonitor.read(query);
+  const quotas = await quotaMeasurements(data.items.filter(row => !row.internal).map(row => row.id)).catch(() => null);
+  response.set("Cache-Control", "private, no-store").json({ success: true, data: { ...data, quotasAvailable: quotas !== null, items: data.items.map(row => ({ ...row, quota: quotas?.get(row.id) ?? null })) } });
+}));
+platform.post("/supervision/resources/refresh", requireOwner, handle(async (request, response) => {
+  z.object({}).strict().parse(request.body ?? {});
+  await hydrateResourceUsage();
+  const started = resourceUsageMonitor.refresh();
+  response.set("Cache-Control", "private, no-store").status(started ? 202 : 200).json({ success: true, data: { started } });
+}));
+platform.get("/supervision/profitability", requireOwner, handle(async (request, response) => {
+  response.set("Cache-Control", "private, no-store").json({ success: true, data: await getProfitability(profitabilityQuery.parse(request.query)) });
+}));
+platform.patch("/supervision/profitability/settings", requireOwner, requireTrustedMutationOrigin, handle(async (request, response) => {
+  response.set("Cache-Control", "private, no-store").json({ success: true, data: await saveProfitabilitySettings(profitabilitySettingsInput.parse(request.body), auth(request).userId) });
 }));
 platform.get("/supervision/backups", requireOwner, handle(async (request, response) => {
   response.set("Cache-Control", "private, no-store").json({ success: true, data: await getSupervisionBackups(supervisionCompanyQuery.parse(request.query)) });
@@ -409,8 +458,8 @@ platform.get("/clients", handle(async (request, response) => {
     Object.assign(filter, commercialLicenseFilter(query.followup, now));
   }
   const offset = (query.page - 1) * 25;
-  const fields = "name legalName slug status contactEmail contactPhone saasLicense saasInternal";
-  type ClientRow = Pick<Tenant, "name" | "legalName" | "slug" | "status" | "contactEmail" | "contactPhone" | "saasLicense" | "saasInternal"> & { _id: Types.ObjectId };
+  const fields = "name legalName slug status contactEmail contactPhone saasLicense saasInternal saasAccessBlocked";
+  type ClientRow = Pick<Tenant, "name" | "legalName" | "slug" | "status" | "contactEmail" | "contactPhone" | "saasLicense" | "saasInternal" | "saasAccessBlocked"> & { _id: Types.ObjectId };
   let clients: ClientRow[], total: number;
   if (query.followup === "pending" || query.followup === "declared") {
     const paymentStatus = query.followup === "pending" ? "PENDING" : "DECLARED";
@@ -420,7 +469,7 @@ platform.get("/clients", handle(async (request, response) => {
         pipeline: [{ $match: { open: true, status: paymentStatus } }, { $project: { _id: 1 } }, { $limit: 1 }], as: "openBilling" } },
       { $match: { "openBilling.0": { $exists: true } } },
       { $facet: { items: [{ $sort: { name: 1, _id: 1 } }, { $skip: offset }, { $limit: 25 },
-        { $project: { name: 1, legalName: 1, slug: 1, status: 1, contactEmail: 1, contactPhone: 1, saasLicense: 1, saasInternal: 1 } }],
+        { $project: { name: 1, legalName: 1, slug: 1, status: 1, contactEmail: 1, contactPhone: 1, saasLicense: 1, saasInternal: 1, saasAccessBlocked: 1 } }],
         total: [{ $count: "count" }] } },
     ]).exec();
     clients = result?.items ?? []; total = result?.total[0]?.count ?? 0;
@@ -438,6 +487,7 @@ platform.get("/clients", handle(async (request, response) => {
   response.json({ success: true, data: { total, page: query.page, limit: 25, items: clients.map(client => ({
     id: String(client._id), name: client.name, legalName: client.legalName, slug: client.slug, status: client.status,
     contactEmail: client.contactEmail, contactPhone: client.contactPhone, manageable: !client.saasInternal && mayManageClient(String(client._id)),
+    platformBlocked: client.saasAccessBlocked === true,
     license: licenseView(client.saasLicense), activeUsers: counts.get(String(client._id)) ?? 0,
   })) } });
 }));
@@ -452,7 +502,7 @@ platform.get("/clients/:id", handle(async (request, response) => {
     contactPhone: client.contactPhone, address: client.address, taxIdentifier: client.taxIdentifier, registrationNumber: client.registrationNumber,
     policy, firstEligible, status: client.status, revision: client.saasRevision ?? 0, license: licenseView(client.saasLicense),
     activeUsers: await activeUsers(value), invoices: await invoicesFor(value),
-    events: history.map(row => ({ id: String(row._id), action: row.action, createdAt: row.createdAt, details: row.details })) } });
+    events: history.filter(row => request.tenant?.saasInternal === true || !["PLATFORM_COMPANY_ACCESS_CHANGED", "PLATFORM_USER_ACCESS_CHANGED", "CONTRACT_FOLLOWUP_CHANGED"].includes(row.action)).map(row => ({ id: String(row._id), action: row.action, createdAt: row.createdAt, details: row.details })) } });
 }));
 platform.get("/clients/:id/archived-invoices", requireOwner, handle(async (request, response) => {
   const value = clientId(request);
@@ -681,6 +731,7 @@ async function issueSubscription(request: Request, value: string, input: z.infer
     if (await activeUsers(value, session) > plan.maxUsers) throw conflict("Cette offre ne couvre pas les comptes actifs de l'entreprise.");
     const invoiceId = new Types.ObjectId();
     const policy = await getCommercialPolicy(session);
+    const { billing: issuer } = await getPlatformSettings(session);
     const firstEligible = await firstSubscription(value, tenant.saasLicense, session);
     const amounts = calculateSubscription(plan.monthlyPriceGnf, input.months, policy, firstEligible, input.discountGnf, input.discountReason);
     if (!amounts) throw conflict("Le cumul des rabais doit laisser un montant HT positif et le rabais manuel doit être justifié.");
@@ -692,8 +743,8 @@ async function issueSubscription(request: Request, value: string, input: z.infer
     await SaasBillingModel.create([{ _id: invoiceId, tenantId: value, reference: `RH-${invoiceId.toString().toUpperCase()}`,
       planId: input.planId, planName: plan.name, monthlyPriceGnf: plan.monthlyPriceGnf, maxUsers: plan.maxUsers, months: input.months,
       receiptClientName: (tenant.legalName || tenant.name).slice(0, 180), receiptClientTaxId: tenant.taxIdentifier, receiptClientRegistration: tenant.registrationNumber,
-      receiptClientAddress: tenant.address, receiptIssuer: receiptIssuerName(),
-      receiptIssuerTaxId: process.env.SAAS_ISSUER_NIF?.trim().slice(0, 80), receiptIssuerAddress: process.env.SAAS_ISSUER_ADDRESS?.trim().slice(0, 300),
+      receiptClientAddress: tenant.address, receiptIssuer: issuer.issuer,
+      receiptIssuerTaxId: issuer.taxId, receiptIssuerAddress: issuer.address,
       ...amounts, status: "PENDING", open: true, revision: 0 }], { session });
     await audit(request, "BILLING_ISSUED", String(invoiceId), value, { ...amounts, planName: plan.name, months: input.months }, session);
   });
@@ -733,7 +784,7 @@ platform.post("/invoices/:id/confirm", handle(async (request, response) => {
     }
     if (await activeUsers(String(row.tenantId), session) > row.maxUsers) throw conflict("La licence ne couvre pas les comptes actifs ; choisissez une capacité suffisante.");
     const key = paymentKey(row.paymentMethod, row.paymentProvider, reference);
-    if (await SaasBillingModel.exists({ paymentKey: key }).session(session)) throw conflict("Cette référence de paiement a déjà été confirmée.");
+    await reserveSaasPaymentReference(key, "SUBSCRIPTION", row._id, session);
     row.licenseBeforePayment = snapshotLicense(tenant.saasLicense);
     tenant.saasLicense = { kind: "PAID", planId: row.planId, planName: row.planName, maxUsers: row.maxUsers,
       startsAt: tenant.saasLicense?.kind === "PAID" && new Date(tenant.saasLicense.endsAt) > now ? tenant.saasLicense.startsAt : term.startsAt,

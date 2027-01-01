@@ -69,6 +69,8 @@ import mongoose, {
     tenantId: 1,
     userId: 1,
   });
+  authSessionSchema.index({ tenantId: 1, revokedAt: 1, lastUsedAt: -1 });
+  authSessionSchema.index({ revokedAt: 1, lastUsedAt: -1 });
   
   export const AuthSessionModel: Model<AuthSession> =
     (mongoose.models.AuthSession as

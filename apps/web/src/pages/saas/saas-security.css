@@ -1,0 +1,42 @@
+.saas-security,.saas-security-card { min-width: 0; }
+.saas-security :is(.saas-card,.saas-inline-form,button,input:not([type=checkbox]),select,textarea) { border-radius: 6px 0 6px 0; }
+.saas-security > header,.saas-security h2,.saas-security h3 { margin: 0; }
+.saas-security-nav { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
+.saas-security-nav button { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 5px; border: 1px solid var(--ui-border); background: var(--ui-background); color: inherit; font: inherit; font-size: .77rem; min-height: 40px; cursor: pointer; }
+.saas-security-nav button[aria-pressed=true],.saas-security-metric[aria-pressed=true] { border-color: var(--ui-primary, #26766b); box-shadow: inset 0 -2px var(--ui-primary, #26766b); }
+.saas-security-metrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
+.saas-security-metric { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; min-height: 75px; padding: 9px; background: transparent; color: inherit; border: 1px solid var(--ui-border); border-radius: 6px 0 6px 0; text-align: left; }
+button.saas-security-metric { cursor: pointer; font: inherit; }
+.saas-security-metric strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.saas-security-metric small { font-size: .72rem; line-height: 1.3; overflow-wrap: anywhere; }
+.saas-security-list { display: grid; gap: 6px; }
+.saas-security-row { display: grid; gap: 8px; border: 1px solid var(--ui-border); border-radius: 6px 0 6px 0; padding: 9px; min-width: 0; }
+.saas-security-row-main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; min-width: 0; }
+.saas-security-icon { flex: 0 0 28px; width: 28px; height: 28px; display: grid; place-items: center; background: color-mix(in srgb, var(--ui-primary, #26766b) 10%, transparent); color: var(--ui-primary, #26766b); border-radius: 6px 0 6px 0; }
+.saas-security-icon.is-warning { color: #b97709; background: #edac301c; }
+.saas-security-row-copy { min-width: 0; flex: 1 1 150px; display: grid; gap: 3px; overflow-wrap: anywhere; }
+.saas-security-row-copy strong { line-height: 1.35; font-size: .83rem; }
+.saas-security-row-copy small { display: block; font-size: .73rem; line-height: 1.4; }
+.saas-security-row-copy small svg { vertical-align: -2px; }
+.saas-security-row-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.saas-security-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid var(--ui-border); border-radius: 6px 0 6px 0; padding: 10px; }
+.saas-security-status > div { display: grid; gap: 4px; min-width: 0; }
+.saas-security-status strong { overflow-wrap: anywhere; }
+.saas-security-filters { display: grid; gap: 8px; grid-template-columns: minmax(0,1fr); }
+.saas-security-filters label { min-width: 0; }
+.saas-security-warning { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 7px; padding: 9px; border: 1px solid #cf972f80; border-radius: 6px 0 6px 0; font-size: .78rem; background: #edac3010; }
+.saas-security-warning span { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.saas-security-filter-chip { display: flex; align-items: center; gap: 5px; font-size: .77rem; width: fit-content; max-width: 100%; border: 1px solid var(--ui-border); border-radius: 6px 0 6px 0; padding: 4px 6px; }
+.saas-security-filter-chip span { overflow-wrap: anywhere; }
+.saas-security-key { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; border: 1px solid var(--ui-border); border-radius: 6px 0 6px 0; }
+.saas-security-key code,.saas-security-codes code { min-width: 0; overflow-wrap: anywhere; user-select: text; font-size: .78rem; }
+.saas-security-codes { display: grid; grid-template-columns: minmax(0,1fr); gap: 5px; }
+.saas-security-codes code { padding: 7px; border: 1px solid var(--ui-border); border-radius: 6px 0 6px 0; }
+.saas-security-steps { margin: 0; padding-left: 18px; font-size: .8rem; line-height: 1.5; }
+@container saas-page (min-width: 540px) {
+  .saas-security-nav { display: flex; }
+  .saas-security-nav button { padding: 9px 16px; }
+  .saas-security-filters,.saas-security-codes { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .saas-security-row-main { flex-wrap: nowrap; align-items: center; }
+  .saas-security-metric { padding: 12px; }
+}

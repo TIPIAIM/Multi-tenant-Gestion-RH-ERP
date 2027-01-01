@@ -1,0 +1,26 @@
+.profitability,.profitability>*{min-width:0}
+.profitability .saas-card{border-radius:6px 0 6px 0}
+.profitability .sup-metric{padding:10px!important}
+.profitability .sup-metric>strong{font-size:clamp(13px,2.2vw,16px);overflow-wrap:anywhere}
+.profitability small{color:var(--ui-muted);line-height:1.45}
+.profit-fields,.profit-signals,.profit-filters{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
+.profit-fields label{display:grid;gap:4px;min-width:0;font-size:var(--ui-font-label,12px);font-weight:550}
+.profit-fields input{font:inherit;width:100%;min-width:0;min-height:38px;padding:6px 8px;background:var(--ui-surface);color:inherit;border:1px solid var(--ui-border);border-radius:6px 0 6px 0}
+.profit-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px}
+.profit-signals{grid-template-columns:repeat(2,minmax(0,1fr))}
+.profit-signals button{display:flex;align-items:center;gap:5px;text-align:left;font:inherit;color:inherit;cursor:pointer;min-height:44px;padding:7px!important;overflow-wrap:anywhere}
+.profit-signals button[aria-pressed=true]{border-color:var(--tenant-link,var(--ui-primary));background:var(--ui-subtle)}
+.profit-signals svg,.profit-forecast h3 svg{flex:none;color:var(--ui-muted)}
+.profit-forecast h3{display:flex;align-items:center;gap:6px}
+.profit-bars{display:grid;gap:7px}
+.profit-bar-row{display:grid;grid-template-columns:48px minmax(0,1fr) minmax(55px,auto);align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.profit-bar-row>strong{font-size:11px;text-align:right;overflow-wrap:anywhere}
+.profit-bar{position:relative;height:8px;border-radius:6px 0 6px 0;background:var(--ui-subtle);overflow:hidden}
+.profit-bar>div{height:100%;border-radius:6px 0 6px 0;background:var(--ui-primary)}
+.profit-bar>div.profit-over{background:var(--ui-danger,#ae3131)}
+.profit-bar>i{position:absolute;top:0;bottom:0;border-left:1px dashed var(--ui-muted)}
+.profit-negative{color:var(--ui-danger,#ae3131)}
+.profit-filters .saas-search{min-width:0}
+.profitability .sup-fact{min-width:0}
+@media(min-width:560px){.profit-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.profit-filters{grid-template-columns:minmax(0,1fr) minmax(100px,.55fr) minmax(100px,.55fr)}}
+@media(min-width:850px){.profitability .profit-metrics,.profit-signals{grid-template-columns:repeat(4,minmax(0,1fr))}.profit-fields{grid-template-columns:repeat(3,minmax(0,1fr))}}

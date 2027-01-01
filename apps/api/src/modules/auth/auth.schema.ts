@@ -10,6 +10,7 @@ const emailSchema = z
 export const loginSchema = z.object({
   email: emailSchema,
   password: existingPasswordSchema,
+  verificationCode: z.string().trim().min(1).max(32).optional(),
 });
 
 export const changePasswordSchema = z.object({

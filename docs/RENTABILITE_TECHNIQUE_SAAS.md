@@ -1,0 +1,24 @@
+# Rentabilité technique par entreprise
+
+Dans **SaaS → Supervision → Rentabilité**, le propriétaire dispose d'une estimation du coût technique mensuel de chaque entreprise, des encaissements HT du mois en cours, du revenu mensuel normalisé, du solde technique et de scénarios de capacité. Les collaborateurs SaaS délégués, administrateurs tenant et agents n'y ont pas accès. Aucune variable d'environnement supplémentaire.
+
+## Configuration
+
+Dans les paramètres de cette vue, saisir les budgets mensuels hors taxes en GNF de l'hébergement (Render), MongoDB Atlas et Cloudinary à partir des contrats ou factures fournisseur. **0 signifie un coût explicitement gratuit** ; un champ vide signifie inconnu. Les coûts ne sont ni récupérés chez les fournisseurs, ni ajoutés au journal des charges d'exploitation déjà existant. En cas de paiement en devise, saisir la contre-valeur GNF retenue pour le budget. La capacité logique de suivi (Mio) et la croissance mensuelle anticipée (%) de chaque service sont facultatives. Les paramètres sont versionnés et audités.
+
+## Règles de calcul
+
+- Les encaissements HT du mois UTC courant proviennent exclusivement des paiements confirmés des entreprises clientes recensées. Un HT non réconcilié avec le TTC et la TVA est signalé séparément ; pas de reconstitution à partir du taux de TVA actuel.
+- Le revenu mensuel normalisé utilise au plus une facture payée couvrant la date du jour par entreprise dont la licence payante est active ; son HT est réparti sur le nombre de mois facturés. Les renouvellements payés à l'avance ne sont pas comptés deux fois ; un contrat actif dont la facture est manquante ou incomplète reste indéterminé. VIP, essais, pauses ou licences échues ont un revenu récurrent actif nul, sans effacer leurs encaissements passés.
+- Le budget hébergement est réparti à parts égales entre toutes les entreprises clientes recensées (y compris VIP, suspendues et archivées, qui peuvent conserver des ressources). Les espaces internes ou associés à un opérateur sont exclus. Les budgets MongoDB et Cloudinary sont affectés au prorata des volumes mesurés par rapport au volume total du périmètre applicatif, qui inclut les volumes internes et non attribués. Les arrondis et le reste non affecté sont conservés séparément. Les coûts partiels/inconnus ne sont pas traités comme complets.
+- Le solde technique individuel = revenu mensuel normalisé − coûts techniques affectés. Le solde global = revenu mensuel normalisé total − budget technique total, donc inclut le reliquat non affecté. Ce sont des indicateurs de gestion, pas un résultat comptable (hors salaires, support, fiscalité, autres charges, etc.). Le taux de marge n'est calculé que pour un revenu récurrent strictement positif. Aucun ajustement automatique du prix, du contrat, du quota ou des paiements.
+- Les mesures sont lues dans le dernier relevé persisté de stockage, sans nouveau scan ni appel Cloudinary. Une source en échec, incohérente, absente ou vieille de plus d'une heure ne permet pas de calculer une affectation non nulle ni une projection fiable ; le volume historique reste visible. En cas de budget explicitement nul, son coût affecté est nul, même en l'absence de mesure. Le périmètre reste celui de l'inventaire existant : BSON logique et originaux Cloudinary, non capacité physique, transformations ni bande passante.
+- Les scénarios M+3, M+6, M+12 appliquent une croissance composée constante au volume complet connu. La date affichée est le premier mois de franchissement du plafond logique dans les 12 mois ; aucun résultat n'est supposé sans hypothèse. Il ne s'agit pas d'une extrapolation historique ni d'une garantie fournisseur. Le filtre « Quotas à revoir » sélectionne les entreprises à 85 % ou plus sur au moins une source fraîche ; une action ouvre les quotas existants pour décision manuelle.
+
+## Vérification avant mise en production
+
+1. Utiliser la préproduction et deux entreprises fictives, dont une VIP. Vérifier le refus d'accès des comptes non propriétaires et la validation des champs invalides.
+2. Saisir des hypothèses, vérifier la distinction entre les montants non renseignés et zéro. Le calcul doit se réconcilier au budget, avec les reliquats non affectés.
+3. Mesurer les ressources depuis **Supervision → Stockage**, puis revenir à Rentabilité. Tester le tri MongoDB/Cloudinary, les filtres, le détail entreprise et le raccourci quota. Une mesure ancienne ou en échec ne doit pas afficher un coût non nul calculé à partir d'un volume inconnu.
+4. Contrôler le revenu normalisé d'un abonnement annuel fictif, une facture sans HT et le statut VIP. Vérifier que les factures et les quotas ne sont pas modifiés.
+5. Tester les scénarios avec une capacité et un taux de croissance de démonstration, puis remplacer les hypothèses par les valeurs vérifiées auprès des fournisseurs. Vérifier la vue sur mobile et avec navigation clavier.

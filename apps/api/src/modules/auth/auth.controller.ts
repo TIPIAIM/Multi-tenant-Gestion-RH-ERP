@@ -3,6 +3,7 @@ import { AppError } from "../../core/errors/app-error.js";
 import { TenantModel } from "../tenants/tenant.model.js";
 import { changePasswordSchema, loginSchema } from "./auth.schema.js";
 import { acquireLoginSlot } from "./auth-attempts.js";
+import { captureAuthEvent, type LoginScope } from "./auth-security.service.js";
 import {
   changeOwnPassword, getAuthenticatedUser, loginUserFromCredentials,
   logoutUserSession, refreshUserSession, requireActiveSession,
@@ -41,7 +42,7 @@ export async function restoreSessionController(request: Request, response: Respo
         const tenant = await getActiveTenant(payload.tid);
         if (tenant) {
           await requireActiveSession(payload);
-          const user = await getAuthenticatedUser({ tenant, userId: payload.sub, expectedVersion: payload.authVersion ?? 0 });
+          const user = await getAuthenticatedUser({ tenant, userId: payload.sub, expectedVersion: payload.authVersion ?? 0, expectedTenantAccessVersion: payload.tenantAccessVersion ?? 0 });
           response.status(200).json({ success: true, data: {
             authenticated: true, user, tenant: { id: tenant.id, slug: tenant.slug },
           } });
@@ -72,6 +73,7 @@ export async function restoreSessionController(request: Request, response: Respo
 export async function loginController(request: Request, response: Response, next: NextFunction): Promise<void> {
   response.setHeader("Cache-Control", "no-store");
   let release: (() => void) | null = null;
+  let scope: LoginScope = {};
   try {
     const credentials = loginSchema.parse(request.body);
     release = acquireLoginSlot();
@@ -81,12 +83,16 @@ export async function loginController(request: Request, response: Response, next
     }
     const result = await loginUserFromCredentials({
       credentials, tenantSlug: request.get("x-tenant-slug"),
-      ipAddress: request.ip, userAgent: request.get("user-agent"),
+      ipAddress: request.ip, userAgent: request.get("user-agent"), onScope: value => { scope = value; },
     });
     response.locals.auditActor = { tenantId: result.user.tenantId, userId: result.user.id, role: result.user.role };
     writeAuthCookies(response, result.tokens);
+    captureAuthEvent("LOGIN_SUCCESS", { tenantId: result.user.tenantId, userId: result.user.id }, request.get("user-agent"));
     response.status(200).json({ success: true, data: { user: result.user, tenant: result.tenant } });
-  } catch (error) { next(error); }
+  } catch (error) {
+    if (error instanceof AppError && error.statusCode === 401) captureAuthEvent("LOGIN_FAILED", scope, request.get("user-agent"), error.code);
+    next(error);
+  }
   finally { release?.(); }
 }
 

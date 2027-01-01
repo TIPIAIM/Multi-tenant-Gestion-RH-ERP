@@ -21,6 +21,8 @@ export default function ProtectedRoute() {
   }
 
   if (user.mustChangePassword) return <Navigate to="/change-password" replace />;
+  // Privacy requests remain reachable without the ERP shell or a billing module.
+  if (location.pathname.replace(/\/+$/, "").toLowerCase() === "/confidentialite") return <Outlet />;
 
   // The control plane and recovery screen must not depend on RH settings loading.
   if (account.data?.owner || account.data?.license.blocked) return <Outlet />;

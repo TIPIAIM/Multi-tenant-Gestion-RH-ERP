@@ -7,7 +7,9 @@ import { TenantModel } from "../src/modules/tenants/tenant.model.js";
 import { SaasBillingModel } from "../src/modules/saas/saas.models.js";
 import { SaasSupportTicketModel, SaasSupportMessageModel, SaasRelationshipModel } from "../src/modules/saas/saas-crm.models.js";
 import { SaasAlertReceiptModel } from "../src/modules/saas/saas-alerts.models.js";
-import { alertCandidatePipeline, alertListPipeline, alertReadStages } from "../src/modules/saas/saas-alerts.service.js";
+import { SaasPlatformSettingsModel } from "../src/modules/saas/saas-platform-settings.model.js";
+import { alertCandidatePipeline, alertListPipeline, alertReadStages, storageAlertStages } from "../src/modules/saas/saas-alerts.service.js";
+import { ResourceUsageSnapshotModel } from "../src/modules/saas/saas-resource-usage.service.js";
 import { alertStateSchema, alertsQuerySchema, alertWindows } from "../src/modules/saas/saas-alerts.policy.js";
 import { saasAlertsRouter } from "../src/modules/saas/saas-alerts.routes.js";
 
@@ -86,11 +88,25 @@ test("read joins are recipient-scoped and counts, search and page selection are 
     fields.recipientTenantId === 1 && fields.recipientUserId === 1 && fields.eventKey === 1 && options.unique));
 });
 
+test("storage alerts are owner-only, join current quota and accept only recent complete persisted measurements", () => {
+  const stages = storageAlertStages(now,[ownerTenant,internal]);
+  assert.deepEqual((stages[0] as PipelineStage.Match).$match, {_id:"latest-v1","snapshot.version":1});
+  const freshness = (stages[3] as PipelineStage.Match).$match;
+  assert.equal(freshness["source.state"],"OK");
+  assert.equal(freshness["source.asOf"].$gte,new Date(now.getTime()-3600000).toISOString());
+  const text = JSON.stringify(stages);for(const token of ["extraMongoMiB","extraCloudMiB","STORAGE_70","STORAGE_85","STORAGE_95","STORAGE_EXCEEDED","plan.revision","override.revision","tenantId","saasInternal"]) assert.ok(text.includes(token),token);
+  assert.equal(alertCandidatePipeline(now,[ownerTenant],false).some(stage=>"$unionWith" in stage && typeof stage.$unionWith !== "string" && stage.$unionWith.coll===ResourceUsageSnapshotModel.collection.name),false);
+  assert.equal(alertCandidatePipeline(now,[ownerTenant],true).some(stage=>"$unionWith" in stage && typeof stage.$unionWith !== "string" && stage.$unionWith.coll===ResourceUsageSnapshotModel.collection.name),true);
+  assert.equal(alertsQuerySchema.parse({kind:"STORAGE"}).kind,"STORAGE");
+  assert.equal(alertStateSchema.safeParse({keys:[`STORAGE:${client}:MONGO:STORAGE_95:${bill}:1:0`],read:true}).success,true);
+});
+
 test("commercial alert HTTP: only operators, per-user read state, no writes for stale/forged keys", async t => {
   const prev = process.env.SAAS_OPERATOR_ACCOUNTS;
   process.env.SAAS_OPERATOR_ACCOUNTS = [owner, otherOwner].map(id => ownerTenant + ":" + id).join(",");
   t.after(() => { if (prev === undefined) delete process.env.SAAS_OPERATOR_ACCOUNTS; else process.env.SAAS_OPERATOR_ACCOUNTS = prev; });
   t.mock.method(TenantModel, "distinct", () => ({ exec: async () => [internal] }));
+  t.mock.method(SaasPlatformSettingsModel, "findById", () => ({ session: () => ({ lean: () => ({ exec: async () => null }) }) }));
   const writeFilters: Record<string, unknown>[] = [];
   const deleteFilters: Record<string, unknown>[] = [];
   const receipts = new Set<string>();

@@ -17,6 +17,7 @@ export const permissions = [
   "AGENT_MANAGE",
 
   "TASK_VIEW",
+  "TASK_CREATE",
   "TASK_MANAGE",
   "TASK_PROGRESS_UPDATE",
   "TASK_COMMENT",
@@ -77,6 +78,7 @@ export const rolePermissions: Record<UserRole, readonly Permission[]> = {
     "AGENT_VIEW",
 
     "TASK_VIEW",
+    "TASK_CREATE",
     "TASK_MANAGE",
     "TASK_PROGRESS_UPDATE",
     "TASK_COMMENT",
@@ -128,6 +130,7 @@ export const rolePermissions: Record<UserRole, readonly Permission[]> = {
     "AGENT_MANAGE",
 
     "TASK_VIEW",
+    "TASK_CREATE",
     "TASK_MANAGE",
     "TASK_PROGRESS_UPDATE",
     "TASK_COMMENT",
@@ -168,6 +171,7 @@ export const rolePermissions: Record<UserRole, readonly Permission[]> = {
     "AGENT_VIEW",
 
     "TASK_VIEW",
+    "TASK_CREATE",
     "TASK_MANAGE",
     "TASK_PROGRESS_UPDATE",
     "TASK_COMMENT",
@@ -203,6 +207,7 @@ export const rolePermissions: Record<UserRole, readonly Permission[]> = {
     "PAYROLL_VIEW",
     "TRAINING_VIEW",
     "TASK_VIEW",
+    "TASK_CREATE",
     "TASK_PROGRESS_UPDATE",
     "TASK_COMMENT",
 

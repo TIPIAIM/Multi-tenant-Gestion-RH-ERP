@@ -5,6 +5,7 @@ import type { UserRole } from "../modules/users/user.types.js";
 import { authCookieNames, verifyAccessToken } from "../modules/auth/auth.tokens.js";
 import { assertCredentialVersion, requireActiveSession } from "../modules/auth/auth.service.js";
 import { hasPermission, type Permission } from "../modules/auth/permissions.js";
+import { assertUserPlatformAccess } from "../modules/saas/saas-access.policy.js";
 
 type AuthPayload = {
   sub: string;
@@ -12,6 +13,7 @@ type AuthPayload = {
   sid: string;
   role: UserRole;
   authVersion?: number;
+  tenantAccessVersion?: number;
 };
 
 function getAccessTokenFromRequest(request: Request): string | null {
@@ -60,9 +62,9 @@ async function authenticate(
         tenantId: payload.tid,
         isActive: true,
       })
-      .select("_id role isActive mustChangePassword authVersion fullName")
+      .select("_id role isActive mustChangePassword authVersion fullName saasAccessBlocked")
       .lean()
-      .exec()) as { _id: unknown; role?: UserRole; isActive?: boolean; mustChangePassword?: boolean; authVersion?: number; fullName?: string } | null;
+      .exec()) as { _id: unknown; role?: UserRole; isActive?: boolean; mustChangePassword?: boolean; authVersion?: number; fullName?: string; saasAccessBlocked?: boolean } | null;
 
     if (!user?.role) {
       throw new AppError(
@@ -72,6 +74,7 @@ async function authenticate(
       );
     }
 
+    assertUserPlatformAccess(user);
     assertCredentialVersion(payload.authVersion, user.authVersion);
     if (user.mustChangePassword && !allowPasswordChange) {
       throw new AppError("Modifiez votre mot de passe avant d'accéder à votre espace.", 403, "AUTH_PASSWORD_CHANGE_REQUIRED");
@@ -87,6 +90,7 @@ async function authenticate(
       sessionId: payload.sid,
       role: user.role,
       fullName: user.fullName,
+      tenantAccessVersion: payload.tenantAccessVersion ?? 0,
     } as any;
 
     next();

@@ -24,6 +24,11 @@ export interface User {
   email: string;
   passwordHash: string;
   authVersion?: number;
+  /** Private encrypted TOTP configuration; never selected by default. */
+  authMfa?: { secret: string; recoveryHashes: string[]; lastCounter: number; enabledAt: Date };
+  /** SaaS owner restriction; independent of the tenant administrator's isActive flag. */
+  saasAccessBlocked?: boolean;
+  saasAccessRevision?: number;
   role: UserRole;
   isActive: boolean;
   mustChangePassword: boolean;

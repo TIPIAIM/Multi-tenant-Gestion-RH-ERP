@@ -195,12 +195,13 @@ export default function TasksPage() {
   const canReadAgents =
     canReadOrganization;
 
-  // Les RH peuvent créer ; leurs autres droits de gestion restent inchangés.
+  // Le droit de création ne confère pas les droits de gestion.
   const canCreateTasks =
     role === "TENANT_ADMIN" ||
     role === "RH_MANAGER" ||
     role === "DIRECTION" ||
-    role === "SERVICE_MANAGER";
+    role === "SERVICE_MANAGER" ||
+    role === "AGENT";
 
   const canManageTasks =
     role === "TENANT_ADMIN" ||
@@ -650,10 +651,13 @@ export default function TasksPage() {
     canCreateTasks &&
     taskScopeQuery.isSuccess &&
     scopeReady &&
-    scopedDirections.length > 0 &&
-    agents.length > 0 &&
-    !directionProfileMissing &&
-    !serviceManagerProfileMissing;
+    (role === "AGENT"
+      ? taskScope?.role === "AGENT" &&
+        Boolean(taskScope.agentId && taskScope.directionId)
+      : scopedDirections.length > 0 &&
+        agents.length > 0 &&
+        !directionProfileMissing &&
+        !serviceManagerProfileMissing);
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -840,7 +844,7 @@ export default function TasksPage() {
   );
 
   const openCreateModal = useCallback((): void => {
-    if (!canCreateTasks) return;
+    if (!canOpenCreateModal) return;
 
     createMutation.reset();
     updateMutation.reset();
@@ -850,7 +854,7 @@ export default function TasksPage() {
     setSaveMessage("");
     setIsFormOpen(true);
   }, [
-    canCreateTasks,
+    canOpenCreateModal,
     createMutation,
     updateMutation,
   ]);
@@ -1103,6 +1107,16 @@ export default function TasksPage() {
               active et que le compte est
               correctement rattaché.
             </p>
+          </div>
+        </div>
+      )}
+
+      {role === "AGENT" && taskScopeQuery.isSuccess && !canOpenCreateModal && (
+        <div className="tasks-alert">
+          <CircleAlert size={20} />
+          <div>
+            <strong>Création de tâches indisponible.</strong>
+            <p>Votre compte doit être rattaché à une fiche Agent active et à une Direction.</p>
           </div>
         </div>
       )}
@@ -2028,6 +2042,7 @@ export default function TasksPage() {
           directions={scopedDirections}
           agents={agents}
           currentUserRole={role}
+          selfAssignment={role === "AGENT" ? taskScope : undefined}
           currentAgentDirectionId={
             currentAgentDirectionId
           }

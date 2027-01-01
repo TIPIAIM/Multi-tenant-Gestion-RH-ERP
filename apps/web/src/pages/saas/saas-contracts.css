@@ -1,0 +1,30 @@
+.saas-contracts { min-width: 0; container-type: inline-size; container-name: saas-contracts; }
+.saas-contract-row { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 6px 0 6px 0; box-shadow: none; }
+.saas-contract-row-main { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.saas-contract-symbol { color: var(--ui-navy); flex: 0 0 auto; margin-top: 2px; }
+.saas-contract-info, .saas-contract-review .saas-form-grid > div, .saas-contract-review > div:not(.saas-form-grid) { display: grid; gap: 3px; min-width: 0; }
+.saas-contract-info > strong { font-size: var(--ui-font-body); line-height: 1.35; }
+.saas-contract-reference { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saas-contract-info > small:last-child { display: flex; align-items: center; gap: 4px; }
+.saas-contract-row-side { display: flex; align-items: flex-start; gap: 6px; flex-direction: column; min-width: 0; }
+.saas-contract-badges { display: flex; gap: 4px; flex-wrap: wrap; }
+.saas-contract-status-published { color: #046242; background: #eaf4ee; }
+.saas-contract-status-draft, .saas-contract-expiry-upcoming, .saas-contract-expiry-no_end, .saas-contract-expiry-current { color: var(--ui-muted); background: var(--ui-background); }
+.saas-contract-status-withdrawn, .saas-contract-expiry-expired { color: #a52d31; background: #fff0f0; }
+.saas-contract-expiry-due { color: #85570d; background: #fff5db; }
+.saas-contract-filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; min-width: 0; }
+.saas-contract-filters > label:first-child { grid-column: 1 / -1; }
+.saas-contract-wide { grid-column: 1 / -1; }
+.saas-contract-form textarea { width: 100%; min-width: 0; resize: vertical; border-radius: 6px 0 6px 0; }
+.saas-contracts :is(.saas-inline-form, button, input:not([type=checkbox]), select, textarea) { border-radius: 6px 0 6px 0; }
+.saas-contract-confirm { display: flex !important; align-items: flex-start; gap: 8px; }
+.saas-contract-confirm > input[type=checkbox] { margin-top: 3px; width: 16px; height: 16px; flex: 0 0 auto; }
+.saas-contract-clauses { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; }
+.saas-contract-pager { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+@container saas-contracts (min-width: 560px) {
+  .saas-contract-row { flex-direction: row; align-items: center; justify-content: space-between; }
+  .saas-contract-row-main { flex: 1 1 0; }
+  .saas-contract-row-side { align-items: flex-end; flex: 0 1 auto; }
+  .saas-contract-filters { grid-template-columns: minmax(0, 150px) minmax(0, 1fr) auto; }
+  .saas-contract-filters > label:first-child { grid-column: auto; }
+}

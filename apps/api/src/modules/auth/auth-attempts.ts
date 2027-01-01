@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { RequestHandler } from "express";
 import { AppError } from "../../core/errors/app-error.js";
+import { captureAuthEvent } from "./auth-security.service.js";
 
 type Rule = { key: string; limit: number };
 type Bucket = { count: number; until: number };
@@ -62,7 +63,7 @@ export const limitLoginAttempts: RequestHandler = (request, response, next) => {
     rules.push({ key: `account:${account}`, limit: 30 }, { key: `pair:${ip}:${account}`, limit: 8 });
   }
   const wait = loginLimit(rules);
-  if (wait) return reject(response, next, wait, "LOGIN");
+  if (wait) { captureAuthEvent("LOGIN_LIMITED", {}, request.get("user-agent"), "RATE_LIMIT"); return reject(response, next, wait, "LOGIN"); }
   next();
 };
 

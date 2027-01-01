@@ -488,6 +488,10 @@ import {
                       <KeyRound size={16} />
                       <span>Modifier le mot de passe</span>
                     </button>
+                    <button type="button" role="menuitem" onClick={() => { setIsProfileMenuOpen(false); navigate("/confidentialite"); }}>
+                      <ShieldCheck size={16} />
+                      <span>Confidentialité et données</span>
+                    </button>
                     <button
                       type="button"
                       role="menuitem"

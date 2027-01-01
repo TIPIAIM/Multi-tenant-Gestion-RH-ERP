@@ -36,7 +36,7 @@ taskRouter.use(requirePermissions("TASK_VIEW"));
  * TENANT_ADMIN : lecture/écriture globale.
  * DIRECTION : lecture/écriture dans sa Direction.
  * SERVICE_MANAGER : lecture/écriture dans son Service.
- * AGENT : lecture de ses propres tâches + progression + dépôt KPI.
+ * AGENT : création pour soi-même, lecture de ses tâches + progression + dépôt KPI.
  * RH_MANAGER : création/attribution initiale globale ; autres droits conservés.
  */
 // Avant /:id pour éviter de traiter notifications comme un identifiant.
@@ -46,7 +46,7 @@ taskRouter.get("/scope", getTaskScopeController);
 taskRouter.get("/stats", getTaskStatsController);
 taskRouter.get("/board", getTaskBoardController);
 taskRouter.get("/", listTasksController);
-taskRouter.post("/", createTaskController);
+taskRouter.post("/", requirePermissions("TASK_CREATE"), createTaskController);
 
 taskRouter.patch(
   "/:id/progress",

@@ -35,6 +35,7 @@ export function issueAuthTokens(input: {
   sessionId: string;
   role: AuthTokenPayload["role"];
   authVersion?: number;
+  tenantAccessVersion?: number;
 }): AuthTokens {
   const commonPayload = {
     sub: input.userId,
@@ -42,6 +43,7 @@ export function issueAuthTokens(input: {
     sid: input.sessionId,
     role: input.role,
     authVersion: input.authVersion ?? 0,
+    tenantAccessVersion: input.tenantAccessVersion ?? 0,
   };
 
   return {
@@ -83,6 +85,7 @@ function verifyToken(
       typeof decoded.exp !== "number" || !Number.isFinite(decoded.exp) ||
       typeof decoded.iat !== "number" || !Number.isFinite(decoded.iat) ||
       (decoded.authVersion !== undefined && (!Number.isSafeInteger(decoded.authVersion) || decoded.authVersion < 0)) ||
+      (decoded.tenantAccessVersion !== undefined && (!Number.isSafeInteger(decoded.tenantAccessVersion) || decoded.tenantAccessVersion < 0)) ||
       !decoded.role ||
       !decoded.tokenType ||
       decoded.tokenType !== expectedTokenType ||

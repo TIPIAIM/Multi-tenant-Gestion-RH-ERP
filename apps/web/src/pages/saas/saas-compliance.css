@@ -1,0 +1,20 @@
+.compliance-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; border: 1px solid var(--ui-border); border-radius: 6px 0 6px 0; background: var(--ui-surface); }
+.compliance-tab { display: flex; gap: 6px; align-items: center; justify-content: flex-start; min-width: 0; padding: 8px; flex: 1 1 140px; font: inherit; font-size: var(--ui-font-label); border: 1px solid transparent; border-radius: 6px 0 6px 0; background: transparent; color: var(--ui-navy); text-align: left; cursor: pointer; }
+.compliance-tab svg { flex-shrink: 0; color: var(--ui-primary); }
+.compliance-tab span { overflow-wrap: anywhere; }
+.compliance-tab[aria-pressed="true"], .compliance-tab:hover { background: var(--ui-subtle); border-color: var(--ui-primary); }
+.compliance-tab[aria-pressed="true"] { font-weight: 650; }
+.compliance-personal { max-width: 980px; width: 100%; margin-inline: auto; min-width: 0; }
+.compliance-document { max-height: 420px; overflow-y: auto; border: 1px solid var(--ui-border); border-radius: 6px 0 6px 0; padding: 12px; color: var(--ui-navy); background: var(--ui-surface); line-height: 1.6; font-size: var(--ui-font-label); overflow-wrap: anywhere; white-space: pre-wrap; }
+.compliance-check { display: flex !important; align-items: flex-start; gap: 8px; border: 1px solid var(--ui-border); padding: 9px; border-radius: 6px 0 6px 0; color: var(--ui-navy); font-size: var(--ui-font-label); cursor: pointer; }
+.compliance-check input[type="checkbox"] { flex: 0 0 17px; width: 17px; height: 17px; min-height: 0; padding: 0; margin-top: 2px; accent-color: var(--ui-primary); }
+.compliance-warning { display: flex; align-items: center; gap: 8px; padding: 9px; border: 1px solid var(--ui-border); background: var(--ui-subtle); border-radius: 6px 0 6px 0; color: var(--ui-navy); }
+.compliance-warning svg { flex-shrink: 0; color: var(--ui-primary); }
+.compliance-timeline { display: grid; gap: 7px; min-width: 0; }
+.compliance-timeline article { display: grid; gap: 4px; padding: 9px; border: 1px solid var(--ui-border); border-radius: 6px 0 6px 0; min-width: 0; overflow-wrap: anywhere; }
+.compliance-timeline article strong { font-size: var(--ui-font-label); }
+.compliance-timeline small { color: var(--ui-muted); }
+.compliance-timeline p { margin: 3px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.compliance-digest { display: block; overflow-wrap: anywhere; white-space: normal; font-size: 11px; padding: 6px 0; }
+.compliance-personal button:focus-visible, .compliance-tab:focus-visible, .compliance-document:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
+@media (min-width: 760px) { .compliance-tab { flex: 0 1 auto; } }

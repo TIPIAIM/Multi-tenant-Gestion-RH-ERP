@@ -18,7 +18,7 @@ import {
     Mail,
     ShieldCheck,
   } from "lucide-react";
-  import { getApiErrorMessage } from "../../features/auth/auth.api";
+  import { getApiErrorCode, getApiErrorMessage } from "../../features/auth/auth.api";
   import { useAuth } from "../../features/auth/auth.context";
   import type { LoginInput } from "../../features/auth/auth.types";
   import "./login-page.css";
@@ -34,7 +34,9 @@ import TenantSelectionBootstrap from "../../features/tenant-registration/TenantS
     });
   
     const [showPassword, setShowPassword] = useState(false);
-    const fieldsReady = Boolean(formData.email.trim() && formData.password);
+    const [needsCode, setNeedsCode] = useState(false);
+    const [recoveryMode, setRecoveryMode] = useState(false);
+    const fieldsReady = Boolean(formData.email.trim() && formData.password && (!needsCode || formData.verificationCode?.trim()));
   
     const loginMutation = useMutation({
         mutationFn: login,
@@ -47,10 +49,12 @@ import TenantSelectionBootstrap from "../../features/tenant-registration/TenantS
       event: ChangeEvent<HTMLInputElement>,
     ): void {
       const { name, value } = event.target;
+      if (name === "email") { setNeedsCode(false); setRecoveryMode(false); loginMutation.reset(); }
   
       setFormData((currentValue) => ({
         ...currentValue,
         [name]: value,
+        ...(name === "email" ? { verificationCode: "" } : {}),
       }));
     }
   
@@ -58,6 +62,7 @@ import TenantSelectionBootstrap from "../../features/tenant-registration/TenantS
       event: FormEvent<HTMLFormElement>,
     ): Promise<void> {
       event.preventDefault();
+      if (!fieldsReady || loginMutation.isPending) return;
   
       loginMutation.reset();
   
@@ -65,9 +70,10 @@ import TenantSelectionBootstrap from "../../features/tenant-registration/TenantS
         await loginMutation.mutateAsync({
           email: formData.email.trim().toLowerCase(),
           password: formData.password,
+          ...(needsCode ? { verificationCode: formData.verificationCode } : {}),
         });
-      } catch {
-        // L'erreur est affichée dans l'interface.
+      } catch (error) {
+        if (["AUTH_SECOND_FACTOR_REQUIRED", "AUTH_SECOND_FACTOR_INVALID"].includes(getApiErrorCode(error) ?? "")) { setNeedsCode(true); setFormData(current => ({ ...current, verificationCode: "" })); }
       }
     }
   
@@ -101,7 +107,7 @@ import TenantSelectionBootstrap from "../../features/tenant-registration/TenantS
                 <h2>Connexion à votre espace</h2>
               </div>
   
-              {errorMessage && (
+              {errorMessage && getApiErrorCode(loginMutation.error) !== "AUTH_SECOND_FACTOR_REQUIRED" && (
                 <div
                   className="form-feedback error"
                   role="alert"
@@ -180,6 +186,7 @@ import TenantSelectionBootstrap from "../../features/tenant-registration/TenantS
                   </div>
                 </div>
   
+                {needsCode && <div className="form-field auth-mfa-field"><label htmlFor="verificationCode">{recoveryMode ? "Code de secours" : "Code de sécurité"}</label><div className="input-wrapper"><ShieldCheck size={17} className="login-field-icon" aria-hidden="true" /><input id="verificationCode" name="verificationCode" type="text" inputMode={recoveryMode ? "text" : "numeric"} autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} maxLength={recoveryMode ? 32 : 6} value={formData.verificationCode ?? ""} placeholder={recoveryMode ? "Votre code de secours" : "6 chiffres"} disabled={loginMutation.isPending} onChange={event => setFormData(current => ({ ...current, verificationCode: recoveryMode ? event.target.value : event.target.value.replace(/\D/g, "").slice(0, 6) }))} required /></div><small>{recoveryMode ? "Chaque code est utilisable une seule fois." : "Ouvrez votre application d’authentification."}</small><button type="button" className="auth-mfa-switch" disabled={loginMutation.isPending} onClick={() => { setRecoveryMode(value => !value); setFormData(current => ({ ...current, verificationCode: "" })); loginMutation.reset(); }}>{recoveryMode ? "Utiliser le code à 6 chiffres" : "Utiliser un code de secours"}</button></div>}
                 <AuthSubmitButton
                   label="Se connecter"
                   pendingLabel="Connexion sécurisée…"

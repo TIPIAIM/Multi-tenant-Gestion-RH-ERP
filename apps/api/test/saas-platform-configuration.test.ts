@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { once } from "node:events";
+import express from "express";
+import mongoose, { Types, type ClientSession } from "mongoose";
+import { configurationUpdateSchema, resolvePlatformSettings, nextPlatformOverrides, publicPlatformSettings, hiddenAlertVariants, type ConfigOverrides } from "../src/modules/saas/saas-platform-settings.policy.js";
+import { SaasPlatformSettingsModel, SaasPlatformSettingsHistoryModel } from "../src/modules/saas/saas-platform-settings.model.js";
+import { SaasEventModel } from "../src/modules/saas/saas.models.js";
+import { platformSettingsRouter, platformTermsRouter } from "../src/modules/saas/saas-platform-settings.routes.js";
+import { alertListPipeline } from "../src/modules/saas/saas-alerts.service.js";
+import { alertsQuerySchema } from "../src/modules/saas/saas-alerts.policy.js";
+
+const brand = { displayName: "RH Plateforme test", mark: "RH", welcomeMessage: "Bienvenue", supportContact: "Contact test" };
+const terms = { title: "Conditions test", body: "Texte de recette fictif pour vérifier la publication et la conservation de chaque version." };
+const now = new Date("2026-12-31T12:00:00Z");
+const oid = () => new Types.ObjectId();
+
+test("configuration defaults preserve payment environment and section-specific overrides", () => {
+  const settings = resolvePlatformSettings({});
+  assert.equal(settings.revision, 0);
+  assert.equal(settings.billing.issuer, process.env.SAAS_RECEIPT_ISSUER?.trim().slice(0, 180) || "RH Plateforme");
+  assert.equal(settings.pilots.supportImagePreview, true);
+  const parsed = configurationUpdateSchema.parse({ section: "brand", revision: 0, values: brand });
+  const changed = nextPlatformOverrides({}, settings, parsed, now);
+  assert.deepEqual(resolvePlatformSettings(changed, 1).billing, settings.billing);
+  assert.deepEqual(resolvePlatformSettings(changed, 1).brand, brand);
+  assert.equal(configurationUpdateSchema.safeParse({ section: "brand", revision: 0, values: { ...brand, secret: "injection" } }).success, false);
+  assert.equal(configurationUpdateSchema.safeParse({ section: "billing", revision: 0, values: settings.billing }).success, false);
+  assert.equal(configurationUpdateSchema.safeParse({ section: "alerts", revision: 0, values: { earlyRenewal: false, upcomingFollowup: false, disableSecurity: true } }).success, false);
+});
+test("only optional reminders are hidden before all alert counters", () => {
+  const hidden = hiddenAlertVariants({ earlyRenewal: false, upcomingFollowup: false });
+  assert.deepEqual(hidden, ["RENEWAL_30", "FOLLOWUP_UPCOMING"]);
+  const pipeline = alertListPipeline(now, [], { tenantId: oid(), userId: oid() }, alertsQuerySchema.parse({}), true, hidden);
+  assert.ok(pipeline.some(stage => "$match" in stage && JSON.stringify(stage.$match) === JSON.stringify({ variant: { $nin: hidden } })));
+  assert.equal(hiddenAlertVariants({ earlyRenewal: true, upcomingFollowup: true }).length, 0);
+});
+test("CGU publication requires approval, increments version and exposes only public metadata", () => {
+  assert.equal(configurationUpdateSchema.safeParse({ revision: 0, section: "terms", values: terms }).success, false);
+  const first = nextPlatformOverrides({}, resolvePlatformSettings({}), configurationUpdateSchema.parse({ revision: 0, section: "terms", values: terms, confirmPublication: true }), now);
+  const firstView = resolvePlatformSettings(first, 1);
+  assert.equal(firstView.terms?.version, 1);
+  const next = nextPlatformOverrides(first, firstView, configurationUpdateSchema.parse({ revision: 1, section: "terms", values: { ...terms, title: "Nouvelle version" }, confirmPublication: true }), now);
+  const visible = publicPlatformSettings(resolvePlatformSettings(next, 2));
+  assert.equal(visible.terms?.version, 2);
+  assert.equal(firstView.terms?.title, terms.title);
+  assert.equal("body" in (visible.terms ?? {}), false);
+  assert.equal("billing" in visible, false);
+});
+test("configuration HTTP: owner only, stale updates rejected, audit and public terms", async t => {
+  const owner = oid(), ownerTenant = oid(), delegatedUser = oid(), delegatedTenant = oid();
+  const previous = process.env.SAAS_OPERATOR_ACCOUNTS;
+  process.env.SAAS_OPERATOR_ACCOUNTS = String(ownerTenant) + ":" + owner + "," + delegatedTenant + ":" + delegatedUser;
+  t.after(() => { if (previous === undefined) delete process.env.SAAS_OPERATOR_ACCOUNTS; else process.env.SAAS_OPERATOR_ACCOUNTS = previous; });
+  type Row = { revision: number; overrides: ConfigOverrides };
+  let row: Row | null = null;
+  const revisions: { revision: number; section: string; values: unknown; actorUserId: Types.ObjectId; createdAt: Date }[] = [];
+  const query = (value: unknown) => { const chain = { session: () => chain, lean: () => chain, select: () => chain, sort: () => chain, skip: () => chain, limit: () => chain, exec: async () => value }; return chain; };
+  const session = {} as ClientSession;
+  t.mock.method(mongoose.connection, "transaction", async (fn: (s: ClientSession) => Promise<unknown>) => fn(session));
+  t.mock.method(SaasPlatformSettingsModel, "findById", () => query(row));
+  t.mock.method(SaasPlatformSettingsModel, "findOneAndUpdate", (filter: { revision: number }, update: { $set: Row }) => {
+    if ((row?.revision ?? 0) !== filter.revision) return query(null);
+    row = update.$set; return query(row);
+  });
+  t.mock.method(SaasPlatformSettingsHistoryModel, "create", async (values: typeof revisions) => { revisions.push(...values.map(value => ({ ...value, createdAt: now }))); return values; });
+  t.mock.method(SaasPlatformSettingsHistoryModel, "find", () => query(revisions));
+  t.mock.method(SaasPlatformSettingsHistoryModel, "findOne", (filter: { revision: number }) => query(revisions.find(item => item.revision === filter.revision)));
+  t.mock.method(SaasPlatformSettingsHistoryModel, "countDocuments", () => query(revisions.length));
+  t.mock.method(SaasEventModel, "create", async () => []);
+  const app = express(); app.use(express.json());
+  app.use((req, _res, next) => {
+    const type = req.header("x-test-role");
+    Object.assign(req, { auth: { role: "TENANT_ADMIN", tenantId: String(type === "owner" ? ownerTenant : delegatedTenant), userId: String(type === "owner" ? owner : type === "delegate" ? delegatedUser : oid()) }, tenant: { saasInternal: type === "owner" } }); next();
+  });
+  app.use("/configuration", platformSettingsRouter); app.use("/terms", platformTermsRouter);
+  app.use((error: { statusCode?: number; status?: number }, _req: express.Request, res: express.Response, _next: express.NextFunction) => res.status(error.statusCode ?? error.status ?? 400).json({ error: true }));
+  const server = app.listen(0, "127.0.0.1"); await once(server, "listening"); t.after(() => server.close());
+  const address = server.address(); assert.ok(address && typeof address !== "string");
+  const send = (path: string, role: string, body?: unknown) => fetch("http://127.0.0.1:" + address.port + path, { method: body ? "PATCH" : "GET", headers: { "x-test-role": role, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const change = { revision: 0, section: "brand", values: brand };
+  assert.equal((await send("/configuration", "delegate")).status, 403);
+  assert.equal((await send("/configuration", "client", change)).status, 403);
+  assert.equal((await send("/configuration", "owner", change)).status, 200);
+  assert.equal((await send("/configuration", "owner", change)).status, 409);
+  assert.equal((await send("/configuration", "owner", { revision: 1, section: "terms", values: terms, confirmPublication: true })).status, 200);
+  assert.equal(revisions.length, 2);
+  assert.equal((await send("/configuration/history", "client")).status, 403);
+  assert.equal((await send("/configuration/history/1", "owner")).status, 200);
+  const published = await (await send("/terms", "client")).json() as { data: { version: number; title: string; body: string } };
+  assert.equal(published.data.version, 1); assert.equal(published.data.body, terms.body);
+  assert.equal("billing" in published.data, false);
+});

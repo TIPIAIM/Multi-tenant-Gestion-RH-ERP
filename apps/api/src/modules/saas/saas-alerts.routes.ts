@@ -20,9 +20,9 @@ saasAlertsRouter.use((req, res, next) => {
 });
 saasAlertsRouter.get("/", handle(async (req, res) => {
   const input = alertsQuerySchema.parse(req.query);
-  res.json({ success: true, data: await getCommercialAlerts(recipient(req), input) });
+  res.json({ success: true, data: await getCommercialAlerts(recipient(req), input, new Date(), req.tenant?.saasInternal === true) });
 }));
 saasAlertsRouter.post("/state", handle(async (req, res) => {
   const { keys, read } = alertStateSchema.parse(req.body);
-  res.json({ success: true, data: await setCommercialAlertState(recipient(req), keys, read) });
+  res.json({ success: true, data: await setCommercialAlertState(recipient(req), keys, read, new Date(), req.tenant?.saasInternal === true) });
 }));

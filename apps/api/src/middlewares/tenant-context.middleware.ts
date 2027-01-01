@@ -4,6 +4,7 @@ import { AppError } from "../core/errors/app-error.js";
 import { TenantModel } from "../modules/tenants/tenant.model.js";
 import { assertManagedModuleAccess, managedModuleForApiPath, isModuleAllowed } from "../modules/saas/saas-module-access.policy.js";
 import { isBillingRecoveryRoute, isSaasOperator, licenseBlocksAccess } from "../modules/saas/saas-policy.js";
+import { assertTenantPlatformAccess } from "../modules/saas/saas-access.policy.js";
 
 export const tenantSlugCookieName = "fades_tenant_slug";
 
@@ -41,6 +42,8 @@ export const tenantContextMiddleware: RequestHandler = async (
         );
       }
 
+      // A platform lock is not a subscription issue: even recovery routes are denied.
+      assertTenantPlatformAccess(tenant, request.auth?.tenantAccessVersion ?? 0);
       if (licenseBlocksAccess(tenant.saasLicense) && !isBillingRecoveryRoute(request.method, request.originalUrl)) {
         throw new AppError("Votre licence est expirée ou suspendue. Consultez votre abonnement.", 402, "SAAS_LICENSE_REQUIRED");
       }
@@ -100,6 +103,7 @@ export const tenantContextMiddleware: RequestHandler = async (
       );
     }
 
+    assertTenantPlatformAccess(tenant);
     request.tenant = tenant;
     next();
   } catch (error) {

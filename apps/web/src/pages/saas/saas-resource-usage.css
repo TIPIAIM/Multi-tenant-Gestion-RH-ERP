@@ -1,0 +1,31 @@
+/* Same compact design language as the existing supervision and CRM panels. */
+.resource-usage{min-width:0}
+.resource-usage h3,.resource-usage h4{display:flex;align-items:center;gap:6px;margin:0;font-size:var(--ui-font-section,14px);line-height:1.4;font-weight:650}
+.resource-usage h4{font-size:var(--ui-font-label,12px)}
+.resource-usage h3 svg,.resource-usage .sup-note svg,.resource-usage .resource-name svg{flex:none}
+.resource-source,.resource-ranking,.resource-physical,.resource-company{display:grid;gap:8px;min-width:0;padding:10px!important}
+.resource-source small,.resource-physical small,.resource-details small,.resource-next,.resource-fact>span{font-size:var(--ui-font-label,12px);color:var(--ui-muted);line-height:1.45;overflow-wrap:anywhere}
+.resource-total{font-size:18px;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.resource-rank-list{display:grid;gap:7px}
+.resource-rank{display:grid;gap:5px;padding:6px 3px;background:transparent;border:1px solid transparent;color:inherit;text-align:left;cursor:pointer;min-width:0}
+.resource-rank:hover{background:var(--ui-subtle);border-color:var(--ui-border)}
+.resource-rank>span:first-child{display:flex;justify-content:space-between;align-items:center;gap:5px;min-width:0}
+.resource-rank>span:first-child>strong{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.resource-rank>span:first-child>span{display:flex;align-items:center;gap:5px;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--ui-muted)}
+.resource-track{height:7px;background:var(--ui-subtle);border:1px solid var(--ui-border);border-radius:6px 0 6px 0;overflow:hidden}
+.resource-track>span{height:100%;display:block;background:var(--ui-primary);border-radius:6px 0 6px 0}
+.resource-name{display:flex;align-items:center;gap:5px;overflow-wrap:anywhere}
+.resource-values,.resource-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+.resource-fact{display:grid;gap:3px;min-width:0;padding:5px 0;border-bottom:1px solid var(--ui-border)}
+.resource-fact strong{font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.resource-details{border-top:1px solid var(--ui-border);padding-top:5px;min-width:0}
+.resource-details summary{padding:5px 0;cursor:pointer;color:var(--tenant-link,var(--ui-primary));font-weight:600;outline-offset:3px}
+.resource-detail-grid{grid-template-columns:minmax(0,1fr);padding-top:5px}
+.resource-detail-grid>div{min-width:0;display:grid;gap:4px}
+.resource-filter{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:end}
+.resource-filter .saas-search{min-width:0}
+.resource-refresh{display:flex;align-items:center;gap:6px;min-height:36px;white-space:nowrap}
+.resource-spinning{animation:resource-spin 1.15s linear infinite}
+@keyframes resource-spin{to{transform:rotate(360deg)}}
+@media(min-width:560px){.resource-filter{grid-template-columns:minmax(0,1fr) minmax(140px,210px)}.resource-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.resource-values{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}}
+@media(prefers-reduced-motion:reduce){.resource-spinning{animation:none}}

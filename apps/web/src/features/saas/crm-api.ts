@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { saasPost, saasPatch, type LicenseStatus } from "./saas-api";
 
@@ -24,12 +24,15 @@ export type Relationship = ContactFields & {
 };
 export type TenantOption = { id: string; name: string; slug: string; contactEmail: string; contactPhone: string; status: LicenseStatus; awaitingSubscription: boolean; linked: boolean };
 export type CrmActivity = { id: string; kind: ActivityKind; description: string; createdAt: string };
-export type Ticket = { id: string; tenantId: string; companyName: string; reference: string; subject: string; category: Category; priority: Priority; status: TicketStatus; revision: number; lastMessageAt: string; createdAt: string; resolvedAt: string | null; rating: number | null; feedback: string; ratedAt: string | null };
-export type TicketMessage = { id: string; author: "CUSTOMER" | "SUPPORT"; body: string; createdAt: string };
+export type Ticket = { id: string; tenantId: string; companyName: string; reference: string; subject: string; category: Category; priority: Priority; status: TicketStatus; revision: number; lastMessageAt: string; createdAt: string; resolvedAt: string | null; rating: number | null; feedback: string; ratedAt: string | null; unread?: boolean; assigned?: boolean; assigneeKey?: string | null; assigneeName?: string | null; assignedAt?: string | null; firstReplyAt?: string | null; attachmentCount?: number };
+export type SupportAttachment = { id: string; name: string; mime: string; size: number };
+export type TicketMessage = { id: string; author: "CUSTOMER" | "SUPPORT"; body: string; createdAt: string; attachments?: SupportAttachment[] };
+export type SupportSummary = { open: number; pending: number; high: number; unread: number; unassigned: number; resolved: number; rated: number; satisfaction: number | null; firstReplyMs: number | null; resolutionMs: number | null; firstReplySamples: number };
 export type CrmOverview = { stages: Partial<Record<Stage, number>>; due: number; upcoming: number; atRisk: number; linkedPaying: number; nonRenewal: number; openTickets: number; resolvedTickets: number; rated: number; satisfaction: number | null; historicalPaying: number; repeatPaying: number; renewals: number };
 export type Page<T> = { items: T[]; total: number; page: number; limit: number };
 export const crmRoot = "/platform/crm";
 export const supportRoot = "/support/tickets";
+export function supportPayload(body: unknown, files: File[]) { if (!files.length) return body; const data = new FormData(); data.append("payload", JSON.stringify(body)); for (const file of files) data.append("files", file); return data; }
 export async function crmCreate(path: string, body: unknown) {
   const result = await saasPost(path, body);
   const id: unknown = result.data?.data?.id;
@@ -41,16 +44,17 @@ export const crmPatch = saasPatch;
 export function useCrmAction() {
   const client = useQueryClient();
   const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
   const [notice, setNotice] = useState<{ error: boolean; text: string } | null>(null);
   async function run(action: () => Promise<unknown>, message: string) {
-    if (busy) return false;
-    setBusy(true); setNotice(null);
+    if (lock.current) return false;
+    lock.current = true; setBusy(true); setNotice(null);
     try { await action(); await Promise.all([client.invalidateQueries({ queryKey: ["saas", "crm"] }), client.invalidateQueries({ queryKey: ["saas", "alerts"] })]); setNotice({ error: false, text: message }); return true; }
     catch (error) {
       const response = (error as { response?: { status?: number; data?: { error?: { message?: string } } } })?.response;
       if (response?.status === 409) await client.invalidateQueries({ queryKey: ["saas", "crm"] });
       setNotice({ error: true, text: response?.data?.error?.message ?? "Opération impossible. Veuillez réessayer." }); return false;
-    } finally { setBusy(false); }
+    } finally { lock.current = false; setBusy(false); }
   }
   return { busy, notice, setNotice, run };
 }

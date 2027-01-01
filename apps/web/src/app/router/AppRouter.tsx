@@ -31,6 +31,7 @@ const PieceTransfersPage = lazy(() => import("../../pages/piece-transfers/PieceT
 const CreateWorkspacePage = lazy(() => import("../../pages/public/CreateWorkspacePage"));
 const ChangePasswordPage = lazy(() => import("../../pages/auth/ChangePasswordPage"));
 const SaasPage = lazy(() => import("../../pages/saas/SaasPage"));
+const PersonalPrivacyPage = lazy(() => import("../../pages/saas/SaasCompliancePanel").then(module => ({ default: module.PersonalPrivacyPage })));
 const SaasRestrictedPage = lazy(() => import("../../pages/saas/SaasRestrictedPage"));
 const SaasAccessGate = lazy(() => import("../../features/saas/SaasAccessGate"));
 
@@ -54,6 +55,7 @@ export default function AppRouter() {
       <Route path="/change-password" element={user ? <ChangePasswordPage /> : <Navigate to="/login" replace />} />
 
       <Route element={<ProtectedRoute />}>
+        <Route path="/confidentialite" element={<PersonalPrivacyPage />} />
         <Route element={<SaasAccessGate />}>
         <Route path="/acces-restreint" element={<SaasRestrictedPage />} />
         <Route element={<DashboardLayout />}>

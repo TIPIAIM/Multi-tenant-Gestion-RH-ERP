@@ -46,6 +46,7 @@
 .sup-empty{margin:0;padding:10px 0}
 .sup-pagination{padding:2px 0}
 .saas-supervision :is(button,input,select):focus-visible{outline:2px solid var(--ui-primary);outline-offset:2px}
-@media(min-width:560px){.sup-nav{grid-template-columns:repeat(5,minmax(0,1fr))}.sup-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.sup-row-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.sup-fact{display:flex;align-items:baseline;justify-content:space-between;gap:8px}.sup-row-grid .sup-fact{display:grid}}
-@media(min-width:920px){.sup-columns{grid-template-columns:repeat(2,minmax(0,1fr))}.sup-metrics{grid-template-columns:repeat(auto-fit,minmax(108px,1fr))}.sup-row-grid{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}}
+@media(min-width:560px){.sup-nav{grid-template-columns:repeat(3,minmax(0,1fr))}.sup-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.sup-row-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.sup-fact{display:flex;align-items:baseline;justify-content:space-between;gap:8px}.sup-row-grid .sup-fact{display:grid}}
+@media(min-width:920px){.sup-nav{grid-template-columns:repeat(4,minmax(0,1fr))}.sup-columns{grid-template-columns:repeat(2,minmax(0,1fr))}.sup-metrics{grid-template-columns:repeat(auto-fit,minmax(108px,1fr))}.sup-row-grid{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}}
+@media(min-width:1200px){.sup-nav{grid-template-columns:repeat(7,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.sup-nav button{transition:none}}

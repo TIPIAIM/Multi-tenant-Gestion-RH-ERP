@@ -19,6 +19,7 @@ export type AuthenticatedUser = {
 export type LoginInput = {
   email: string;
   password: string;
+  verificationCode?: string;
 };
 
 export type ApiSuccess<T> = {

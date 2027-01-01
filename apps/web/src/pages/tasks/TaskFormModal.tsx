@@ -27,6 +27,7 @@ import type {
   TaskKpiDefinitionInput,
   TaskKpiKind,
   TaskPriority,
+  TaskScope,
   TaskStatus,
 } from "../../features/tasks/task.types";
 import type {
@@ -46,6 +47,7 @@ type TaskFormModalProps = {
   directions: OrganizationTreeDirection[];
   agents: AgentWithOrg[];
   currentUserRole?: string;
+  selfAssignment?: TaskScope;
   currentAgentDirectionId?: string | null;
   currentAgentServiceId?: string | null;
   isSubmitting: boolean;
@@ -175,6 +177,7 @@ export default function TaskFormModal({
   directions,
   agents,
   currentUserRole,
+  selfAssignment,
   currentAgentDirectionId,
   currentAgentServiceId,
   isSubmitting,
@@ -222,6 +225,8 @@ export default function TaskFormModal({
 
   const isDirection =
     currentUserRole === "DIRECTION";
+
+  const isSelfCreation = currentUserRole === "AGENT" && !task;
 
   const shouldLockDirection =
     (isServiceManager || isDirection) &&
@@ -465,11 +470,11 @@ export default function TaskFormModal({
           dueDate:
             formState.dueDate || undefined,
           directionId:
-            formState.directionId,
+            isSelfCreation ? selfAssignment?.directionId ?? "" : formState.directionId,
           serviceId:
-            formState.serviceId || null,
+            isSelfCreation ? selfAssignment?.serviceId ?? null : formState.serviceId || null,
           assignedToAgentId:
-            formState.assignedToAgentId,
+            isSelfCreation ? selfAssignment?.agentId ?? "" : formState.assignedToAgentId,
           tags,
           kpis,
         });
@@ -483,9 +488,11 @@ export default function TaskFormModal({
   const canSubmit =
     !isSubmitting &&
     Boolean(formState.title.trim()) &&
-    Boolean(formState.directionId) &&
-    Boolean(formState.serviceId) &&
-    Boolean(formState.assignedToAgentId) &&
+    (isSelfCreation
+      ? selfAssignment?.role === "AGENT" &&
+        Boolean(selfAssignment.directionId && selfAssignment.agentId) &&
+        formState.status !== "CANCELLED"
+      : Boolean(formState.directionId && formState.serviceId && formState.assignedToAgentId)) &&
     formState.kpis.every(
       (kpi) => kpi.label.trim().length >= 2,
     );
@@ -611,7 +618,7 @@ export default function TaskFormModal({
                 >
                   {Object.entries(
                     statusLabels,
-                  ).map(([value, label]) => (
+                  ).filter(([value]) => !isSelfCreation || value !== "CANCELLED").map(([value, label]) => (
                     <option
                       key={value}
                       value={value}
@@ -658,12 +665,21 @@ export default function TaskFormModal({
                   Responsabilité
                 </strong>
                 <span>
-                  Périmètre et Agent chargé de
-                  l’exécution.
+                  {isSelfCreation
+                    ? "Cette tâche vous sera automatiquement attribuée."
+                    : "Périmètre et Agent chargé de l'exécution."}
                 </span>
               </div>
             </div>
 
+            {isSelfCreation ? (
+              <div className="task-form-grid">
+                <label className="task-form-field task-form-field-full">
+                  <span>Agent responsable</span>
+                  <input value={selfAssignment?.fullName ?? ""} readOnly />
+                </label>
+              </div>
+            ) : (
             <div className="task-form-grid">
               <label className="task-form-field">
                 <span>Direction</span>
@@ -768,6 +784,7 @@ export default function TaskFormModal({
                 </select>
               </label>
             </div>
+            )}
           </section>
 
           <section className="task-form-section task-kpi-form-section">

@@ -87,6 +87,8 @@ import mongoose, {
       },
       // Only the server-side owner bootstrap assigns this marker.
       saasInternal: { type: Boolean, default: false, immutable: true },
+      saasAccessBlocked: { type: Boolean, default: false },
+      saasAccessRevision: { type: Number, default: 0, min: 0 },
       saasLicense: {
         type: new Schema({
           kind: { type: String, enum: ["TRIAL", "PAID", "VIP"], required: true },

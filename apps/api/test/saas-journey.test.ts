@@ -24,6 +24,7 @@ const { AuthSessionModel } = await import("../src/modules/auth/auth-session.mode
 const { authCookieNames, issueAuthTokens } = await import("../src/modules/auth/auth.tokens.js");
 const { SaasBillingModel, SaasPlanModel, SaasEventModel } = await import("../src/modules/saas/saas.models.js");
 const { SaasCommercialSettingsModel } = await import("../src/modules/saas/saas-commercial-settings.js");
+const { SaasPlatformSettingsModel } = await import("../src/modules/saas/saas-platform-settings.model.js");
 const { SaasSupportTicketModel, SaasSupportMessageModel } = await import("../src/modules/saas/saas-crm.models.js");
 const { withLicensedSeat } = await import("../src/modules/saas/saas-seats.js");
 
@@ -162,6 +163,7 @@ test("SaaS full HTTP journey: registration, controlled trial, first payment, ren
   t.mock.method(SaasPlanModel, "find", (filter: Row = {}) => query(() => plans.filter(row => matches(row, filter))));
   t.mock.method(SaasPlanModel, "findOne", (filter: Row) => query(() => plans.find(row => matches(row, filter)) ?? null));
   t.mock.method(SaasCommercialSettingsModel, "findById", () => query(() => null));
+  t.mock.method(SaasPlatformSettingsModel, "findById", () => query(() => null));
   const server = app.listen(0, "127.0.0.1"); await once(server, "listening");
   t.after(() => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
   const address = server.address(); assert.ok(address && typeof address === "object");

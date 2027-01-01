@@ -1,13 +1,17 @@
 import { Router, type Request, type RequestHandler } from "express";
-import mongoose, { Types, type ClientSession } from "mongoose";
+import mongoose, { Types, type ClientSession, type QueryFilter } from "mongoose";
 import { z } from "zod";
 import { AppError } from "../../core/errors/app-error.js";
 import { TenantModel } from "../tenants/tenant.model.js";
+import { UserModel } from "../users/user.model.js";
+import { SaasAlertReceiptModel } from "./saas-alerts.models.js";
+import { assignmentAllowed, assignmentSchema, incomingFields, MAX_SUPPORT_FILES_PER_TICKET, MAX_SUPPORT_FILE_SIZE, messageFields, supportReadSchema, ticketUnread, unreadExpression } from "./saas-support.policy.js";
+import { saveSupportFiles, withSupportPayload } from "./saas-support.io.js";
 import type { Tenant } from "../tenants/tenant.types.js";
 import { SaasBillingModel } from "./saas.models.js";
 import { isSaasOperator, licenseStatus, isAwaitingSubscription, mayManageClient, operatorAccounts } from "./saas-policy.js";
 import { DAY_MS, RENEWAL_WINDOW_DAYS } from "./saas-commercial.js";
-import { SaasRelationshipModel, SaasRelationshipActivityModel, SaasSupportTicketModel, SaasSupportMessageModel, type Relationship, type RelationshipActivity, type SupportTicket } from "./saas-crm.models.js";
+import { SaasRelationshipModel, SaasRelationshipActivityModel, SaasSupportTicketModel, SaasSupportMessageModel, SaasSupportAttachmentModel, type Relationship, type RelationshipActivity, type SupportTicket } from "./saas-crm.models.js";
 import { canRateTicket, createActivitySchema, createRelationshipSchema, createTicketSchema, crmId, followUpFilter, linkRelationshipSchema, literalSearch, pageSchema, rateTicketSchema, relationshipTransition, relationshipsQuerySchema, replyTicketSchema, ticketReplyStatus, ticketStatusAllowed, ticketsQuerySchema, updateRelationshipSchema, updateTicketSchema } from "./saas-crm.policy.js";
 
 const limit = 25;
@@ -50,10 +54,12 @@ function relationshipView(row: Relationship & { _id: unknown }, tenant?: Pick<Te
       awaitingSubscription: isAwaitingSubscription(tenant.saasLicense), planName: tenant.saasLicense?.planName ?? null,
       endsAt: tenant.saasLicense?.endsAt ?? null } : null };
 }
-function ticketView(row: SupportTicket & { _id: unknown }) {
+function ticketView(row: SupportTicket & { _id: unknown }, owner: boolean) {
   return { id: String(row._id), tenantId: String(row.tenantId), companyName: row.companyName, reference: row.reference, subject: row.subject,
     category: row.category, priority: row.priority, status: row.status, revision: row.revision, lastMessageAt: row.lastMessageAt,
-    createdAt: row.createdAt, resolvedAt: row.resolvedAt ?? null, rating: row.rating ?? null, feedback: row.feedback ?? "", ratedAt: row.ratedAt ?? null };
+    createdAt: row.createdAt, resolvedAt: row.resolvedAt ?? null, rating: row.rating ?? null, feedback: row.feedback ?? "", ratedAt: row.ratedAt ?? null,
+    unread: ticketUnread(row, owner), assigned: Boolean(row.assigneeKey), firstReplyAt: row.firstReplyAt ?? null, attachmentCount: row.attachmentCount ?? 0,
+    ...(owner ? { assigneeKey: row.assigneeKey ?? null, assigneeName: row.assigneeName ?? null, assignedAt: row.assignedAt ?? null } : {}) };
 }
 async function activity(req: Request, relationshipId: Types.ObjectId, kind: RelationshipActivity["kind"], description: string, session: ClientSession) {
   await SaasRelationshipActivityModel.create([{ relationshipId, kind, description, actorId: actor(req) }], { session });
@@ -187,16 +193,31 @@ crmOperatorRouter.post("/relationships/:id/activities", handle(async (req, res) 
 function supportRoutes(owner: boolean) {
   const router = Router();
   if (!owner) router.use((req, _res, next) => { try { supportClient(req); next(); } catch (error) { next(error); } });
+  router.get("/summary", handle(async (req, res) => {
+    const scope = await ticketScope(req, owner), unread = unreadExpression(owner);
+    const count = (expr: unknown) => ({ $sum: { $cond: [expr, 1, 0] } });
+    const duration = (field: string, extra: unknown[] = []) => ({ $avg: { $cond: [{ $and: [{ $eq: [{ $type: `$${field}` }, "date"] }, { $gte: [`$${field}`, "$createdAt"] }, ...extra] }, { $subtract: [`$${field}`, "$createdAt"] }, null] } });
+    const [summary] = await SaasSupportTicketModel.aggregate<{ open: number; pending: number; high: number; unread: number; unassigned: number; resolved: number; rated: number; satisfaction: number | null; firstReplyMs: number | null; resolutionMs: number | null; firstReplySamples: number }>([{ $match: scope }, { $group: { _id: null, open: count({ $eq: ["$status", "OPEN"] }), pending: count({ $ne: ["$status", "RESOLVED"] }), high: count({ $eq: ["$priority", "HIGH"] }), unread: count(unread), unassigned: count({ $and: [{ $eq: [{ $ifNull: ["$assigneeKey", null] }, null] }, { $ne: ["$status", "RESOLVED"] }] }), resolved: count({ $eq: ["$status", "RESOLVED"] }), rated: count({ $isNumber: "$rating" }), satisfaction: { $avg: "$rating" }, firstReplyMs: duration("firstReplyAt"), firstReplySamples: count({ $and: [{ $eq: [{ $type: "$firstReplyAt" }, "date"] }, { $gte: ["$firstReplyAt", "$createdAt"] }] }), resolutionMs: duration("resolvedAt", [{ $eq: ["$status", "RESOLVED"] }]) } }]).option({ maxTimeMS: 5000 }).exec();
+    res.json({ success: true, data: { open: summary?.open ?? 0, pending: summary?.pending ?? 0, high: summary?.high ?? 0, unread: summary?.unread ?? 0, unassigned: summary?.unassigned ?? 0, resolved: summary?.resolved ?? 0, rated: summary?.rated ?? 0, satisfaction: summary?.satisfaction ?? null, firstReplyMs: summary?.firstReplyMs ?? null, resolutionMs: summary?.resolutionMs ?? null, firstReplySamples: summary?.firstReplySamples ?? 0 } });
+  }));
+  if (owner) router.get("/assignees", handle(async (req, res) => {
+    const self = `${req.auth!.tenantId}:${req.auth!.userId}`.toLowerCase();
+    const keys = (req.tenant?.saasInternal ? operatorAccounts() : [self]).slice(0, 100);
+    if (!keys.length) { res.json({ success: true, data: { items: [], canReassign: req.tenant?.saasInternal === true } }); return; }
+    const users = await UserModel.find({ $or: keys.map(key => { const [tenantId, id] = key.split(":"); return { tenantId, _id: id }; }), role: "TENANT_ADMIN", isActive: true, saasAccessBlocked: { $ne: true } }).select("tenantId fullName").lean().exec();
+    res.json({ success: true, data: { items: users.map(user => ({ key: `${user.tenantId}:${user._id}`, name: user.fullName })), canReassign: req.tenant?.saasInternal === true } });
+  }));
   router.get("/", handle(async (req, res) => {
     const input = ticketsQuerySchema.parse(req.query), scope = await ticketScope(req, owner);
-    const filter = { ...scope, ...(input.status === "ALL" ? {} : { status: input.status }), ...searchFilter(input.q, owner ? ["reference", "subject", "companyName"] : ["reference", "subject"]) };
+    const self = `${req.auth!.tenantId}:${req.auth!.userId}`.toLowerCase();
+    const filter = { ...scope, ...(input.status === "ALL" ? {} : { status: input.status }), ...(input.priority === "ALL" ? {} : { priority: input.priority }), ...(input.unread === "1" ? { $expr: unreadExpression(owner) } : {}), ...(owner && input.assignment === "MINE" ? { assigneeKey: self } : owner && input.assignment === "UNASSIGNED" ? { assigneeKey: null, $and: [{ status: { $ne: "RESOLVED" as const } }] } : {}), ...searchFilter(input.q, owner ? ["reference", "subject", "companyName"] : ["reference", "subject"]) } satisfies QueryFilter<SupportTicket>;
     const [rows, total] = await Promise.all([SaasSupportTicketModel.find(filter).sort({ lastMessageAt: -1, _id: -1 }).skip((input.page - 1) * limit).limit(limit).lean().exec(), SaasSupportTicketModel.countDocuments(filter).exec()]);
-    res.json({ success: true, data: { items: rows.map(ticketView), total, page: input.page, limit } });
+    res.json({ success: true, data: { items: rows.map(row => ticketView(row, owner)), total, page: input.page, limit } });
   }));
   router.get("/:id", handle(async (req, res) => {
     const row = await SaasSupportTicketModel.findOne({ _id: paramId(req), ...await ticketScope(req, owner) }).lean().exec();
     if (!row) throw missing();
-    res.json({ success: true, data: ticketView(row) });
+    res.json({ success: true, data: ticketView(row, owner) });
   }));
   router.get("/:id/messages", handle(async (req, res) => {
     const _id = paramId(req), { page } = pageSchema.parse(req.query);
@@ -204,23 +225,70 @@ function supportRoutes(owner: boolean) {
     if (!row) throw missing();
     const filter = { ticketId: _id, tenantId: row.tenantId };
     const [messages, total] = await Promise.all([SaasSupportMessageModel.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean().exec(), SaasSupportMessageModel.countDocuments(filter).exec()]);
-    res.json({ success: true, data: { items: messages.map(row => ({ id: String(row._id), author: row.author, body: row.body, createdAt: row.createdAt })), total, page, limit } });
+    res.json({ success: true, data: { items: messages.map(row => ({ id: String(row._id), author: row.author, body: row.body, createdAt: row.createdAt, attachments: (row.attachments ?? []).map(file => ({ id: String(file.id), name: file.name, mime: file.mime, size: file.size })) })), total, page, limit, seenMessageId: page === 1 ? String(messages.find(message => message.author === (owner ? "CUSTOMER" : "SUPPORT"))?._id ?? "") || null : null } });
+  }));
+  router.post("/:id/read", handle(async (req, res) => {
+    const _id = paramId(req), { messageId } = supportReadSchema.parse(req.body), scope = await ticketScope(req, owner);
+    const row = await SaasSupportTicketModel.findOne({ _id, ...scope }).select("tenantId").lean().exec();
+    if (!row) throw missing();
+    const message = await SaasSupportMessageModel.findOne({ _id: oid(messageId), tenantId: row.tenantId, ticketId: _id, author: owner ? "CUSTOMER" : "SUPPORT" }).select("_id").lean().exec();
+    if (!message) throw missing();
+    const { incoming, read } = messageFields(owner);
+    // A later reply must not be marked read by a stale browser.
+    await SaasSupportTicketModel.updateOne({ _id, tenantId: row.tenantId, [incoming]: message._id, [read]: { $ne: message._id } }, { $set: { [read]: message._id } }, { timestamps: false }).exec();
+    if (owner) {
+      const filter = { recipientTenantId: oid(req.auth!.tenantId), recipientUserId: actor(req), eventKey: `SUPPORT:${_id}:${message._id}` };
+      try { await SaasAlertReceiptModel.updateOne(filter, { $setOnInsert: { ...filter, readAt: new Date() } }, { upsert: true }).exec(); } catch (error) { if ((error as { code?: number }).code !== 11000) throw error; }
+    }
+    res.json({ success: true, data: null });
+  }));
+  router.get("/:id/attachments/:attachmentId", handle(async (req, res) => {
+    const _id = paramId(req), attachmentId = oid(crmId.parse(req.params.attachmentId));
+    const row = await SaasSupportTicketModel.findOne({ _id, ...await ticketScope(req, owner) }).select("tenantId").lean().exec();
+    if (!row) throw missing();
+    const attachment = await SaasSupportAttachmentModel.findOne({ _id: attachmentId, tenantId: row.tenantId, ticketId: _id }).select("+content").exec();
+    if (!attachment) throw missing();
+    res.attachment(attachment.name); res.setHeader("Content-Type", "application/octet-stream"); res.setHeader("X-Content-Type-Options", "nosniff"); res.send(attachment.content);
   }));
   router.post("/:id/messages", handle(async (req, res) => {
-    const _id = paramId(req), input = replyTicketSchema.parse(req.body), scope = await ticketScope(req, owner);
+    await withSupportPayload(req, res, async (payload, files) => {
+    const _id = paramId(req), input = replyTicketSchema.parse(payload), scope = await ticketScope(req, owner), messageId = new Types.ObjectId();
     await mongoose.connection.transaction(async session => {
       const ticket = await SaasSupportTicketModel.findOne({ _id, ...scope }).session(session).exec();
       if (!ticket) throw missing();
       const status = ticketReplyStatus(ticket, owner);
       if (!status) throw conflict("Ce ticket est résolu. Ouvrez un nouveau ticket si nécessaire.");
       if (ticket.revision !== input.revision) throw conflict();
-      const changed = await SaasSupportTicketModel.findOneAndUpdate({ _id, ...scope, revision: input.revision }, { $set: { status, lastMessageAt: new Date() }, $inc: { revision: 1 } }, { session, returnDocument: "after" }).exec();
+      const fileBytes = files.reduce((sum, file) => sum + file.size, 0);
+      if ((ticket.attachmentCount ?? 0) + files.length > MAX_SUPPORT_FILES_PER_TICKET || (ticket.attachmentBytes ?? 0) + fileBytes > MAX_SUPPORT_FILES_PER_TICKET * MAX_SUPPORT_FILE_SIZE) throw new AppError("Limite de pièces jointes de ce ticket atteinte (10 fichiers).", 400, "SAAS_SUPPORT_FILE_LIMIT");
+      const now = new Date();
+      const changed = await SaasSupportTicketModel.findOneAndUpdate({ _id, ...scope, revision: input.revision }, { $set: { status, lastMessageAt: now, ...incomingFields(owner, messageId, ticket, now) }, $inc: { revision: 1, ...(files.length ? { attachmentCount: files.length, attachmentBytes: fileBytes } : {}) } }, { session, returnDocument: "after" }).exec();
       if (!changed) throw conflict();
-      await SaasSupportMessageModel.create([{ ticketId: _id, tenantId: ticket.tenantId, author: owner ? "SUPPORT" : "CUSTOMER", actorId: actor(req), body: input.body }], { session });
+      const attachments = await saveSupportFiles(files, ticket.tenantId, _id, messageId, session);
+      await SaasSupportMessageModel.create([{ _id: messageId, ticketId: _id, tenantId: ticket.tenantId, author: owner ? "SUPPORT" : "CUSTOMER", actorId: actor(req), body: input.body, attachments }], { session });
     });
     res.status(201).json({ success: true, data: null });
+    });
   }));
   if (owner) {
+    router.post("/:id/assignment", handle(async (req, res) => {
+      const _id = paramId(req), input = assignmentSchema.parse(req.body), scope = await ownerScope();
+      const current = await SaasSupportTicketModel.findOne({ _id, ...scope }).lean().exec();
+      if (!current) throw missing();
+      const self = `${req.auth!.tenantId}:${req.auth!.userId}`.toLowerCase();
+      if (!assignmentAllowed(current.assigneeKey, input.assigneeKey, self, req.tenant?.saasInternal === true)) throw denied();
+      if (current.revision !== input.revision || current.status === "RESOLVED") throw conflict();
+      let assigneeName: string | null = null;
+      if (input.assigneeKey) {
+        if (!operatorAccounts().includes(input.assigneeKey)) throw denied();
+        const [tenantId, userId] = input.assigneeKey.split(":");
+        const user = await UserModel.findOne({ _id: userId, tenantId, role: "TENANT_ADMIN", isActive: true, saasAccessBlocked: { $ne: true } }).select("fullName").lean().exec();
+        const tenant = await TenantModel.findOne({ _id: tenantId, status: "ACTIVE", saasAccessBlocked: { $ne: true } }).select("_id").lean().exec();
+        if (!user || !tenant) throw denied(); assigneeName = user.fullName;
+      }
+      const row = await SaasSupportTicketModel.findOneAndUpdate({ _id, ...scope, revision: input.revision }, { $set: { assigneeKey: input.assigneeKey, assigneeName: assigneeName ?? "", assignedAt: input.assigneeKey ? new Date() : null }, $inc: { revision: 1 } }, { returnDocument: "after", runValidators: true }).exec();
+      if (!row) throw conflict(); res.json({ success: true, data: ticketView(row, true) });
+    }));
     router.patch("/:id", handle(async (req, res) => {
       const _id = paramId(req), input = updateTicketSchema.parse(req.body), scope = await ownerScope();
       const current = await SaasSupportTicketModel.findOne({ _id, ...scope }).lean().exec();
@@ -229,17 +297,20 @@ function supportRoutes(owner: boolean) {
       const resolvedAt = input.status === "RESOLVED" ? current.resolvedAt ?? new Date() : null;
       const row = await SaasSupportTicketModel.findOneAndUpdate({ _id, ...scope, revision: input.revision }, { $set: { status: input.status, priority: input.priority, resolvedAt }, $inc: { revision: 1 } }, { returnDocument: "after", runValidators: true }).exec();
       if (!row) throw conflict();
-      res.json({ success: true, data: ticketView(row) });
+      res.json({ success: true, data: ticketView(row, true) });
     }));
   } else {
     router.post("/", handle(async (req, res) => {
-      const tenantId = supportClient(req), { body, ...input } = createTicketSchema.parse(req.body), _id = new Types.ObjectId();
+      await withSupportPayload(req, res, async (payload, files) => {
+      const tenantId = supportClient(req), { body, ...input } = createTicketSchema.parse(payload), _id = new Types.ObjectId(), messageId = new Types.ObjectId();
       await mongoose.connection.transaction(async session => {
         await SaasSupportTicketModel.create([{ _id, tenantId, companyName: req.tenant!.name, reference: "SUP-" + String(_id).toUpperCase(), ...input,
-          status: "OPEN", revision: 0, lastMessageAt: new Date(), createdBy: actor(req) }], { session });
-        await SaasSupportMessageModel.create([{ ticketId: _id, tenantId, author: "CUSTOMER", actorId: actor(req), body }], { session });
+          status: "OPEN", revision: 0, lastMessageAt: new Date(), createdBy: actor(req), trackingFromCreation: true, lastCustomerMessageId: messageId, attachmentCount: files.length, attachmentBytes: files.reduce((sum, file) => sum + file.size, 0) }], { session });
+        const attachments = await saveSupportFiles(files, tenantId, _id, messageId, session);
+        await SaasSupportMessageModel.create([{ _id: messageId, ticketId: _id, tenantId, author: "CUSTOMER", actorId: actor(req), body, attachments }], { session });
       });
       res.status(201).json({ success: true, data: { id: String(_id) } });
+      });
     }));
     router.post("/:id/rating", handle(async (req, res) => {
       const _id = paramId(req), tenantId = supportClient(req), input = rateTicketSchema.parse(req.body);
@@ -248,7 +319,7 @@ function supportRoutes(owner: boolean) {
       if (current.revision !== input.revision || !canRateTicket(current)) throw conflict("Seul un ticket résolu et non évalué peut recevoir une note.");
       const row = await SaasSupportTicketModel.findOneAndUpdate({ _id, tenantId, revision: input.revision, status: "RESOLVED", rating: { $exists: false } }, { $set: { rating: input.rating, feedback: input.feedback, ratedAt: new Date() }, $inc: { revision: 1 } }, { returnDocument: "after", runValidators: true }).exec();
       if (!row) throw conflict();
-      res.json({ success: true, data: ticketView(row) });
+      res.json({ success: true, data: ticketView(row, false) });
     }));
   }
   return router;

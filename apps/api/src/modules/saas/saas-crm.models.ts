@@ -39,28 +39,41 @@ export const SaasRelationshipActivityModel = (mongoose.models.SaasRelationshipAc
 
 export interface SupportTicket { tenantId: Types.ObjectId; companyName: string; reference: string; subject: string;
   category: typeof ticketCategories[number]; priority: typeof ticketPriorities[number]; status: typeof ticketStatuses[number];
-  createdBy: Types.ObjectId; revision: number; lastMessageAt: Date; resolvedAt?: Date | null; rating?: number; feedback?: string; ratedAt?: Date; createdAt: Date; updatedAt: Date }
+  createdBy: Types.ObjectId; revision: number; lastMessageAt: Date; resolvedAt?: Date | null; rating?: number; feedback?: string; ratedAt?: Date; createdAt: Date; updatedAt: Date;
+  lastCustomerMessageId?: Types.ObjectId; lastSupportMessageId?: Types.ObjectId; supportReadMessageId?: Types.ObjectId; customerReadMessageId?: Types.ObjectId;
+  assigneeKey?: string | null; assigneeName?: string; assignedAt?: Date | null; firstReplyAt?: Date; trackingFromCreation?: boolean; attachmentCount?: number; attachmentBytes?: number }
 const ticketSchema = new Schema<SupportTicket>({
   tenantId: { type: Schema.Types.ObjectId, required: true }, companyName: { type: String, required: true, maxlength: 180 }, reference: { type: String, required: true, unique: true },
   subject: { type: String, required: true, maxlength: 160 }, category: { type: String, enum: [...ticketCategories], required: true },
   priority: { type: String, enum: [...ticketPriorities], default: "NORMAL", required: true }, status: { type: String, enum: [...ticketStatuses], default: "OPEN", required: true },
   createdBy: { type: Schema.Types.ObjectId, required: true }, revision: { type: Number, default: 0, required: true }, lastMessageAt: { type: Date, required: true },
   resolvedAt: Date, rating: { type: Number, min: 1, max: 5 }, feedback: { type: String, maxlength: 600 }, ratedAt: Date,
+  lastCustomerMessageId: Schema.Types.ObjectId, lastSupportMessageId: Schema.Types.ObjectId, supportReadMessageId: Schema.Types.ObjectId, customerReadMessageId: Schema.Types.ObjectId,
+  assigneeKey: { type: String, maxlength: 49 }, assigneeName: { type: String, maxlength: 160 }, assignedAt: Date, firstReplyAt: Date, trackingFromCreation: Boolean,
+  attachmentCount: { type: Number, min: 0, default: 0 }, attachmentBytes: { type: Number, min: 0, default: 0 },
 }, { timestamps: true, versionKey: false });
 ticketSchema.index({ tenantId: 1, lastMessageAt: -1, _id: -1 });
 ticketSchema.index({ tenantId: 1, status: 1, lastMessageAt: -1, _id: -1 });
 ticketSchema.index({ status: 1, lastMessageAt: -1, _id: -1 });
 ticketSchema.index({ lastMessageAt: -1, _id: -1 });
 ticketSchema.index({ category: 1, priority: 1, lastMessageAt: -1, _id: -1 });
+ticketSchema.index({ assigneeKey: 1, status: 1, lastMessageAt: -1 });
 export const SaasSupportTicketModel = (mongoose.models.SaasSupportTicket as Model<SupportTicket> | undefined) ?? mongoose.model<SupportTicket>("SaasSupportTicket", ticketSchema);
 
-export interface SupportMessage { ticketId: Types.ObjectId; tenantId: Types.ObjectId; author: "CUSTOMER" | "SUPPORT"; actorId: Types.ObjectId; body: string; createdAt: Date }
+export interface SupportAttachmentMeta { id: Types.ObjectId; name: string; mime: string; size: number }
+export interface SupportMessage { ticketId: Types.ObjectId; tenantId: Types.ObjectId; author: "CUSTOMER" | "SUPPORT"; actorId: Types.ObjectId; body: string; createdAt: Date; attachments?: SupportAttachmentMeta[] }
 const messageSchema = new Schema<SupportMessage>({ ticketId: { type: Schema.Types.ObjectId, required: true }, tenantId: { type: Schema.Types.ObjectId, required: true },
   author: { type: String, enum: ["CUSTOMER", "SUPPORT"], required: true }, actorId: { type: Schema.Types.ObjectId, required: true }, body: { type: String, required: true, maxlength: 3000 },
+  attachments: { type: [new Schema<SupportAttachmentMeta>({ id: { type: Schema.Types.ObjectId, required: true }, name: { type: String, required: true, maxlength: 120 }, mime: { type: String, required: true, maxlength: 50 }, size: { type: Number, required: true, min: 1 } }, { _id: false })], default: undefined },
 }, { timestamps: { createdAt: true, updatedAt: false }, versionKey: false });
 messageSchema.index({ tenantId: 1, ticketId: 1, createdAt: -1, _id: -1 });
 export const SaasSupportMessageModel = (mongoose.models.SaasSupportMessage as Model<SupportMessage> | undefined) ?? mongoose.model<SupportMessage>("SaasSupportMessage", messageSchema);
 
+type SupportAttachment = { tenantId: Types.ObjectId; ticketId: Types.ObjectId; messageId: Types.ObjectId; name: string; mime: string; size: number; content: Buffer; createdAt: Date };
+const attachmentSchema = new Schema<SupportAttachment>({ tenantId: { type: Schema.Types.ObjectId, required: true }, ticketId: { type: Schema.Types.ObjectId, required: true }, messageId: { type: Schema.Types.ObjectId, required: true }, name: { type: String, required: true, maxlength: 120 }, mime: { type: String, required: true, maxlength: 50 }, size: { type: Number, required: true, min: 1, max: 1024 * 1024 }, content: { type: Buffer, required: true, select: false } }, { timestamps: { createdAt: true, updatedAt: false }, versionKey: false });
+attachmentSchema.index({ tenantId: 1, ticketId: 1, messageId: 1 });
+export const SaasSupportAttachmentModel = (mongoose.models.SaasSupportAttachment as Model<SupportAttachment> | undefined) ?? mongoose.model<SupportAttachment>("SaasSupportAttachment", attachmentSchema);
+
 export async function ensureSaasCrmIndexes() {
-  await Promise.all([SaasRelationshipModel.createIndexes(), SaasRelationshipActivityModel.createIndexes(), SaasSupportTicketModel.createIndexes(), SaasSupportMessageModel.createIndexes()]);
+  await Promise.all([SaasRelationshipModel.createIndexes(), SaasRelationshipActivityModel.createIndexes(), SaasSupportTicketModel.createIndexes(), SaasSupportMessageModel.createIndexes(), SaasSupportAttachmentModel.createIndexes()]);
 }

@@ -1,0 +1,42 @@
+.saas-owner-control { container-type: inline-size; container-name: saas-owner-control; min-width: 0; }
+.saas-owner-control summary { display: flex; align-items: center; gap: 6px; }
+.saas-owner-control :is(.saas-inline-form,.saas-owner-row, button,input:not([type=checkbox]),select,textarea), .saas-renewal-center :is(.saas-card,.saas-inline-form,button,input,select,textarea) { border-radius: 6px 0 6px 0; }
+.saas-access-company, .saas-owner-row { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; border: 1px solid var(--ui-border); padding: 10px; border-radius: 6px 0 6px 0; min-width: 0; }
+.saas-access-company { background: var(--ui-background); }
+.saas-access-copy { display: flex; align-items: flex-start; flex: 1 1 auto; gap: 8px; min-width: 0; max-width: 100%; }
+.saas-access-copy > svg { flex: 0 0 auto; margin-top: 2px; }
+.saas-access-copy > div { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.saas-owner-row-side { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.saas-owner-danger { background: #fff0f0; color: #a2292a; }
+.saas-owner-ok { background: #e8f4ed; color: #046242; }
+.saas-owner-neutral { background: var(--ui-background); color: var(--ui-muted); }
+.saas-owner-warn { background: #fff4da; color: #84570b; }
+.saas-owner-confirm { display: flex !important; align-items: flex-start; gap: 8px; }
+.saas-owner-confirm input[type=checkbox] { width: 16px; height: 16px; flex: 0 0 auto; margin-top: 3px; }
+.saas-owner-filters { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 8px; }
+.saas-owner-filters > label:first-child { grid-column: 1 / -1; }
+.saas-renewal-metrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--ui-space-2); }
+.saas-renewal-metric { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 8px; text-align: left; padding: 10px; cursor: pointer; }
+.saas-renewal-metric strong { font-size: var(--ui-font-section); font-variant-numeric: tabular-nums; }
+.saas-renewal-metric small { grid-column: 1 / -1; }
+.saas-renewal-metric[aria-pressed=true] { border-color: var(--ui-navy); }
+.saas-renewal-grid { display: grid; gap: var(--ui-space-2); align-items: start; min-width: 0; }
+.saas-renewal-calendar { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 4px; }
+.saas-calendar-daylabel { text-align: center; }
+.saas-calendar-day { display: grid; min-width: 0; min-height: 36px; place-items: center; gap: 1px; background: var(--ui-surface); color: var(--ui-muted); border: 1px solid var(--ui-border); font-size: var(--ui-font-meta); }
+.saas-calendar-day.has-contract { color: var(--ui-navy); background: #e8f4ed; border-color: #acd0ba; cursor: pointer; }
+.saas-calendar-day strong { font-size: var(--ui-font-meta); color: #046242; }
+.saas-calendar-day[aria-pressed=true] { outline: 2px solid var(--ui-navy); outline-offset: -2px; }
+.saas-renewal-search { grid-column: 1 / -1; }
+.saas-renewal-search .saas-search { display: flex; gap: 5px; }
+.saas-renewal-search input { flex: 1 1 auto; min-width: 0; }
+@container saas-page (min-width: 850px) {
+  .saas-renewal-metrics { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .saas-renewal-grid { grid-template-columns: minmax(260px,.85fr) minmax(0,1.5fr); }
+  .saas-renewal-center .saas-owner-row { flex-direction: row; justify-content: space-between; align-items: center; }
+}
+@container saas-owner-control (min-width: 520px) {
+  .saas-access-company,.saas-owner-row { flex-direction: row; align-items: center; justify-content: space-between; }
+  .saas-owner-filters { grid-template-columns: minmax(0,170px) minmax(0,1fr) auto; }
+  .saas-owner-filters > label:first-child { grid-column: auto; }
+}
