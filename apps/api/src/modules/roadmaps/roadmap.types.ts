@@ -84,7 +84,7 @@ export interface RoadmapItem {
 
 export interface Roadmap {
   tenantId: Types.ObjectId;
-  agentId: Types.ObjectId;
+  agentId: Types.ObjectId | null;
   directionId: Types.ObjectId;
   serviceId: Types.ObjectId | null;
   ownerRole: UserRole;
@@ -117,7 +117,7 @@ export interface Roadmap {
 export interface RoadmapActivity {
   tenantId: Types.ObjectId;
   roadmapId: Types.ObjectId;
-  agentId: Types.ObjectId;
+  agentId: Types.ObjectId | null;
   actorUserId: Types.ObjectId;
   actorName: string;
   action: RoadmapActivityAction;
@@ -192,7 +192,7 @@ export type PublicRoadmapItem = {
 export type PublicRoadmap = {
   id: string;
   tenantId: string;
-  agentId: string;
+  agentId: string | null;
   directionId: string;
   serviceId: string | null;
   ownerRole: UserRole;
@@ -226,7 +226,7 @@ export type PublicRoadmap = {
 export type PublicRoadmapActivity = {
   id: string;
   roadmapId: string;
-  agentId: string;
+  agentId: string | null;
   actorUserId: string;
   actorName: string;
   action: RoadmapActivityAction;

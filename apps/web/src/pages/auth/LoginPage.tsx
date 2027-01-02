@@ -79,10 +79,8 @@ export default function LoginPage() {
         <section className="auth-form-panel" aria-labelledby="rh-signin-title">
           <div className="auth-form-wrapper">
             <div className="form-heading">
-              <span className="rh-signin-heading-icon" aria-hidden="true"><LockKeyhole size={23}/></span>
-              <h1 id="rh-signin-title">Connexion</h1>
-              <p>Connectez-vous avec votre compte professionnel.</p>
-            </div>
+               <h1 id="rh-signin-title">Connexion</h1>
+             </div>
 
             {(organizationName || organizationLogo) && <div className="rh-signin-tenant">
               <span className="rh-signin-tenant-mark">{organizationLogo ? <img src={organizationLogo} alt=""/> : <Building2 size={18} aria-hidden="true"/>}</span>
@@ -143,8 +141,7 @@ export default function LoginPage() {
         <aside className="rh-signin-context" aria-label="Votre espace RH">
           <div className="rh-signin-context-copy">
             <h2>Votre espace de travail.</h2>
-            <p>Vos équipes et vos outils RH, au même endroit.</p>
-          </div>
+           </div>
           <div className="rh-signin-art" aria-hidden="true"><img src={mascot} alt="" width={640} height={640}/></div>
         </aside>
       </section>

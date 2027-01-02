@@ -164,6 +164,8 @@ function hasRoadmapReadScope(actor: RoadmapActor): boolean {
 }
 
 function hasOwnRoadmapProfile(actor: RoadmapActor): boolean {
+  // The authenticated Direction mandate can identify the owner without an Agent record.
+  if (actor.role === "DIRECTION") return Boolean(actor.directionId);
   return Boolean(actor.agentId && actor.directionId &&
     (actor.role !== "SERVICE_MANAGER" || actor.serviceId));
 }
@@ -180,6 +182,8 @@ export function toPublicRoadmapScope(
 
   const configurationMessage = canCreate
     ? undefined
+    : actor.role === "DIRECTION"
+      ? "Votre compte Direction doit être rattaché à un département actif."
     : actor.role === "SERVICE_MANAGER"
       ? "Pour créer une feuille de route personnelle, votre compte doit être rattaché à une fiche Agent active et à un Service."
       : "Pour créer une feuille de route personnelle, le compte connecté doit être rattaché à une fiche Agent active avec une Direction renseignée.";
@@ -201,15 +205,16 @@ export function toPublicRoadmapScope(
 export function requireOwnRoadmapOwner(
   actor: RoadmapActor,
 ): {
-  agentId: Types.ObjectId;
+  agentId: Types.ObjectId | null;
   directionId: Types.ObjectId;
   serviceId: Types.ObjectId | null;
   ownerRole: UserRole;
 } {
-  if (!actor.agentId || !actor.directionId ||
-      (actor.role === "SERVICE_MANAGER" && !actor.serviceId)) {
+  if (!actor.directionId || !hasOwnRoadmapProfile(actor)) {
     throw new AppError(
-      actor.role === "SERVICE_MANAGER"
+      actor.role === "DIRECTION"
+        ? "Votre compte Direction doit être rattaché à un département actif."
+        : actor.role === "SERVICE_MANAGER"
         ? "Votre compte doit être lié à un Agent actif et à un Service avant de créer une feuille de route."
         : "Votre compte doit être lié à un Agent actif avec une Direction avant de créer une feuille de route.",
       400,
@@ -218,9 +223,9 @@ export function requireOwnRoadmapOwner(
   }
 
   return {
-    agentId: actor.agentId,
+    agentId: actor.agentId ?? null,
     directionId: actor.directionId,
-    serviceId: actor.serviceId ?? null,
+    serviceId: actor.role === "DIRECTION" ? null : actor.serviceId ?? null,
     ownerRole: actor.role,
   };
 }
@@ -348,10 +353,20 @@ export function canEditRoadmap(
   );
 }
 
+/** Only a personal plan originally created by an RH manager skips plan review.
+ * This does not change the separate evidence/KPI review policy. */
+export function usesAutomaticRoadmapApproval(roadmap: RoadmapDocument): boolean {
+  return roadmap.ownerRole === "RH_MANAGER" && !roadmap.assignedToUserId;
+}
+
 export function canSubmitRoadmap(
   actor: RoadmapActor,
   roadmap: RoadmapDocument,
 ): boolean {
+  if (usesAutomaticRoadmapApproval(roadmap)) {
+    return actor.role === "RH_MANAGER" && isRoadmapCreator(actor, roadmap) &&
+      ["DRAFT", "RETURNED", "SUBMITTED", "PARTIALLY_APPROVED"].includes(roadmap.status);
+  }
   return canEditRoadmap(actor, roadmap);
 }
 
@@ -385,7 +400,8 @@ export function assertCanManageRoadmap(
  * - RH (ou Admin de secours).
  *
  * RH_MANAGER :
- * - Admin uniquement.
+ * - Validation automatique de sa feuille personnelle à la confirmation.
+ * - Le contrôle des KPI reste distinct.
  *
  * TENANT_ADMIN :
  * - RH ou autre Admin, avec auto-validation interdite.
@@ -398,7 +414,7 @@ export function getRequiredApprovalTypes(
   }
 
   if (roadmap.ownerRole === "RH_MANAGER") {
-    return ["RH"];
+    return usesAutomaticRoadmapApproval(roadmap) ? [] : ["RH"];
   }
 
   if (roadmap.ownerRole === "TENANT_ADMIN") {
@@ -498,6 +514,7 @@ export function canReviewRoadmap(
   actor: RoadmapActor,
   roadmap: RoadmapDocument,
 ): boolean {
+  if (usesAutomaticRoadmapApproval(roadmap)) return false;
   if (
     !["SUBMITTED", "PARTIALLY_APPROVED"].includes(
       roadmap.status,
@@ -539,6 +556,10 @@ export function assertCanReviewRoadmap(
   roadmap: RoadmapDocument,
 ): RoadmapApprovalType {
   assertCanReadRoadmap(actor, roadmap);
+
+  if (usesAutomaticRoadmapApproval(roadmap)) {
+    throw new AppError("Cette feuille personnelle du RH se valide automatiquement par son auteur.", 403, "ROADMAP_AUTOMATIC_APPROVAL_ONLY");
+  }
 
   const approvalType =
     getActorApprovalType(actor, roadmap);

@@ -18,6 +18,7 @@ import {
   getRequiredApprovalTypes,
   getRoadmapScopeFilter,
   isRoadmapOwner,
+  usesAutomaticRoadmapApproval,
   requireOwnRoadmapOwner,
   type RoadmapActor,
 } from "./roadmap.access.js";
@@ -220,7 +221,7 @@ function serializeRoadmap(
   return {
     id: roadmap.id,
     tenantId: roadmap.tenantId.toString(),
-    agentId: roadmap.agentId.toString(),
+    agentId: roadmap.agentId?.toString() ?? null,
     directionId: roadmap.directionId.toString(),
     serviceId: roadmap.serviceId
       ? roadmap.serviceId.toString()
@@ -349,6 +350,7 @@ function getApprovalStatus(roadmap: RoadmapDocument): RoadmapStatus {
 }
 
 function getApprovalSummary(roadmap: RoadmapDocument): string {
+  if (usesAutomaticRoadmapApproval(roadmap)) return "Feuille personnelle du RH validée automatiquement à sa confirmation.";
   const requiredTypes = getRequiredApprovalTypes(roadmap);
   const labels = requiredTypes.map((type) => (type === "DEPARTMENT" ? "responsable hiérarchique" : "RH"));
   return `Validation requise : ${labels.join(" + ")}.`;
@@ -478,7 +480,11 @@ export async function submitRoadmap(
   const roadmap = await getRoadmapOrThrow(tenant, id);
   assertCanManageRoadmap(actor, roadmap);
 
-  if (!["DRAFT", "RETURNED"].includes(roadmap.status)) {
+  const automatic = usesAutomaticRoadmapApproval(roadmap);
+  if (automatic && actor.role !== "RH_MANAGER") {
+    throw new AppError("Seul le compte RH auteur peut confirmer cette feuille de route.", 403, "ROADMAP_AUTOMATIC_APPROVAL_ONLY");
+  }
+  if (!canSubmitRoadmap(actor, roadmap)) {
     throw new AppError("Cette feuille de route ne peut plus être soumise.", 400, "ROADMAP_SUBMIT_STATUS_FORBIDDEN");
   }
 
@@ -487,8 +493,10 @@ export async function submitRoadmap(
   }
 
   clearApprovalState(roadmap);
-  roadmap.status = "SUBMITTED";
-  roadmap.submittedAt = new Date();
+  const now = new Date();
+  roadmap.status = automatic ? "APPROVED" : "SUBMITTED";
+  roadmap.submittedAt = now;
+  if (automatic) roadmap.approvedAt = now;
   roadmap.managerComment = getApprovalSummary(roadmap);
   roadmap.lastUpdatedByUserId = actor.userId;
   await roadmap.save();
@@ -497,9 +505,11 @@ export async function submitRoadmap(
     tenant,
     roadmap,
     actor,
-    action: "SUBMITTED",
-    summary: "Feuille de route soumise pour validation.",
-    metadata: { requiredApprovals: getRequiredApprovalTypes(roadmap) },
+    action: automatic ? "APPROVED" : "SUBMITTED",
+    summary: automatic
+      ? "Feuille de route personnelle confirmée et validée automatiquement (RH)."
+      : "Feuille de route soumise pour validation.",
+    metadata: { requiredApprovals: getRequiredApprovalTypes(roadmap), ...(automatic ? { automatic: true } : {}) },
   });
 
   return serializeRoadmap(roadmap, actor);
@@ -1110,7 +1120,7 @@ export async function listRoadmapActivities(
   return records.map((record) => ({
     id: record.id,
     roadmapId: record.roadmapId.toString(),
-    agentId: record.agentId.toString(),
+    agentId: record.agentId?.toString() ?? null,
     actorUserId: record.actorUserId.toString(),
     actorName: record.actorName,
     action: record.action,

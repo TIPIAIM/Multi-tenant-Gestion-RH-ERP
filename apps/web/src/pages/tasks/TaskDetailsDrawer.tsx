@@ -1,3 +1,4 @@
+import { useLocation } from "react-router-dom";
 import DownloadControl from "../../components/DownloadControl";
 import { useTaskDialog } from "./use-task-dialog";
 const taskDateFormatter1 = new Intl.DateTimeFormat("fr-FR", {
@@ -13,6 +14,7 @@ const taskDateFormatter2 = new Intl.DateTimeFormat("fr-FR", {
     minute: "2-digit",
   });
 import {
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -150,6 +152,18 @@ export default function TaskDetailsDrawer({
   const queryClient = useQueryClient();
   const drawerRef = useRef<HTMLElement>(null);
   useTaskDialog(drawerRef, onClose);
+  const location = useLocation();
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const target = params.get("kpi");
+    if (params.get("task") !== task.id || !target || !/^[a-f\d]{24}$/i.test(target)) return;
+    const frame = window.requestAnimationFrame(() => {
+      const element = drawerRef.current?.querySelector<HTMLElement>("#task-kpi-" + target);
+      element?.scrollIntoView({ block: "center", behavior: "auto" });
+      element?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [task.id, location.search, location.key]);
 
   const role = user?.role ?? "";
 
@@ -756,6 +770,8 @@ export default function TaskDetailsDrawer({
                     <article
                       className="task-item-card"
                       key={kpi.id}
+                      id={"task-kpi-" + kpi.id}
+                      tabIndex={-1}
                     >
                       <header>
                         <div>

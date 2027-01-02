@@ -80,3 +80,12 @@ test("creation exposes no delegation controls, while historical recipients remai
   assert.match(edit, /Responsable A/);
   assert.doesNotMatch(edit, /Choisir un service|roadmap-recipient-mode/);
 });
+
+test("RH confirmation is presented as automatic validation, while the draft option remains available", () => {
+  const html = renderToStaticMarkup(createElement(RoadmapEditorModal, {
+    autoApprove: true, isSubmitting: false, errorMessage: null, onClose() {}, async onSave() {},
+  }));
+  assert.match(html, /Enregistrer et valider/);
+  assert.match(html, /Enregistrer le brouillon/);
+  assert.doesNotMatch(html, /Enregistrer et soumettre/);
+});

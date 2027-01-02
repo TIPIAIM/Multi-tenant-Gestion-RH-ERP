@@ -88,7 +88,7 @@ export function getApprovalHelp(ownerRole: UserRole): string {
   }
 
   if (ownerRole === "RH_MANAGER") {
-    return "Circuit : validation administrative par l'administrateur.";
+    return "Validation automatique à la confirmation.";
   }
 
   return "Circuit : validation par un autre compte habilité.";

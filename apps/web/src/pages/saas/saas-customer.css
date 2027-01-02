@@ -33,7 +33,7 @@
 .saas-customer-plan-total>strong{font-size:var(--ui-font-section);font-weight:700;font-variant-numeric:tabular-nums;line-height:1.3}
 .saas-page .saas-customer-savings{color:var(--saas-success)}
 .saas-customer-plan-action{display:flex;justify-content:center;align-items:center;gap:7px;min-height:38px;padding:7px;font-size:var(--ui-font-label);font-weight:650;color:var(--ui-primary);border:1px solid var(--ui-border);border-radius:6px 0 6px 0;text-align:center}
-.saas-customer-plan.is-selected .saas-customer-plan-action{background:var(--ui-primary);color:white;border-color:var(--ui-primary)}
+.saas-customer-plan.is-selected .saas-customer-plan-action{background:var(--ui-primary);color:var(--ui-primary-ink);border-color:var(--ui-primary)}
 .saas-customer-plan.is-unavailable .saas-customer-plan-action{color:var(--ui-muted)}
 .saas-customer-checkout{display:grid;align-items:start;gap:16px;padding:16px;background:var(--ui-surface)}
 .saas-customer-checkout-copy>strong{font-size:var(--ui-font-section)}
@@ -86,4 +86,56 @@
 .saas-customer-current{scroll-margin-top:76px}
 @container saas-page (min-width:760px) and (max-width:1059px){
   .saas-customer-plans:has(> :nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+/* Embedded subscription: follow exactly the same tokens as the RH workspace.
+   Do not set a separate public palette or scale the dashboard typography. */
+.saas-page--customer:not(.saas-page--standalone) {
+  color: var(--tenant-text, #172f3b);
+  color-scheme: var(--tenant-color-scheme, light);
+  background: transparent;
+  accent-color: var(--tenant-primary, #046242);
+}
+.saas-page--customer:not(.saas-page--standalone) .saas-customer-heading {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: var(--ui-space-3);
+  padding: var(--ui-panel-padding);
+  background: var(--tenant-surface, #fff);
+  border: 1px solid var(--tenant-border, #dce5e9);
+  border-radius: var(--ui-radius);
+  box-shadow: var(--ui-shadow);
+}
+.saas-page--customer:not(.saas-page--standalone) .saas-customer-heading > div { min-width: 0; }
+.saas-page--customer:not(.saas-page--standalone) .saas-customer-heading h2 { font-size: var(--ui-font-section); }
+.saas-page--customer:not(.saas-page--standalone) .saas-customer-heading small { color: var(--tenant-muted, #526774); }
+.saas-page--customer:not(.saas-page--standalone) .saas-customer-brand {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+.saas-page--customer:not(.saas-page--standalone) .saas-customer-brand img { width: 100%; height: 100%; object-fit: contain; }
+.saas-page--customer:not(.saas-page--standalone) .saas-customer-offers-header h2,
+.saas-page--customer:not(.saas-page--standalone) .saas-section-heading > h2 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.saas-page--customer:not(.saas-page--standalone) :is(.saas-customer-offers-header h2, .saas-section-heading > h2) > svg { color: var(--tenant-link, var(--ui-primary)); flex: none; }
+.saas-page--customer:not(.saas-page--standalone) .saas-customer-durations legend { display: flex; align-items: center; gap: 6px; }
+.saas-page--customer:not(.saas-page--standalone) .saas-customer-help:empty { display: none; }
+@container saas-page (max-width: 539px) {
+  .saas-page--customer:not(.saas-page--standalone) .saas-customer-durations > div {
+    width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0,1fr));
+  }
+  .saas-page--customer:not(.saas-page--standalone) .saas-customer-durations label { white-space: normal; text-align: center; }
+  .saas-page--customer:not(.saas-page--standalone) .saas-payment-methods { grid-template-columns: minmax(0,1fr); }
+}
+@container saas-page (min-width: 350px) and (max-width: 539px) {
+  .saas-page--customer:not(.saas-page--standalone) .saas-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .saas-page--customer:not(.saas-page--standalone) .saas-stats > :first-child { grid-column: 1 / -1; }
 }

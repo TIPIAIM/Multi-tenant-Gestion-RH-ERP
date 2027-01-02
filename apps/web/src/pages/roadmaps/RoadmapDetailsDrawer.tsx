@@ -166,6 +166,7 @@ export default function RoadmapDetailsDrawer({
 
   const permissions =
     roadmap.permissions;
+  const automatic = roadmap.ownerRole === "RH_MANAGER" && !roadmap.assignedToUserId;
 
   const activitiesQuery = useQuery({
     queryKey: [
@@ -631,7 +632,7 @@ export default function RoadmapDetailsDrawer({
             {permissions.canSubmit && (
               <button
                 data-ui-action="compact"
-                aria-label="Soumettre la feuille de route"
+                aria-label={automatic ? "Valider ma feuille de route" : "Soumettre la feuille de route"}
                 data-ui-tone="primary"
                 className="roadmap-primary-button"
                 type="button"
@@ -646,7 +647,7 @@ export default function RoadmapDetailsDrawer({
               >
                 <Send size={16} />
                 <span>
-                  Soumettre
+                  {automatic ? "Valider ma feuille" : "Soumettre"}
                 </span>
               </button>
             )}

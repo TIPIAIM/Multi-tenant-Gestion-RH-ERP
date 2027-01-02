@@ -1,3 +1,4 @@
+import DeadlineReminderModal from "../features/notifications/DeadlineReminderModal";
 import { useChangedInputs } from "../lib/use-changed-inputs";
 import { WorkspaceNoticePanel } from "../features/notifications/WorkspaceNotices";
 import TaskNotificationsPanel from "../pages/tasks/TaskNotificationsPanel";
@@ -513,6 +514,7 @@ import {
           <main id="main-content" tabIndex={-1} className="dashboard-content">
             <span className="communication-sr-only" role="status" aria-live="polite" aria-atomic="true">{notificationLabel}</span>
             {showNotificationPopups && <>
+              {publishedSettings && <DeadlineReminderModal tasks={tasksAllowed && publishedSettings.featureFlags.tasks} roadmaps={roadmapsAllowed && publishedSettings.featureFlags.roadmaps} />}
               {communicationsAllowed && <CommunicationMentionNotice />}
               {tasksAllowed && publishedSettings?.featureFlags.tasks !== false && <TaskNotificationToasts />}
               {roadmapsAllowed && <RoadmapNotificationToasts />}

@@ -104,7 +104,7 @@ export type RoadmapItem = {
 export type Roadmap = {
   id: string;
   tenantId: string;
-  agentId: string;
+  agentId: string | null;
   directionId: string;
   serviceId: string | null;
   ownerRole: UserRole;
@@ -138,7 +138,7 @@ export type Roadmap = {
 export type RoadmapActivity = {
   id: string;
   roadmapId: string;
-  agentId: string;
+  agentId: string | null;
   actorUserId: string;
   actorName: string;
   action: string;

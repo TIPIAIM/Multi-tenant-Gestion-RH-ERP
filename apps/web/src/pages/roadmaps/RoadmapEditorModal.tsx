@@ -41,6 +41,7 @@ import {
 
 type RoadmapEditorModalProps = {
   roadmap?: Roadmap | null;
+  autoApprove?: boolean;
   isSubmitting: boolean;
   errorMessage: string | null;
   onClose: () => void;
@@ -58,6 +59,7 @@ const statusLabels = {
 
 export default function RoadmapEditorModal({
   roadmap,
+  autoApprove = false,
   isSubmitting,
   errorMessage,
   onClose,
@@ -482,7 +484,7 @@ export default function RoadmapEditorModal({
           <div className="roadmap-editor-bottom">
             <div className={`roadmap-editor-readiness${canSubmit ? " is-ready" : ""}`} role="status">
               {canSubmit ? <CheckCircle2 size={15} aria-hidden="true" /> : <CircleAlert size={15} aria-hidden="true" />}
-              <span>{isSubmitting ? "Enregistrement en cours…" : readinessMessage}</span>
+              <span>{isSubmitting ? "Enregistrement en cours…" : autoApprove && canSubmit ? "La confirmation valide automatiquement votre feuille." : readinessMessage}</span>
             </div>
             <footer className="roadmap-modal-footer roadmap-editor-footer">
               <button
@@ -505,7 +507,7 @@ export default function RoadmapEditorModal({
               </button>
               <button
                 className="roadmap-primary-button"
-                title="Enregistrer et soumettre pour validation"
+                title={autoApprove ? "Enregistrer et valider automatiquement" : "Enregistrer et soumettre pour validation"}
                 type="button"
                 disabled={!canSubmit}
                 onClick={() => {
@@ -514,7 +516,7 @@ export default function RoadmapEditorModal({
                 }}
               >
                 <CalendarDays size={17} aria-hidden="true" />
-                <span>Enregistrer et soumettre</span>
+                <span>{autoApprove ? "Enregistrer et valider" : "Enregistrer et soumettre"}</span>
               </button>
             </footer>
           </div>

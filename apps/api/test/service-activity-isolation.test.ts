@@ -27,7 +27,7 @@ const roadmapService = await import("../src/modules/roadmaps/roadmap.service.js"
 const taskService = await import("../src/modules/tasks/task.base.service.js");
 const { listRoadmapsQuerySchema, createRoadmapSchema, updateRoadmapSchema } = await import("../src/modules/roadmaps/roadmap.schema.js");
 const { createTaskSchema, listTasksQuerySchema, taskBoardQuerySchema } = await import("../src/modules/tasks/task.schema.js");
-const { resolveRoadmapActor, requireOwnRoadmapOwner, getRoadmapScopeFilter, canSubmitRoadmapKpi, canReviewRoadmap, toPublicRoadmapScope } = await import("../src/modules/roadmaps/roadmap.access.js");
+const { resolveRoadmapActor, requireOwnRoadmapOwner, getRoadmapScopeFilter, canSubmitRoadmap, canSubmitRoadmapKpi, canReviewRoadmap, canReviewRoadmapKpi, getRequiredApprovalTypes, toPublicRoadmapScope } = await import("../src/modules/roadmaps/roadmap.access.js");
 const { noticeAudience, noticeTarget } = await import("../src/modules/auth/workspace-notice-policy.js");
 const { UserModel } = await import("../src/modules/users/user.model.js");
 const { AgentModel } = await import("../src/modules/agents/agent.model.js");
@@ -276,14 +276,14 @@ test("previously delegated roadmaps remain readable and their KPI lifecycle is p
 
 test("all five roles can create only for their own active profile; forged owner fields are rejected", async (t) => {
   const hr = { userId: oid(), role: "RH_MANAGER", fullName: "RH" } as const;
-  for (const unconfigured of [admin, hr, departmentHead]) {
+  for (const unconfigured of [admin, hr, { ...departmentHead, directionId: undefined }]) {
     assert.equal(toPublicRoadmapScope(unconfigured).canCreate, false);
     assert.equal("canAssignService" in toPublicRoadmapScope(unconfigured), false);
   }
   const roles: RoadmapActor[] = [
     { ...admin, agentId: oid(), directionId, serviceId: serviceA },
     { ...hr, agentId: oid(), directionId, serviceId: serviceA },
-    { ...departmentHead, agentId: oid(), serviceId: null },
+    { ...departmentHead, serviceId: null },
     a,
     { userId: oid(), fullName: "Agent", role: "AGENT", agentId: oid(), directionId, serviceId: serviceA },
   ];
@@ -296,6 +296,7 @@ test("all five roles can create only for their own active profile; forged owner 
   t.mock.method(RoadmapModel.prototype, "save", async function () { return this; });
   t.mock.method(RoadmapModel, "create", async (data: Filter) => {
     const record = new RoadmapModel(data);
+    await record.validate();
     created.push(record);
     return record;
   });
@@ -320,15 +321,118 @@ test("all five roles can create only for their own active profile; forged owner 
       assert.equal(created.length, count);
     }
     const own = await roadmapService.createRoadmap(tenant, actor, input);
-    assert.equal(own.agentId, String(actor.agentId));
+    assert.equal(own.agentId, actor.agentId ? String(actor.agentId) : null);
     assert.equal(own.directionId, String(actor.directionId));
     assert.equal(own.serviceId, actor.serviceId ? String(actor.serviceId) : null);
     assert.equal(own.ownerRole, actor.role);
     assert.equal(own.createdByUserId, String(actor.userId));
     assert.equal(own.assignedToUserId, undefined);
   }
-  for (const unconfigured of [admin, hr, departmentHead]) {
+  for (const unconfigured of [admin, hr, { ...departmentHead, directionId: undefined }]) {
     await assert.rejects(roadmapService.createRoadmap(tenant, unconfigured, input), { statusCode: 400 });
   }
   assert.equal(created.length, roles.length);
+});
+
+test("an authenticated Direction mandate permits a personal plan without an Agent record", async (t) => {
+  t.mock.method(UserModel, "findOne", (filter: Filter) => {
+    assert.equal(String(filter.tenantId), String(tenant._id));
+    assert.equal(filter.isActive, true);
+    return query({ _id: departmentHead.userId, fullName: departmentHead.fullName, role: "DIRECTION" });
+  });
+  t.mock.method(AgentModel, "findOne", () => query(null));
+  t.mock.method(OrganizationUnitModel, "findOne", (filter: Filter) => {
+    assert.equal(String(filter.tenantId), String(tenant._id));
+    assert.equal(String(filter.managerUserId), String(departmentHead.userId));
+    assert.equal(filter.type, "DIRECTION");
+    assert.equal(filter.status, "ACTIVE");
+    return query({ _id: directionId });
+  });
+  const resolved = await resolveRoadmapActor(tenant, String(departmentHead.userId));
+  assert.equal(toPublicRoadmapScope(resolved).canCreate, true);
+  assert.equal(requireOwnRoadmapOwner(resolved).agentId, null);
+  assert.equal(String(requireOwnRoadmapOwner(resolved).directionId), String(directionId));
+  assert.equal(requireOwnRoadmapOwner(resolved).serviceId, null);
+  assert.equal(toPublicRoadmapScope({ ...resolved, directionId: undefined }).canCreate, false);
+});
+
+test("only a personal RH roadmap is automatically approved on the author's explicit confirmation", async (t) => {
+  const hr: RoadmapActor = { userId: oid(), fullName: "RH", role: "RH_MANAGER", agentId: oid(), directionId };
+  const anotherRh = { ...hr, userId: oid() };
+  const roles: RoadmapActor[] = [
+    hr, departmentHead,
+    { ...admin, agentId: oid(), directionId },
+    a,
+    { userId: oid(), fullName: "Agent", role: "AGENT", agentId: oid(), directionId, serviceId: serviceA },
+  ];
+  const input = createRoadmapSchema.parse({
+    calendarYear: 2027, title: "Plan personnel annuel",
+    items: [{ title: "Préparer le rapport", kpiLabel: "Rapport validé" }],
+  });
+  const records: InstanceType<typeof RoadmapModel>[] = [];
+  const activities: Filter[] = [];
+  t.mock.method(RoadmapModel, "countDocuments", () => query(records.length));
+  t.mock.method(RoadmapModel.prototype, "save", async function () { await this.validate(); return this; });
+  t.mock.method(RoadmapModel, "create", async (data: Filter) => {
+    const record = new RoadmapModel(data);
+    await record.validate();
+    records.push(record);
+    return record;
+  });
+  t.mock.method(RoadmapModel, "findOne", (filter: Filter) => query(records.find(record => matches(record, filter)) ?? null));
+  t.mock.method(RoadmapActivityModel, "create", async (event: Filter) => { activities.push(event); return {}; });
+
+  for (const actor of roles) {
+    const draft = await roadmapService.createRoadmap(tenant, actor, input);
+    const record = records.at(-1)!;
+    assert.equal(draft.status, "DRAFT");
+    assert.equal(draft.approvedAt, undefined);
+    assert.equal(draft.permissions.canSubmit, true);
+    const itemId = draft.items[0]!.id;
+    if (actor.role === "RH_MANAGER") {
+      assert.deepEqual(getRequiredApprovalTypes(record), []);
+      await assert.rejects(roadmapService.submitRoadmap(tenant, anotherRh, draft.id), forbidden);
+      await assert.rejects(roadmapService.submitRoadmap(tenant, { ...actor, role: "TENANT_ADMIN" }, draft.id), { code: "ROADMAP_AUTOMATIC_APPROVAL_ONLY" });
+      await assert.rejects(roadmapService.submitItemKpi(tenant, actor, draft.id, itemId, { kpiText: "Test" }), { statusCode: 400 });
+      const approved = await roadmapService.submitRoadmap(tenant, actor, draft.id);
+      assert.equal(approved.status, "APPROVED");
+      assert.ok(approved.approvedAt);
+      assert.ok(approved.submittedAt);
+      assert.equal(approved.hrReview, undefined);
+      assert.equal(approved.permissions.canSubmit, false);
+      assert.equal(approved.permissions.canEdit, false);
+      assert.equal(approved.items[0]!.permissions.canSubmitKpi, true);
+      const planEvents = activities.filter(event => String(event.roadmapId) === draft.id);
+      assert.deepEqual(planEvents.map(event => event.action), ["CREATED", "APPROVED"]);
+      assert.equal(planEvents[1]?.metadata.automatic, true);
+      assert.deepEqual(planEvents[1]?.metadata.requiredApprovals, []);
+      await assert.rejects(roadmapService.submitRoadmap(tenant, actor, draft.id), { statusCode: 400 });
+      // The separate KPI review is unchanged: RH deposits, admin checks proof.
+      await roadmapService.submitItemKpi(tenant, actor, draft.id, itemId, { kpiText: "Rapport préparé" });
+      assert.equal(canReviewRoadmapKpi(admin, record), true);
+      const checked = await roadmapService.reviewItemKpi(tenant, admin, draft.id, itemId, { decision: "VALIDATED", comment: undefined });
+      assert.equal(checked.items[0]!.reviewStatus, "VALIDATED");
+      // Previously submitted RH plans can be confirmed by their author without waiting for the admin.
+      const old = await roadmapService.createRoadmap(tenant, actor, input);
+      const pending = records.at(-1)!;
+      pending.status = "SUBMITTED";
+      assert.equal(canSubmitRoadmap(actor, pending), true);
+      assert.equal(canReviewRoadmap(admin, pending), false);
+      await assert.rejects(roadmapService.approveRoadmap(tenant, admin, old.id, {}), { code: "ROADMAP_AUTOMATIC_APPROVAL_ONLY" });
+      await assert.rejects(roadmapService.returnRoadmap(tenant, admin, old.id, {}), { code: "ROADMAP_AUTOMATIC_APPROVAL_ONLY" });
+      assert.equal((await roadmapService.submitRoadmap(tenant, actor, old.id)).status, "APPROVED");
+    } else {
+      assert.ok(getRequiredApprovalTypes(record).length > 0);
+      const submitted = await roadmapService.submitRoadmap(tenant, actor, draft.id);
+      assert.equal(submitted.status, "SUBMITTED");
+      assert.equal(submitted.approvedAt, undefined);
+      assert.equal(submitted.items[0]!.permissions.canSubmitKpi, false);
+      if (actor.role === "DIRECTION") {
+        assert.equal(submitted.agentId, null);
+        const reviewed = await roadmapService.approveRoadmap(tenant, hr, draft.id, {});
+        assert.equal(reviewed.status, "APPROVED");
+        assert.equal(reviewed.hrReview?.reviewedByUserId, String(hr.userId));
+      }
+    }
+  }
 });

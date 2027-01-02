@@ -1,3 +1,4 @@
+import { dashboardRouter } from "./modules/dashboard/dashboard.routes.js";
 import { moduleReferencesRouter } from "./modules/saas/module-references.routes.js";
 import { createWorkspaceNoticeMiddleware, workspaceNoticeRouter } from "./modules/auth/workspace-notices.js";
 import { employmentDocumentRouter } from "./modules/employment-documents/employment-document.routes.js";
@@ -128,6 +129,7 @@ app.use("/api/v1/files", filesRouter);
 app.use("/api/v1/audit", auditRouter);
 app.use("/api/v1/employment-documents", employmentDocumentRouter);
 app.use("/api/v1/workspace-notices", workspaceNoticeRouter);
+app.use("/api/v1/dashboard", dashboardRouter);
 
 serveFrontend(app);
 

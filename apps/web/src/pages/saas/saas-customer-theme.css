@@ -1,7 +1,6 @@
-/* Public SaaS identity, carried through onboarding and the client billing area.
-   Keep all overrides within the customer scope; the owner's console and the
-   tenant's business modules continue to use their existing appearance. */
-.saas-page--customer {
+/* Public SaaS identity: only the standalone subscription/recovery screen.
+   Inside the ERP, the subscription uses the published tenant appearance. */
+.saas-page--customer:where(.saas-page--standalone) {
   --sc-u: clamp(1px, min(.0651vw,.119dvh), 2px);
   --sc-green: var(--rh-identity-accent);
   --sc-dark: var(--rh-identity-bg);
@@ -53,18 +52,13 @@
   scrollbar-color: #527d68 var(--sc-dark);
 }
 
-.saas-page--customer:not(.saas-page--standalone) {
-  padding: clamp(12px, 1.6vw, 36px);
-  border: 0;
-  border-radius: 12px 0 12px 0;
-}
 .saas-page--customer.saas-page--standalone .saas-content {
   max-width: none;
   padding: var(--ui-gutter);
   padding-bottom: max(var(--ui-gutter), env(safe-area-inset-bottom));
 }
-.saas-page--customer .saas-content { gap: var(--ui-page-gap); }
-.saas-page--customer .saas-header {
+.saas-page--customer:where(.saas-page--standalone) .saas-content { gap: var(--ui-page-gap); }
+.saas-page--customer:where(.saas-page--standalone) .saas-header {
   background: var(--sc-panel);
   color: var(--sc-ink);
   border-color: var(--sc-border);
@@ -72,23 +66,23 @@
   min-height: calc(62 * var(--sc-u));
   padding-block: calc(9 * var(--sc-u));
 }
-.saas-page--customer .saas-header-title,
-.saas-page--customer .saas-customer-heading {
+.saas-page--customer:where(.saas-page--standalone) .saas-header-title,
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-heading {
   display: flex;
   align-items: center;
   gap: calc(12 * var(--sc-u));
   min-width: 0;
 }
-.saas-page--customer .saas-header-title h1,
-.saas-page--customer .saas-customer-heading h2 {
+.saas-page--customer:where(.saas-page--standalone) .saas-header-title h1,
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-heading h2 {
   font-size: calc(24 * var(--sc-u));
   letter-spacing: -.035em;
   font-weight: 750;
   line-height: 1.2;
 }
-.saas-page--customer .saas-header-title small,
-.saas-page--customer .saas-customer-heading small { color: var(--sc-muted); }
-.saas-page--customer .saas-customer-brand {
+.saas-page--customer:where(.saas-page--standalone) .saas-header-title small,
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-heading small { color: var(--sc-muted); }
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-brand {
   width: calc(44 * var(--sc-u));
   height: calc(44 * var(--sc-u));
   flex: none;
@@ -98,156 +92,156 @@
   border: 0;
   background: transparent;
 }
-.saas-page--customer .saas-customer-brand img { width: 100%; height: 100%; object-fit: contain; }
-.saas-page--customer .saas-customer-heading { padding: calc(4 * var(--sc-u)) 0 calc(12 * var(--sc-u)); border-bottom: 1px solid var(--sc-border); }
-.saas-page--customer .saas-owner-header-actions { flex: none; gap: 6px; }
-.saas-page--customer .saas-card {
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-brand img { width: 100%; height: 100%; object-fit: contain; }
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-heading { padding: calc(4 * var(--sc-u)) 0 calc(12 * var(--sc-u)); border-bottom: 1px solid var(--sc-border); }
+.saas-page--customer:where(.saas-page--standalone) .saas-owner-header-actions { flex: none; gap: 6px; }
+.saas-page--customer:where(.saas-page--standalone) .saas-card {
   border-radius: 8px 0 8px 0;
   background: var(--sc-panel);
   border: 0;
   box-shadow: var(--ui-shadow);
 }
-.saas-page--customer .saas-stats {
+.saas-page--customer:where(.saas-page--standalone) .saas-stats {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(210 * var(--sc-u))), 1fr));
   gap: calc(12 * var(--sc-u));
 }
-.saas-page--customer .saas-stat {
+.saas-page--customer:where(.saas-page--standalone) .saas-stat {
   min-height: 0;
   gap: calc(7 * var(--sc-u));
   background: var(--sc-panel);
 }
-.saas-page--customer .saas-stat-value { color: var(--sc-green); }
-.saas-page--customer .saas-stat-icon {
+.saas-page--customer:where(.saas-page--standalone) .saas-stat-value { color: var(--sc-green); }
+.saas-page--customer:where(.saas-page--standalone) .saas-stat-icon {
   width: calc(36 * var(--sc-u));
   height: calc(36 * var(--sc-u));
   background: #c6e88d19;
   border: 0;
   color: var(--sc-green);
 }
-.saas-page--customer .saas-badge { padding: 3px 8px; }
-.saas-page--customer .saas-badge--vip { --saas-tone: #d6bdff; }
-.saas-page--customer .saas-notice,
-.saas-page--customer .saas-alert { padding: calc(14 * var(--sc-u)); }
-.saas-page--customer .saas-alert > svg { flex: none; }
+.saas-page--customer:where(.saas-page--standalone) .saas-badge { padding: 3px 8px; }
+.saas-page--customer:where(.saas-page--standalone) .saas-badge--vip { --saas-tone: #d6bdff; }
+.saas-page--customer:where(.saas-page--standalone) .saas-notice,
+.saas-page--customer:where(.saas-page--standalone) .saas-alert { padding: calc(14 * var(--sc-u)); }
+.saas-page--customer:where(.saas-page--standalone) .saas-alert > svg { flex: none; }
 
 /* Offers and order summary: keep the amount, duration and selection visible. */
-.saas-page--customer .saas-customer-offers {
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-offers {
   padding: 0;
   border: 0;
   border-radius: 12px 0 12px 0;
   background: transparent;
   gap: var(--ui-page-gap);
 }
-.saas-page--customer .saas-customer-offers-header { gap: calc(12 * var(--sc-u)); }
-.saas-page--customer .saas-customer-offers-header h2 { font-size: calc(22 * var(--sc-u)); line-height: 1.2; letter-spacing: -.025em; display: flex; align-items: center; gap: 8px; }
-.saas-page--customer .saas-customer-offers-header h2 svg,.saas-page--customer .saas-customer-durations legend svg { color: var(--sc-green); flex: none; }
-.saas-page--customer .saas-customer-durations legend { display: flex; align-items: center; gap: 6px; }
-.saas-page--customer .saas-customer-rebates { max-width: none; }
-.saas-page--customer .saas-customer-rebates span {
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-offers-header { gap: calc(12 * var(--sc-u)); }
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-offers-header h2 { font-size: calc(22 * var(--sc-u)); line-height: 1.2; letter-spacing: -.025em; display: flex; align-items: center; gap: 8px; }
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-offers-header h2 svg,.saas-page--customer:where(.saas-page--standalone) .saas-customer-durations legend svg { color: var(--sc-green); flex: none; }
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-durations legend { display: flex; align-items: center; gap: 6px; }
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-rebates { max-width: none; }
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-rebates span {
   padding: 3px 6px;
   border: 0;
   border-radius: 6px 0 6px 0;
   background: transparent;
 }
-.saas-page--customer .saas-customer-durations > div { width: fit-content; max-width: 100%; gap: 5px; padding: 4px; border: 0; }
-.saas-page--customer .saas-customer-durations label { min-height: calc(41 * var(--sc-u)); padding: 7px calc(12 * var(--sc-u)); }
-.saas-page--customer .saas-customer-durations label.is-selected { background: var(--sc-green); color: var(--sc-dark); font-weight: 750; }
-.saas-page--customer .saas-customer-plans {
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-durations > div { width: fit-content; max-width: 100%; gap: 5px; padding: 4px; border: 0; }
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-durations label { min-height: calc(41 * var(--sc-u)); padding: 7px calc(12 * var(--sc-u)); }
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-durations label.is-selected { background: var(--sc-green); color: var(--sc-dark); font-weight: 750; }
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-plans {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(225 * var(--sc-u))), 1fr));
   gap: calc(13 * var(--sc-u));
 }
-.saas-page--customer label.saas-customer-plan {
+.saas-page--customer:where(.saas-page--standalone) label.saas-customer-plan {
   padding: calc(15 * var(--sc-u));
   gap: calc(9 * var(--sc-u));
   border: 0;
   background: var(--sc-panel);
 }
-.saas-page--customer label.saas-customer-plan.is-selected {
+.saas-page--customer:where(.saas-page--standalone) label.saas-customer-plan.is-selected {
   background: var(--ui-subtle);
   box-shadow: inset 0 0 0 2px var(--sc-green);
 }
-.saas-page--customer .saas-customer-price > strong { font-size: calc(25 * var(--sc-u)); line-height: 1.14; }
-.saas-page--customer .saas-customer-plan.is-selected .saas-customer-price > strong { color: var(--sc-green); }
-.saas-page--customer .saas-customer-plan-heading > strong { font-size: calc(19 * var(--sc-u)); }
-.saas-page--customer .saas-customer-plan-action { min-height: calc(40 * var(--sc-u)); padding: 6px; border: 0; background: #c6e88d10; }
-.saas-page--customer .saas-customer-capacity { border: 0; padding-block: 5px; }
-.saas-page--customer label.saas-customer-plan:hover:not(.is-unavailable):not(.is-selected) { background: var(--ui-subtle); }
-.saas-page--customer .saas-customer-plan.is-selected .saas-customer-plan-action { color: var(--sc-dark); }
-.saas-page--customer .saas-customer-plan.is-unavailable .saas-customer-plan-action { color: var(--sc-muted); }
-.saas-page--customer .saas-customer-checkout {
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-price > strong { font-size: calc(25 * var(--sc-u)); line-height: 1.14; }
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-plan.is-selected .saas-customer-price > strong { color: var(--sc-green); }
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-plan-heading > strong { font-size: calc(19 * var(--sc-u)); }
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-plan-action { min-height: calc(40 * var(--sc-u)); padding: 6px; border: 0; background: #c6e88d10; }
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-capacity { border: 0; padding-block: 5px; }
+.saas-page--customer:where(.saas-page--standalone) label.saas-customer-plan:hover:not(.is-unavailable):not(.is-selected) { background: var(--ui-subtle); }
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-plan.is-selected .saas-customer-plan-action { color: var(--sc-dark); }
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-plan.is-unavailable .saas-customer-plan-action { color: var(--sc-muted); }
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-checkout {
   gap: calc(13 * var(--sc-u));
   padding: calc(14 * var(--sc-u));
   background: var(--sc-panel);
   border: 0;
 }
-.saas-page--customer .saas-customer-checkout-copy > strong { color: var(--sc-green); font-size: calc(24 * var(--sc-u)); }
-.saas-page--customer .saas-price-breakdown { background: var(--sc-inset); padding: calc(10 * var(--sc-u)); gap: calc(6 * var(--sc-u)); border: 0; }
-.saas-page--customer .saas-price-total dd { color: var(--sc-green); font-size: calc(21 * var(--sc-u)); }
-.saas-page--customer .saas-customer-checkout-total > .saas-primary { min-height: calc(48 * var(--sc-u)); }
-.saas-page--customer .saas-checkout-security { align-items: flex-start; }
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-checkout-copy > strong { color: var(--sc-green); font-size: calc(24 * var(--sc-u)); }
+.saas-page--customer:where(.saas-page--standalone) .saas-price-breakdown { background: var(--sc-inset); padding: calc(10 * var(--sc-u)); gap: calc(6 * var(--sc-u)); border: 0; }
+.saas-page--customer:where(.saas-page--standalone) .saas-price-total dd { color: var(--sc-green); font-size: calc(21 * var(--sc-u)); }
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-checkout-total > .saas-primary { min-height: calc(48 * var(--sc-u)); }
+.saas-page--customer:where(.saas-page--standalone) .saas-checkout-security { align-items: flex-start; }
 
 /* Keep the same surfaces across invoices, storage, documents and assistance. */
-.saas-page--customer :is(.saas-customer-current, .saas-customer-history) {
+.saas-page--customer:where(.saas-page--standalone) :is(.saas-customer-current, .saas-customer-history) {
   border: 0;
   border-radius: 8px 0 8px 0;
   background: transparent;
   padding: 0;
 }
-.saas-page--customer .saas-customer-current { scroll-margin-top: calc(92 * var(--sc-u)); }
-.saas-page--customer .saas-section-heading > h2 { display: flex; align-items: center; gap: 7px; }
-.saas-page--customer .saas-section-heading > h2 > svg { color: var(--sc-green); flex: none; }
-.saas-page--customer .saas-customer-help { gap: calc(12 * var(--sc-u)); }
-.saas-page--customer .saas-customer-help:empty { display: none; }
-.saas-page--customer .saas-disclosure:not([open]) { padding-block: calc(9 * var(--sc-u)); }
-.saas-page--customer .saas-payment-methods label.is-selected { background: #254c39; color: var(--sc-green); }
-.saas-page--customer .saas-orange-label,
-.saas-page--customer .saas-payment-steps li::marker { color: #ffba74; }
-.saas-page--customer .saas-orange-instructions { background: #332d20; border-color: #ca9159; }
-.saas-page--customer .saas-contract-status-published { background: #244d38; color: var(--sc-green); }
-.saas-page--customer :is(.saas-contract-status-withdrawn, .saas-contract-expiry-expired) { background: #482c29; color: #ffbcaf; }
-.saas-page--customer .saas-contract-expiry-due { background: #483b24; color: #ffcf86; }
-.saas-page--customer :is(.saas-primary, .saas-secondary, .saas-icon-btn) { min-height: var(--ui-control-height); }
-.saas-page--customer .saas-primary { color: var(--sc-dark); background: var(--sc-green); font-weight: 750; }
-.saas-page--customer .saas-secondary { color: var(--sc-ink); border: 0; background: var(--ui-subtle); }
-.saas-page--customer .saas-icon-btn { color: var(--sc-green); border: 0; background: var(--ui-subtle); }
-.saas-page--customer :is(.saas-secondary, .saas-icon-btn):not(:disabled):hover { background: var(--ui-subtle); border-color: var(--sc-green); }
-.saas-page--customer :is(input:not([type=checkbox],[type=radio]), select, textarea) { background: var(--sc-inset); font-size: max(16px, var(--ui-field-font)); border: 0; box-shadow: inset 0 -1px var(--sc-border); }
-.saas-page--customer .saas-phone-field > input { background: transparent; box-shadow: none; }
-.saas-page--customer .crm-badge--success { background: #244d38; color: var(--sc-green); }
-.saas-page--customer .crm-badge--warning { background: #483b24; color: #ffcf86; }
-.saas-page--customer .crm-badge--danger { background: #482c29; color: #ffbcaf; }
-.saas-page--customer :is(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid var(--sc-green); outline-offset: 3px; }
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-current { scroll-margin-top: calc(92 * var(--sc-u)); }
+.saas-page--customer:where(.saas-page--standalone) .saas-section-heading > h2 { display: flex; align-items: center; gap: 7px; }
+.saas-page--customer:where(.saas-page--standalone) .saas-section-heading > h2 > svg { color: var(--sc-green); flex: none; }
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-help { gap: calc(12 * var(--sc-u)); }
+.saas-page--customer:where(.saas-page--standalone) .saas-customer-help:empty { display: none; }
+.saas-page--customer:where(.saas-page--standalone) .saas-disclosure:not([open]) { padding-block: calc(9 * var(--sc-u)); }
+.saas-page--customer:where(.saas-page--standalone) .saas-payment-methods label.is-selected { background: #254c39; color: var(--sc-green); }
+.saas-page--customer:where(.saas-page--standalone) .saas-orange-label,
+.saas-page--customer:where(.saas-page--standalone) .saas-payment-steps li::marker { color: #ffba74; }
+.saas-page--customer:where(.saas-page--standalone) .saas-orange-instructions { background: #332d20; border-color: #ca9159; }
+.saas-page--customer:where(.saas-page--standalone) .saas-contract-status-published { background: #244d38; color: var(--sc-green); }
+.saas-page--customer:where(.saas-page--standalone) :is(.saas-contract-status-withdrawn, .saas-contract-expiry-expired) { background: #482c29; color: #ffbcaf; }
+.saas-page--customer:where(.saas-page--standalone) .saas-contract-expiry-due { background: #483b24; color: #ffcf86; }
+.saas-page--customer:where(.saas-page--standalone) :is(.saas-primary, .saas-secondary, .saas-icon-btn) { min-height: var(--ui-control-height); }
+.saas-page--customer:where(.saas-page--standalone) .saas-primary { color: var(--sc-dark); background: var(--sc-green); font-weight: 750; }
+.saas-page--customer:where(.saas-page--standalone) .saas-secondary { color: var(--sc-ink); border: 0; background: var(--ui-subtle); }
+.saas-page--customer:where(.saas-page--standalone) .saas-icon-btn { color: var(--sc-green); border: 0; background: var(--ui-subtle); }
+.saas-page--customer:where(.saas-page--standalone) :is(.saas-secondary, .saas-icon-btn):not(:disabled):hover { background: var(--ui-subtle); border-color: var(--sc-green); }
+.saas-page--customer:where(.saas-page--standalone) :is(input:not([type=checkbox],[type=radio]), select, textarea) { background: var(--sc-inset); font-size: max(16px, var(--ui-field-font)); border: 0; box-shadow: inset 0 -1px var(--sc-border); }
+.saas-page--customer:where(.saas-page--standalone) .saas-phone-field > input { background: transparent; box-shadow: none; }
+.saas-page--customer:where(.saas-page--standalone) .crm-badge--success { background: #244d38; color: var(--sc-green); }
+.saas-page--customer:where(.saas-page--standalone) .crm-badge--warning { background: #483b24; color: #ffcf86; }
+.saas-page--customer:where(.saas-page--standalone) .crm-badge--danger { background: #482c29; color: #ffbcaf; }
+.saas-page--customer:where(.saas-page--standalone) :is(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid var(--sc-green); outline-offset: 3px; }
 
 @container saas-page (max-width: 539px) {
-  .saas-page--customer .saas-customer-offers { padding: 0; }
-  .saas-page--customer .saas-customer-plans { grid-template-columns: minmax(0, 1fr); }
-  .saas-page--customer .saas-stats { grid-template-columns: minmax(0, 1fr); }
-  .saas-page--customer .saas-customer-durations > div { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .saas-page--customer .saas-customer-durations label { white-space: normal; text-align: center; }
-  .saas-page--customer .saas-customer-checkout { padding: 13px; }
-  .saas-page--customer .saas-payment-methods { grid-template-columns: minmax(0, 1fr); }
+  .saas-page--customer:where(.saas-page--standalone) .saas-customer-offers { padding: 0; }
+  .saas-page--customer:where(.saas-page--standalone) .saas-customer-plans { grid-template-columns: minmax(0, 1fr); }
+  .saas-page--customer:where(.saas-page--standalone) .saas-stats { grid-template-columns: minmax(0, 1fr); }
+  .saas-page--customer:where(.saas-page--standalone) .saas-customer-durations > div { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .saas-page--customer:where(.saas-page--standalone) .saas-customer-durations label { white-space: normal; text-align: center; }
+  .saas-page--customer:where(.saas-page--standalone) .saas-customer-checkout { padding: 13px; }
+  .saas-page--customer:where(.saas-page--standalone) .saas-payment-methods { grid-template-columns: minmax(0, 1fr); }
 }
 @container saas-page (min-width: 350px) and (max-width: 539px) {
-  .saas-page--customer .saas-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .saas-page--customer .saas-stats > :first-child { grid-column: 1 / -1; }
-  .saas-page--customer .saas-stat { padding: 11px; }
-  .saas-page--customer .saas-stat-value { font-size: 20px; }
+  .saas-page--customer:where(.saas-page--standalone) .saas-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .saas-page--customer:where(.saas-page--standalone) .saas-stats > :first-child { grid-column: 1 / -1; }
+  .saas-page--customer:where(.saas-page--standalone) .saas-stat { padding: 11px; }
+  .saas-page--customer:where(.saas-page--standalone) .saas-stat-value { font-size: 20px; }
 }
 @container saas-page (min-width: 540px) and (max-width: 1059px) {
-  .saas-page--customer .saas-customer-plans:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .saas-page--customer:where(.saas-page--standalone) .saas-customer-plans:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container saas-page (min-width: 760px) {
-  .saas-page--customer .saas-customer-offers-header { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
-  .saas-page--customer .saas-customer-checkout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
+  .saas-page--customer:where(.saas-page--standalone) .saas-customer-offers-header { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
+  .saas-page--customer:where(.saas-page--standalone) .saas-customer-checkout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .saas-page--customer .saas-stat:hover .saas-stat-icon svg,
-  .saas-page--customer .saas-icon-btn:not(:disabled):hover svg { animation: saas-customer-icon-turn .65s ease-in-out 1 both; }
-  .saas-page--customer .saas-customer-brand:hover img { animation: saas-customer-brand-wave .55s ease-in-out 1 both; }
+  .saas-page--customer:where(.saas-page--standalone) .saas-stat:hover .saas-stat-icon svg,
+  .saas-page--customer:where(.saas-page--standalone) .saas-icon-btn:not(:disabled):hover svg { animation: saas-customer-icon-turn .65s ease-in-out 1 both; }
+  .saas-page--customer:where(.saas-page--standalone) .saas-customer-brand:hover img { animation: saas-customer-brand-wave .55s ease-in-out 1 both; }
 }
 @keyframes saas-customer-icon-turn { from { transform: rotate(0); } to { transform: rotate(360deg); } }
 @keyframes saas-customer-brand-wave { 0%, 100% { transform: rotate(0); } 35% { transform: rotate(-8deg); } 65% { transform: rotate(7deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .saas-page--customer label.saas-customer-plan { transition: none; }
-  .saas-page--customer * { scroll-behavior: auto; }
+  .saas-page--customer:where(.saas-page--standalone) label.saas-customer-plan { transition: none; }
+  .saas-page--customer:where(.saas-page--standalone) * { scroll-behavior: auto; }
 }

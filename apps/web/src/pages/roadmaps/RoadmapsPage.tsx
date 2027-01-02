@@ -663,6 +663,7 @@ export default function RoadmapsPage() {
                 <tbody>
                   {roadmaps.map((roadmap) => {
                     const { canEdit, canSubmit, canApprove, canReturn } = roadmap.permissions;
+                    const automatic = roadmap.ownerRole === "RH_MANAGER" && !roadmap.assignedToUserId;
                     return <tr key={roadmap.id}>
                       <th scope="row" className="roadmap-register-identity">
                         <strong>{roadmap.title}</strong>
@@ -710,8 +711,8 @@ export default function RoadmapsPage() {
                   {canSubmit && (
                     <button
                       type="button"
-                      data-tooltip="Soumettre pour validation" title="Soumettre pour validation"
-                      aria-label={`Soumettre la feuille : ${roadmap.title}`}
+                      data-tooltip={automatic ? "Valider ma feuille" : "Soumettre pour validation"} title={automatic ? "Valider ma feuille" : "Soumettre pour validation"}
+                      aria-label={`${automatic ? "Valider" : "Soumettre"} la feuille : ${roadmap.title}`}
                       disabled={submitMutation.isPending} aria-busy={submitMutation.isPending}
                       onClick={() => submitMutation.mutate(roadmap.id)}
                     >
@@ -814,6 +815,7 @@ export default function RoadmapsPage() {
         <Suspense fallback={<p className="roadmap-lazy-status" role="status">Ouverture de l’éditeur…</p>}>
         <RoadmapEditorModal
           roadmap={editingRoadmap}
+          autoApprove={role === "RH_MANAGER" && (!editingRoadmap || (editingRoadmap.ownerRole === "RH_MANAGER" && !editingRoadmap.assignedToUserId))}
           isSubmitting={
             createMutation.isPending ||
             updateMutation.isPending ||

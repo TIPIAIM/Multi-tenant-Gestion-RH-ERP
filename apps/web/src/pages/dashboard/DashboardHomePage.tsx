@@ -1,5 +1,13 @@
+import KpiTrackingPanel from "./KpiTrackingPanel";
+import DashboardPerformancePanel from "./DashboardPerformancePanel";
+import { useAuth } from "../../features/auth/auth.context";
+import { useTenantSettings } from "../../features/settings/settings.context";
+import { useSaasAccount } from "../../features/saas/saas-api";
+import { canAccessModulePath } from "../../config/navigation";
+import { isModuleAllowedForPath } from "../../features/saas/module-access";
+import { Activity, LayoutDashboard, Target } from "lucide-react";
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowDownToLine, ArrowUpRight, Award, BriefcaseBusiness, Building2, CalendarDays,
   CheckSquare2, Clock3, FileBarChart2, GraduationCap, Info, MapPinned, MessageCircle,
@@ -13,6 +21,7 @@ import { attendanceDistribution, downloadSummary, periodLabels, taskDistribution
 
 import type { ChartKind, ChartSeries } from "./DashboardChart";
 import "./dashboard-home-page.css";
+import "./dashboard-performance.css";
 
 const ChartView=lazy(()=>import("./DashboardChart"));
 const dateFormatter=new Intl.DateTimeFormat("fr-FR",{day:"numeric",month:"short",year:"numeric",timeZone:"Africa/Conakry"});
@@ -80,7 +89,7 @@ function ChartCard({chart:c}:{chart:ChartSpec}){
     </details>}
   </article>;
 }
-export default function DashboardHomePage(){
+function DashboardGeneralPage(){
   const [now,setNow]=useState(Date.now);
   useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),60000);return()=>window.clearInterval(timer);},[]);
   const today=dayFormatter.format(new Date(now));
@@ -142,4 +151,36 @@ export default function DashboardHomePage(){
     {!loading&&!configurationError&&!charts.length&&<p className="db-status">Aucun indicateur disponible pour les modules autorisés.</p>}
     <div className="db-chart-grid">{(visible.length?visible:charts).map(chart=><ChartCard key={chart.id} chart={chart}/>)}</div>
   </section>;
+}
+
+/** Preserve the existing charts and only mount the selected view's queries. */
+export default function DashboardHomePage() {
+  const { user } = useAuth();
+  const settings = useTenantSettings();
+  const account = useSaasAccount();
+  const [dashboardParams, setDashboardParams] = useSearchParams();
+  const requestedView = dashboardParams.get("view");
+  const view = requestedView === "kpi" || requestedView === "general" ? requestedView : "performance";
+  const setView = (next: "performance" | "general" | "kpi") => {
+    const params = new URLSearchParams(dashboardParams);
+    if (next === "performance") params.delete("view");
+    else params.set("view", next);
+    setDashboardParams(params);
+  };
+  const flags = settings.settings?.featureFlags;
+  const permissions = ["tasks", "roadmaps", "evaluations"] as const;
+  const permitted = permissions.filter(module => user && flags?.[module] &&
+    canAccessModulePath(user.role, "/" + module) && isModuleAllowedForPath("/" + module, account.data?.modules));
+  if (settings.isLoading || account.isPending) return <p className="db-status" role="status">Préparation du tableau de bord…</p>;
+  if (!permitted.length || settings.isError || account.isError) return <DashboardGeneralPage/>;
+  const allowTasks = permitted.includes("tasks"), allowRoadmaps = permitted.includes("roadmaps");
+  const activeView = view === "kpi" && !allowTasks && !allowRoadmaps ? "performance" : view;
+  return <>
+    <nav className="dashboard-view-switch" aria-label="Vues du tableau de bord">
+      <button type="button" aria-pressed={activeView === "performance"} onClick={() => setView("performance")}><Activity size={17} aria-hidden="true"/> Performances</button>
+      {(allowTasks || allowRoadmaps) && <button type="button" aria-pressed={activeView === "kpi"} onClick={() => setView("kpi")}><Target size={17} aria-hidden="true"/> Suivi des KPI</button>}
+      <button type="button" aria-pressed={activeView === "general"} onClick={() => setView("general")}><LayoutDashboard size={17} aria-hidden="true"/> Vue générale</button>
+    </nav>
+    {activeView === "performance" ? <DashboardPerformancePanel accessKey={permitted.join(":")}/> : activeView === "kpi" ? <KpiTrackingPanel allowTasks={allowTasks} allowRoadmaps={allowRoadmaps}/> : <DashboardGeneralPage/>}
+  </>;
 }

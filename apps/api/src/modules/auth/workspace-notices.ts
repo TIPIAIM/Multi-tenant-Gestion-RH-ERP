@@ -1,3 +1,5 @@
+import { isDeadlineKey } from "./deadline-reminder-policy.js";
+import { acknowledgeDeadlineReminder, ensureDeadlineReminderIndexes, getPersonalDeadlineReminders } from "./deadline-reminders.js";
 import { isModuleAllowed } from "../saas/saas-module-access.policy.js";
 import { Router, type RequestHandler } from "express";
 import mongoose, { Schema, Types } from "mongoose";
@@ -48,7 +50,7 @@ itemReadSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 const ItemRead = mongoose.model("WorkspaceNoticeItemRead", itemReadSchema);
 
 export async function ensureWorkspaceNoticeIndexes() {
-  await Promise.all([Notice.createIndexes(), Read.createIndexes(), ItemRead.createIndexes()]);
+  await Promise.all([Notice.createIndexes(), Read.createIndexes(), ItemRead.createIndexes(), ensureDeadlineReminderIndexes()]);
 }
 
 async function findProfile(tenantId: Types.ObjectId, userId: string, role: UserRole): Promise<NoticeProfile | null> {
@@ -128,6 +130,17 @@ export function createWorkspaceNoticeMiddleware(write: (event: NoticeEvent) => P
 
 export const workspaceNoticeRouter = Router();
 workspaceNoticeRouter.use(requireAuth, tenantContextMiddleware);
+workspaceNoticeRouter.get("/deadlines", async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const items = await getPersonalDeadlineReminders(req.tenant!, req.auth!.userId);
+  return res.json({ data: { items: items.slice(0, 20), total: items.length } });
+});
+workspaceNoticeRouter.put("/deadlines/acknowledge", async (req, res) => {
+  const key: unknown = req.body?.key;
+  if (!isDeadlineKey(key)) return res.sendStatus(400);
+  await acknowledgeDeadlineReminder(req.tenant!, req.auth!.userId, key);
+  return res.sendStatus(204);
+});
 workspaceNoticeRouter.get("/", async (req, res) => {
   res.setHeader("Cache-Control", "private, no-store");
   const auth = req.auth!;

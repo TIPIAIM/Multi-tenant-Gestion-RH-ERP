@@ -74,7 +74,7 @@ const roadmapItemSchema = new Schema<RoadmapItem>(
 const roadmapSchema = new Schema<Roadmap>(
   {
     tenantId: { type: Schema.Types.ObjectId, ref: "Tenant", required: true },
-    agentId: { type: Schema.Types.ObjectId, ref: "Agent", required: true },
+    agentId: { type: Schema.Types.ObjectId, ref: "Agent", default: null, required: function (this: Roadmap) { return this.ownerRole !== "DIRECTION"; } },
     directionId: { type: Schema.Types.ObjectId, ref: "OrganizationUnit", required: true },
     serviceId: { type: Schema.Types.ObjectId, ref: "OrganizationUnit", default: null },
     ownerRole: { type: String, enum: [...userRoles], required: true },
@@ -108,12 +108,14 @@ roadmapSchema.index({ tenantId: 1, reference: 1 }, { unique: true });
 roadmapSchema.index({ tenantId: 1, agentId: 1, calendarYear: 1 });
 roadmapSchema.index({ tenantId: 1, directionId: 1, serviceId: 1, status: 1 });
 roadmapSchema.index({ tenantId: 1, calendarYear: 1, status: 1 });
+roadmapSchema.index({ tenantId: 1, createdByUserId: 1, status: 1 });
+roadmapSchema.index({ tenantId: 1, assignedToUserId: 1, status: 1 });
 
 const roadmapActivitySchema = new Schema<RoadmapActivity>(
   {
     tenantId: { type: Schema.Types.ObjectId, ref: "Tenant", required: true },
     roadmapId: { type: Schema.Types.ObjectId, ref: "Roadmap", required: true },
-    agentId: { type: Schema.Types.ObjectId, ref: "Agent", required: true },
+    agentId: { type: Schema.Types.ObjectId, ref: "Agent", default: null },
     actorUserId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     actorName: { type: String, required: true, trim: true, maxlength: 160 },
     action: { type: String, required: true, enum: [...roadmapActivityActions] },
