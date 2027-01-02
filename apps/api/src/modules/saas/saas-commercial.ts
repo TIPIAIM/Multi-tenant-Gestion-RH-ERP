@@ -4,7 +4,7 @@ import { MAX_GROSS_GNF } from "./saas-pricing.js";
 
 export const DAY_MS = 86_400_000;
 export const RENEWAL_WINDOW_DAYS = 30;
-export const commercialFollowups = ["all", "awaiting", "renewal", "renewal_urgent", "expired", "expired_blocked", "grace", "pending", "declared", "vip", "vip_active", "vip_paused", "active", "trial", "suspended"] as const;
+export const commercialFollowups = ["all", "awaiting", "renewal", "renewal_urgent", "expired", "expired_blocked", "grace", "pending", "declared", "vip", "vip_active", "vip_paused", "active", "trial", "suspended", "deleted_registrations"] as const;
 export type CommercialFollowup = typeof commercialFollowups[number];
 
 export function commercialLicenseFilter(followup: CommercialFollowup, now: Date): Record<string, unknown> {

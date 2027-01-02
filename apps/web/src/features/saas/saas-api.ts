@@ -48,12 +48,15 @@ export type Invoice = { id: string; reference: string; planName: string; months:
   cancelledAt?: string; archivedAt?: string;
   annualRebateBps?: number; firstRebateBps?: number; promotionBps?: number; automaticDiscountGnf?: number; manualDiscountGnf?: number;
   netHtGnf?: number; taxRateBps?: number; vatGnf?: number };
-export type Followup = "all" | "awaiting" | "renewal" | "renewal_urgent" | "expired" | "expired_blocked" | "grace" | "pending" | "declared" | "vip" | "vip_active" | "vip_paused" | "active" | "trial" | "suspended";
+export type Followup = "all" | "awaiting" | "renewal" | "renewal_urgent" | "expired" | "expired_blocked" | "grace" | "pending" | "declared" | "vip" | "vip_active" | "vip_paused" | "active" | "trial" | "suspended" | "deleted_registrations";
 export type Client = { id: string; name: string; legalName: string; slug: string; status: string; contactEmail?: string; contactPhone?: string;
-  manageable: boolean; license: License; activeUsers: number; platformBlocked?: boolean };
+  manageable: boolean; license: License; activeUsers: number; platformBlocked?: boolean; registrationDeletedAt?: string | null };
 export type ClientDetail = { id: string; name: string; status: string; revision: number; license: License; activeUsers: number; invoices: Invoice[];
+  slug?: string; canPurgeRegistration?: boolean;
   legalName?: string; contactEmail?: string; contactPhone?: string; taxIdentifier?: string; registrationNumber?: string; address?: string;
   policy?: CommercialPolicy; firstEligible?: boolean;
+  registrationDeletedAt?: string | null;
+  registrationDeletion?: { allowed: boolean; reason: string | null; pendingInvoices: number } | null;
   events: { id: string; action: string; createdAt: string; details: Record<string, unknown> }[] };
 export async function saasGet<T>(path: string, signal?: AbortSignal): Promise<T> {
   return (await api.get<{ data: T }>(`/saas${path}`, { signal })).data.data;

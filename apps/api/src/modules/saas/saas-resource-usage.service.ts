@@ -140,6 +140,13 @@ export const ResourceUsageSnapshotModel = mongoose.model("SaasResourceUsageSnaps
 const Snapshot = ResourceUsageSnapshotModel;
 const snapshotId = "latest-v1";
 async function persistSnapshot(snapshot: SavedResourceUsage) {
+  // A measurement can finish after an inscription has been archived or purged.
+  // Recheck the directory before storing its names, slugs and per-company rows.
+  const current = await TenantModel.find({ _id: { $in: snapshot.tenants.map(t => t.id) }, saasRegistrationDeletedAt: null }).select("_id").lean().maxTimeMS(3000).exec();
+  const allowed = new Set(current.map(row => String(row._id)));
+  snapshot.tenants = snapshot.tenants.filter(tenant => allowed.has(tenant.id));
+  if (snapshot.mongo.snapshot) snapshot.mongo.snapshot.rows = snapshot.mongo.snapshot.rows.filter(([id]) => allowed.has(id));
+  if (snapshot.cloud.snapshot) snapshot.cloud.snapshot.rows = snapshot.cloud.snapshot.rows.filter(([id]) => allowed.has(id));
   // Keep a single compact, bounded result in MongoDB; no file IDs or content.
   if (mongoose.mongo.BSON.calculateObjectSize(snapshot) > 4 * 1024 * 1024) throw new ResourceLimitError("Snapshot too large");
   await Snapshot.updateOne({ _id: snapshotId, "snapshot.startedAt": { $lte: snapshot.startedAt } }, { $set: { snapshot } }, { upsert: true }).maxTimeMS(3000).exec();
@@ -148,7 +155,7 @@ async function persistSnapshot(snapshot: SavedResourceUsage) {
 export const resourceUsageMonitor = new ResourceUsageMonitor(async () => {
   const db = mongoose.connection.db;
   if (!db || mongoose.connection.readyState !== 1) throw new Error("Database unavailable");
-  const docs = await TenantModel.collection.find({}, { projection: { _id: 1, name: 1, slug: 1, saasInternal: 1, status: 1 },
+  const docs = await TenantModel.collection.find({ saasRegistrationDeletedAt: null }, { projection: { _id: 1, name: 1, slug: 1, saasInternal: 1, status: 1 },
     limit: limits.tenants + 1, maxTimeMS: limits.queryMs }).toArray();
   if (docs.length > limits.tenants) throw new ResourceLimitError("Too many companies");
   const tenants: ResourceTenant[] = docs.map(t => ({ id: String(t._id), name: t.name, slug: t.slug, status: t.status, internal: t.saasInternal === true }));

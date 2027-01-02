@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AppError } from "../../core/errors/app-error.js";
 import {
   kpiReviewDecisions,
   roadmapStatuses,
@@ -148,7 +149,35 @@ const roadmapItemsInputSchema = z.preprocess(
     .max(120, "La feuille de route contient trop de lignes."),
 );
 
+/** Ownership is always derived from the authenticated account. Explicitly reject
+ * former delegation requests rather than silently creating a personal roadmap. */
+const ownershipFields = {
+  targetServiceId: z.never().optional(),
+  assignedToUserId: z.never().optional(),
+  assignedToName: z.never().optional(),
+  assignedServiceName: z.never().optional(),
+  assignedDirectionName: z.never().optional(),
+  agentId: z.never().optional(),
+  directionId: z.never().optional(),
+  serviceId: z.never().optional(),
+  ownerRole: z.never().optional(),
+  createdByUserId: z.never().optional(),
+  tenantId: z.never().optional(),
+};
+
+export function assertPersonalRoadmapInput(input: unknown): void {
+  if (input && typeof input === "object" &&
+      Object.keys(ownershipFields).some(key => Object.hasOwn(input, key))) {
+    throw new AppError(
+      "Une feuille de route ne peut être créée que pour le compte connecté. Son destinataire ne peut pas être modifié.",
+      403,
+      "ROADMAP_PERSONAL_ONLY",
+    );
+  }
+}
+
 export const createRoadmapSchema = z.object({
+  ...ownershipFields,
   calendarYear: z.coerce
     .number()
     .int()
@@ -177,6 +206,7 @@ export const createRoadmapSchema = z.object({
 
 export const updateRoadmapSchema = z
   .object({
+    ...ownershipFields,
     title: z
       .string()
       .trim()

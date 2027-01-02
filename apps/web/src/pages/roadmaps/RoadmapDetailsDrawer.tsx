@@ -12,6 +12,9 @@ import {
 import {
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
+  Paperclip,
+  Users,
   FileText,
   History,
   LockKeyhole,
@@ -152,14 +155,14 @@ export default function RoadmapDetailsDrawer({
     useState("");
   const [kpiDrafts, setKpiDrafts] =
     useState<Record<string, KpiDraft>>({});
+  const [activeKpiId, setActiveKpiId] = useState<string | null>(null);
   const [
     kpiReviewComments,
     setKpiReviewComments,
   ] = useState<Record<string, string>>({});
 
   const isOwner =
-    roadmap.createdByUserId ===
-    currentUserId;
+    (roadmap.assignedToUserId ?? roadmap.createdByUserId) === currentUserId;
 
   const permissions =
     roadmap.permissions;
@@ -377,23 +380,20 @@ export default function RoadmapDetailsDrawer({
         file: null,
       };
 
-    await submitKpiMutation.mutateAsync({
-      roadmapId: roadmap.id,
-      itemId: item.id,
-      kpiText:
-        draft.kpiText,
-      file: draft.file,
-    });
-
-    setKpiDrafts(
-      (current) => ({
-        ...current,
-        [item.id]: {
-          kpiText: "",
-          file: null,
-        },
-      }),
-    );
+    if ((!draft.kpiText.trim() && !draft.file && !item.kpiText && !item.kpiFile) ||
+        (draft.file && (draft.file.size > 8 * 1024 * 1024 || draft.file.size === 0))) return;
+    try {
+      await submitKpiMutation.mutateAsync({
+        roadmapId: roadmap.id,
+        itemId: item.id,
+        kpiText: draft.kpiText,
+        file: draft.file,
+      });
+      setKpiDrafts(current => ({ ...current, [item.id]: { kpiText: "", file: null } }));
+      setActiveKpiId(null);
+    } catch {
+      // Keep evidence inputs intact if the API rejects the request (including quota).
+    }
   }
 
   async function reviewKpi(
@@ -502,7 +502,22 @@ export default function RoadmapDetailsDrawer({
           </div>
         )}
 
-        {!isOwner && (
+        {roadmap.assignedToUserId && (
+          <div className="roadmap-assignment-drawer">
+            <Users size={18} aria-hidden="true" />
+            <div>
+              <strong>{roadmap.assignedServiceName ?? "Service destinataire"}</strong>
+              <span>{roadmap.assignedDirectionName} · {roadmap.assignedToName}</span>
+              <p>{isOwner
+                ? roadmap.status === "APPROVED" ? "Renseignez le KPI après la réalisation de chaque objectif." : "Vous pourrez déposer les réalisations après validation du plan."
+                : permissions.canEdit ? "Vous préparez le plan pour le chef de service."
+                : permissions.canApprove || permissions.canReviewKpi ? "Vous assurez le contrôle hiérarchique."
+                : "Le chef de service destinataire dépose ses propres réalisations."}</p>
+            </div>
+          </div>
+        )}
+
+        {!roadmap.assignedToUserId && !isOwner && (
           <div
             className={`roadmap-access-banner ${
               permissions.canApprove
@@ -830,6 +845,10 @@ export default function RoadmapDetailsDrawer({
                   item.permissions
                     .canSubmitKpi;
 
+                const proofOpen = activeKpiId === item.id;
+                const proofReady = Boolean(draft.kpiText.trim() || draft.file || item.kpiText || item.kpiFile);
+                const fileInvalid = Boolean(draft.file && (draft.file.size > 8 * 1024 * 1024 || draft.file.size === 0));
+
                 const showKpiReview =
                   item.permissions
                     .canReviewKpi;
@@ -1036,93 +1055,58 @@ export default function RoadmapDetailsDrawer({
                       )}
 
                     {canSubmitKpi && (
-                      <div className="roadmap-kpi-submit-box">
-                        <label>
-                          <span>
-                            {needsDiscussion
-                              ? "Correction / réponse au responsable"
-                              : "Commentaire de réalisation"}
-                          </span>
-                          <textarea
-                            rows={2}
-                            value={
-                              draft.kpiText
-                            }
-                            onChange={(
-                              event,
-                            ) =>
-                              updateKpiText(
-                                item.id,
-                                event
-                                  .target
-                                  .value,
-                              )
-                            }
-                            placeholder="Résultat obtenu, référence ou observation..."
-                          />
-                        </label>
-
-                        <label className="roadmap-file-picker">
-                          <UploadCloud
-                            size={17}
-                          />
-                          <span>
-                            {draft.file
-                              ? draft
-                                  .file
-                                  .name
-                              : item.kpiFile
-                                ? "Remplacer la pièce KPI"
-                                : "Joindre une preuve KPI facultative"}
-                          </span>
-                          <input
-                            type="file"
-                            accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx"
-                            onChange={(
-                              event: ChangeEvent<HTMLInputElement>,
-                            ) =>
-                              updateKpiFile(
-                                item.id,
-                                event
-                                  .target
-                                  .files?.[0] ??
-                                  null,
-                              )
-                            }
-                          />
-                        </label>
-
+                      <div className="roadmap-proof-composer">
                         <button
-                          className="roadmap-primary-button"
                           type="button"
-                          disabled={
-                            submitKpiMutation.isPending
-                          }
-                          onClick={() =>
-                            void submitKpi(
-                              item,
-                            )
-                          }
+                          className="roadmap-proof-toggle"
+                          aria-expanded={proofOpen}
+                          aria-controls={`roadmap-proof-${item.id}`}
+                          disabled={submitKpiMutation.isPending}
+                          onClick={() => setActiveKpiId(proofOpen ? null : item.id)}
                         >
-                          {submitKpiMutation.isPending ? (
-                            <LoaderCircle
-                              size={16}
-                              className="is-spinning"
-                            />
-                          ) : (
-                            <CheckCircle2
-                              size={16}
-                            />
-                          )}
-                          <span>
-                            {needsDiscussion
-                              ? "Renvoyer la réalisation"
-                              : "Marquer réalisée"}
-                          </span>
+                          <CheckCircle2 size={18} aria-hidden="true" />
+                          <span>{needsDiscussion ? "Corriger le KPI" : "Renseigner le KPI de réalisation"}</span>
+                          {!proofOpen && (draft.kpiText || draft.file) && <small>Saisie en cours</small>}
+                          <ChevronDown className="roadmap-editor-chevron" size={16} aria-hidden="true" />
                         </button>
+                        <div id={`roadmap-proof-${item.id}`} hidden={!proofOpen}>
+                          {proofOpen && (
+                            <div className="roadmap-kpi-submit-box roadmap-proof-form">
+                              <p className="roadmap-proof-hint">Ajoutez le résultat obtenu en texte, une pièce justificative, ou les deux.</p>
+                              <label>
+                                <span>{needsDiscussion ? "Correction / réponse" : "Résultat obtenu"}</span>
+                                <textarea rows={3} maxLength={4000} value={draft.kpiText}
+                                  onChange={event => updateKpiText(item.id, event.target.value)}
+                                  placeholder="Résultat, chiffre atteint, référence ou observation…"
+                                  disabled={submitKpiMutation.isPending} />
+                              </label>
+                              <div className="roadmap-proof-file-row">
+                                <label className="roadmap-file-picker">
+                                  <Paperclip size={17} aria-hidden="true" />
+                                  <span>{draft.file ? draft.file.name : item.kpiFile ? "Remplacer la pièce KPI" : "Ajouter un fichier"}</span>
+                                  <input type="file" key={draft.file ? "selected" : "empty"}
+                                    accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx"
+                                    disabled={submitKpiMutation.isPending}
+                                    onChange={(event: ChangeEvent<HTMLInputElement>) => updateKpiFile(item.id, event.target.files?.[0] ?? null)} />
+                                </label>
+                                {draft.file && (
+                                  <button type="button" className="roadmap-icon-button" aria-label="Retirer le fichier sélectionné"
+                                    disabled={submitKpiMutation.isPending} onClick={() => updateKpiFile(item.id, null)}><X size={16} /></button>
+                                )}
+                              </div>
+                              <small className="roadmap-proof-hint">{draft.file ? formatFileSize(draft.file.size) : "PDF, image, Word ou Excel · 8 Mo maximum"}</small>
+                              {fileInvalid && <p role="alert" className="roadmap-proof-error">Le fichier doit être non vide et ne pas dépasser 8 Mo.</p>}
+                              <button className="roadmap-primary-button" type="button"
+                                disabled={submitKpiMutation.isPending || !proofReady || fileInvalid}
+                                onClick={() => void submitKpi(item)}>
+                                {submitKpiMutation.isPending ? <LoaderCircle size={16} className="is-spinning" /> : <CheckCircle2 size={16} />}
+                                <span>{needsDiscussion ? "Renvoyer la réalisation" : "Terminer l’objectif et déposer le KPI"}</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     )}
-
                     {showKpiReview && (
                       <div className="roadmap-kpi-submit-box roadmap-review-only-box">
                         <div className="roadmap-review-role-note">

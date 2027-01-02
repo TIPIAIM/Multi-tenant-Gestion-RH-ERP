@@ -8,6 +8,7 @@ import { TenantModel } from "../tenants/tenant.model.js";
 import { SaasEventModel } from "./saas.models.js";
 import { getPlatformSettings } from "./saas-platform-settings.model.js";
 import { isSaasOperator, licenseStatus, mayManageClient, operatorAccounts, paymentKey, saasSelfServiceEnabled } from "./saas-policy.js";
+import { isUnusedRegistration } from "./saas-registration-deletion.policy.js";
 import { companyQuotaRows } from "./saas-storage-quota.js";
 import { StorageExtensionOfferModel, StorageExtensionOrderModel, reserveSaasPaymentReference, type ExtensionOffer, type ExtensionOrder } from "./saas-storage-extensions.model.js";
 import { canExtendQuota, extensionActive, extensionAmounts, extensionCancelSchema, extensionConfirmSchema, extensionGrantSchema, extensionId, extensionListSchema, extensionOfferEditSchema, extensionOfferSchema, extensionPaymentSchema, extensionPeriod, extensionPurchaseSchema, validExtensionPaymentDate } from "./saas-storage-extensions.policy.js";
@@ -145,6 +146,12 @@ storageExtensionOwnerRouter.post("/grants", handle(async (req, res) => {
   const input = extensionGrantSchema.parse(req.body);
   const row = await mongoose.connection.transaction(async session => {
     const tenant = await client(input.tenantId, session); await ensureBase(input.tenantId, input);
+    // A complimentary grant must not be committed concurrently with the
+    // removal of a still-unsubscribed registration.
+    if (isUnusedRegistration(tenant)) {
+      tenant.saasRevision = (tenant.saasRevision ?? 0) + 1;
+      await tenant.save({ session });
+    }
     const { billing } = await getPlatformSettings(session), id = new Types.ObjectId(), period = extensionPeriod(new Date(), input.months);
     const [created] = await StorageExtensionOrderModel.create([{ _id: id, tenantId: input.tenantId, reference: `STO-${id.toString().toUpperCase()}`, name: "Attribution gratuite", mongoMiB: input.mongoMiB, cloudMiB: input.cloudMiB,
       months: input.months, ...extensionAmounts(0), ...period, status: "GRANTED", open: false, revision: 0, reason: input.reason,

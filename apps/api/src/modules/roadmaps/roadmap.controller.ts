@@ -7,6 +7,7 @@ import {
 } from "./roadmap.access.js";
 import {
   activityQuerySchema,
+  assertPersonalRoadmapInput,
   createRoadmapSchema,
   listRoadmapsQuerySchema,
   reviewItemKpiSchema,
@@ -122,6 +123,7 @@ export async function createRoadmapController(
 ): Promise<void> {
   try {
     const { tenant, actor } = await context(request);
+    assertPersonalRoadmapInput(request.body);
     const input = createRoadmapSchema.parse(request.body);
 
     response.status(201).json({
@@ -163,6 +165,7 @@ export async function updateRoadmapController(
   try {
     const { tenant, actor } = await context(request);
     const { id } = roadmapIdParamsSchema.parse(request.params);
+    assertPersonalRoadmapInput(request.body);
     const input = updateRoadmapSchema.parse(request.body);
 
     response.status(200).json({

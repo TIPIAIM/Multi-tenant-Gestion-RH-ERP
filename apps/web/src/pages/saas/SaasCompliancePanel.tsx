@@ -1,15 +1,15 @@
 import { useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, ChevronRight, ClipboardList, Download, FileText, History, LockKeyhole, Plus, RefreshCw, Send, ShieldCheck, Timer, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, ChevronRight, ClipboardList, Download, FileText, History, LockKeyhole, LogOut, Mail, Plus, RefreshCw, Send, ShieldCheck, Timer, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../features/auth/auth.context";
-import { useTenantSettings } from "../../features/settings/settings.context";
-import { appearanceVariables } from "../../features/settings/settings.appearance";
+import mascot from "../../assets/plateforme-rh-mascotte.webp";
 import { saasGet, saasPatch, saasPost, type TermsPublication } from "../../features/saas/saas-api";
 import { CrmBadge, CrmIcon, CrmLoad, CrmNotice, CrmPageNav } from "./SaasCrmUi";
 import "./saas-page.css";
 import "./saas-crm.css";
 import "./saas-compliance.css";
+import "./saas-privacy-theme.css";
 
 const PERSON = "/privacy";
 const OWNER = "/platform/compliance";
@@ -44,7 +44,8 @@ type Action = ReturnType<typeof useAction>;
 function Save({ busy, disabled, label = "Enregistrer" }: { busy: boolean; disabled?: boolean; label?: string }) { return <div className="saas-actions crm-end"><button type="submit" className="saas-primary" disabled={busy || disabled}><Check size={15} aria-hidden="true" /> {label}</button></div>; }
 function DocumentCard({ doc, kind, dateValue, action }: { doc: EvidenceDoc; kind: "TERMS" | "PRIVACY"; dateValue: string | null; action: Action }) {
   const [open, setOpen] = useState(false), [confirm, setConfirm] = useState(false);
-  return <section className="saas-card saas-stack"><div className="saas-section-heading"><div className="crm-inline"><FileText size={16} aria-hidden="true" /><h3>{doc.title}</h3></div><button type="button" className="saas-secondary" aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? "Fermer" : "Consulter"}</button></div>
+  const Icon = kind === "TERMS" ? FileText : ShieldCheck;
+  return <section className="saas-card saas-stack privacy-document-card"><div className="saas-section-heading"><div className="privacy-card-title"><Icon size={20} aria-hidden="true" /><h3>{doc.title}</h3></div><button type="button" className="saas-secondary" aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? "Fermer" : "Consulter"}<ChevronDown size={16} aria-hidden="true" /></button></div>
     <div className="crm-inline"><small>Version {doc.version} · {date(doc.publishedAt)}</small>{dateValue && <CrmBadge tone="success" label={kind === "TERMS" ? "Acceptée" : "Prise de connaissance confirmée"} />}</div>
     {dateValue && <small>Confirmation enregistrée le {date(dateValue)}</small>}
     {open && <><article className="compliance-document" tabIndex={0} aria-label={doc.title}>{doc.body}</article>{!dateValue && <form className="saas-stack" onSubmit={async e => { e.preventDefault(); if (confirm && await action.run(() => saasPost(PERSON + "/acknowledgments", { document: kind, version: doc.version, digest: doc.digest, confirm: true }), "Confirmation enregistrée.")) setConfirm(false); }}>
@@ -56,7 +57,7 @@ function DocumentCard({ doc, kind, dateValue, action }: { doc: EvidenceDoc; kind
 function Preference({ initial, action }: { initial: Model["preference"]; action: Action }) {
   const [enabled, setEnabled] = useState(initial.enabled);
   return <form className="saas-card saas-stack" onSubmit={e => { e.preventDefault(); void action.run(() => saasPatch(PERSON + "/preference", { revision: initial.revision, enabled, confirm: true }), enabled ? "Votre choix est enregistré." : "Votre autorisation est retirée."); }}>
-    <h3>Communications commerciales facultatives</h3>
+    <div className="privacy-card-title"><Mail size={20} aria-hidden="true" /><h3>Communications commerciales facultatives</h3></div>
     <label className="compliance-check"><input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} /> J’autorise RH Plateforme à me contacter pour des informations commerciales facultatives.</label><small>Ce choix est libre et révocable. Il ne concerne pas les messages indispensables au service et ne déclenche pas d’envoi automatique.</small>
     <Save busy={action.busy} disabled={enabled === initial.enabled} />
   </form>;
@@ -112,7 +113,7 @@ function Tabs<T extends string>({ tabs, active, set }: { tabs: { id: T; label: s
   return <nav className="compliance-tabs" aria-label="Sections de confidentialité">{tabs.map(({ id, label, icon: Icon }) => <button key={id} className="compliance-tab" type="button" aria-pressed={id === active} title={label} onClick={() => set(id)}><Icon size={15} aria-hidden="true" /><span>{label}</span></button>)}</nav>;
 }
 export function PersonalPrivacyPage() {
-  const { user, logout } = useAuth(), { settings } = useTenantSettings(), navigate = useNavigate();
+  const { user, logout } = useAuth(), navigate = useNavigate();
   const userKey = `${user?.tenantId}:${user?.id}`, action = useAction(userKey);
   const [active, setActive] = useState<"documents" | "requests" | "evidence" | "workspace">("documents");
   const query = useQuery({ queryKey: ["saas", "compliance", userKey, "personal"], queryFn: ({ signal }) => saasGet<Model>(PERSON + "/me", signal), retry: false, staleTime: 15_000 });
@@ -126,15 +127,38 @@ export function PersonalPrivacyPage() {
     }, "Export du compte téléchargé.");
   }
   const tabs = [{ id: "documents" as const, label: "Documents et choix", icon: FileText }, { id: "requests" as const, label: "Mes demandes", icon: ClipboardList }, { id: "evidence" as const, label: "Historique", icon: History }, ...(data?.workspaceReviewer ? [{ id: "workspace" as const, label: "Demandes RH", icon: ShieldCheck }] : [])];
-  return <main className="saas-page saas-page--standalone" style={settings ? appearanceVariables(settings.branding) : undefined}>
-    <header className="saas-header"><div className="saas-header-title"><CrmIcon icon={ArrowLeft} label="Retour à votre espace" onClick={() => navigate("/dashboard")} /><div><h1>Confidentialité</h1><small>{user?.fullName}</small></div></div><button type="button" className="saas-secondary" onClick={() => void logout()}>Déconnexion</button></header>
+  return <main className="saas-page saas-page--standalone saas-page--privacy">
+    <header className="saas-header privacy-header">
+      <div className="saas-header-title">
+        <CrmIcon icon={ArrowLeft} label="Retour à votre espace" onClick={() => navigate("/dashboard")} />
+        <img className="privacy-mascot" src={mascot} alt="RH Plateforme" />
+        <div><h1>Confidentialité</h1><small>{user?.fullName}</small></div>
+      </div>
+      <button type="button" className="saas-secondary privacy-logout" aria-label="Déconnexion" title="Déconnexion" onClick={() => void logout()}><LogOut size={18} aria-hidden="true" /><span>Déconnexion</span></button>
+    </header>
     <div className="saas-content"><section className="saas-stack crm-module compliance-personal"><CrmNotice notice={action.notice} clear={() => action.setNotice(null)} /><CrmLoad loading={query.isLoading} failed={query.isError} retry={() => void query.refetch()}>
-      {data && <><Tabs tabs={tabs} active={active} set={setActive} />{active === "documents" && <>
-        {data.terms ? <DocumentCard key={"terms:" + data.terms.digest} doc={data.terms} kind="TERMS" dateValue={data.acceptedAt} action={action} /> : <div className="saas-card saas-muted">Conditions d’utilisation non publiées.</div>}
-        {data.privacy ? <DocumentCard key={"privacy:" + data.privacy.digest} doc={data.privacy} kind="PRIVACY" dateValue={data.acknowledgedAt} action={action} /> : <div className="saas-card saas-muted">Politique de confidentialité non publiée.</div>}
-        <Preference key={data.preference.revision} initial={data.preference} action={action} />
-        <div className="saas-card saas-stack"><h3>Export de mon compte</h3><small>Identité du compte, choix enregistrés et demandes récentes. Les dossiers RH et l’historique complet peuvent faire l’objet d’une demande dédiée. Le fichier ne contient aucun mot de passe ni secret.</small><button type="button" className="saas-secondary" disabled={action.busy} onClick={() => void exportAccount()}><Download size={15} aria-hidden="true" /> Télécharger mes données de compte</button></div>
-      </>}{active === "requests" && <RequestInbox key="personal" userKey={userKey} root={PERSON + "/requests"} reviewer={false} action={action} />}{active === "evidence" && <EvidenceHistory userKey={userKey} />}{active === "workspace" && data.workspaceReviewer && <RequestInbox key="workspace" userKey={userKey} root={PERSON + "/workspace/requests"} reviewer action={action} />}</>}
+      {data && <div className="privacy-layout">
+        <Tabs tabs={tabs} active={active} set={setActive} />
+        <div className="privacy-view saas-stack">
+          {active === "documents" && <>
+            <div className="privacy-publications">
+              {data.terms ? <DocumentCard key={"terms:" + data.terms.digest} doc={data.terms} kind="TERMS" dateValue={data.acceptedAt} action={action} /> : <div className="saas-card saas-muted">Conditions d’utilisation non publiées.</div>}
+              {data.privacy ? <DocumentCard key={"privacy:" + data.privacy.digest} doc={data.privacy} kind="PRIVACY" dateValue={data.acknowledgedAt} action={action} /> : <div className="saas-card saas-muted">Politique de confidentialité non publiée.</div>}
+            </div>
+            <div className="privacy-tools">
+              <Preference key={data.preference.revision} initial={data.preference} action={action} />
+              <div className="saas-card saas-stack privacy-export">
+                <div className="privacy-card-title"><Download size={20} aria-hidden="true" /><h3>Export de mon compte</h3></div>
+                <small>Identité du compte, choix enregistrés et demandes récentes. Les dossiers RH et l’historique complet peuvent faire l’objet d’une demande dédiée. Le fichier ne contient aucun mot de passe ni secret.</small>
+                <button type="button" className="saas-secondary" disabled={action.busy} onClick={() => void exportAccount()}><Download size={15} aria-hidden="true" /> Télécharger mes données de compte</button>
+              </div>
+            </div>
+          </>}
+          {active === "requests" && <RequestInbox key="personal" userKey={userKey} root={PERSON + "/requests"} reviewer={false} action={action} />}
+          {active === "evidence" && <EvidenceHistory userKey={userKey} />}
+          {active === "workspace" && data.workspaceReviewer && <RequestInbox key="workspace" userKey={userKey} root={PERSON + "/workspace/requests"} reviewer action={action} />}
+        </div>
+      </div>}
     </CrmLoad></section></div>
   </main>;
 }

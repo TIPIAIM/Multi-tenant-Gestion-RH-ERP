@@ -17,10 +17,11 @@ import {
   canSubmitRoadmapKpi,
   getRequiredApprovalTypes,
   getRoadmapScopeFilter,
-  isRoadmapCreator,
+  isRoadmapOwner,
   requireOwnRoadmapOwner,
   type RoadmapActor,
 } from "./roadmap.access.js";
+import { assertPersonalRoadmapInput } from "./roadmap.schema.js";
 import { RoadmapActivityModel, RoadmapModel } from "./roadmap.model.js";
 import type {
   CreateRoadmapInput,
@@ -225,6 +226,10 @@ function serializeRoadmap(
       ? roadmap.serviceId.toString()
       : null,
     ownerRole: roadmap.ownerRole,
+    assignedToUserId: roadmap.assignedToUserId?.toString(),
+    assignedToName: roadmap.assignedToName,
+    assignedServiceName: roadmap.assignedServiceName,
+    assignedDirectionName: roadmap.assignedDirectionName,
     calendarYear: roadmap.calendarYear,
     reference: roadmap.reference,
     title: roadmap.title,
@@ -387,14 +392,12 @@ export async function createRoadmap(
   actor: RoadmapActor,
   input: CreateRoadmapInput,
 ): Promise<PublicRoadmap> {
+  assertPersonalRoadmapInput(input);
   const owner = requireOwnRoadmapOwner(actor);
 
   const roadmap = await RoadmapModel.create({
     tenantId: tenant._id,
-    agentId: owner.agentId,
-    directionId: owner.directionId,
-    serviceId: owner.serviceId,
-    ownerRole: owner.ownerRole,
+    ...owner,
     calendarYear: input.calendarYear,
     reference: await nextReference(tenant, input.calendarYear),
     title: input.title.trim(),
@@ -434,6 +437,7 @@ export async function updateRoadmap(
   id: string,
   input: UpdateRoadmapInput,
 ): Promise<PublicRoadmap> {
+  assertPersonalRoadmapInput(input);
   const roadmap = await getRoadmapOrThrow(tenant, id);
   assertCanManageRoadmap(actor, roadmap);
 
@@ -808,7 +812,7 @@ export async function submitItemKpi(
   );
 
   if (
-    !isRoadmapCreator(
+    !isRoadmapOwner(
       actor,
       roadmap,
     )

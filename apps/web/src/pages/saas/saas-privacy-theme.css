@@ -1,0 +1,217 @@
+/* Personal privacy centre — platform identity, isolated from the owner console. */
+.saas-page--privacy {
+  --privacy-unit: clamp(1px, min(.065vw, .119dvh), 2px);
+  --ui-background: var(--rh-identity-bg);
+  --ui-surface: var(--rh-identity-panel);
+  --ui-subtle: var(--rh-identity-raised);
+  --ui-primary: var(--rh-identity-accent);
+  --ui-primary-ink: var(--rh-identity-bg);
+  --ui-navy: var(--rh-identity-ink);
+  --ui-muted: var(--rh-identity-muted);
+  --ui-border: var(--rh-identity-divider);
+  --ui-focus: var(--rh-identity-accent);
+  --ui-danger: #ffc1b7;
+  --tenant-link: var(--ui-primary);
+  --saas-success: var(--ui-primary);
+  --saas-warning: #f0d59b;
+  --ui-radius: var(--rh-identity-radius);
+  --ui-shadow: none;
+  --ui-font-body: calc(15 * var(--privacy-unit));
+  --ui-font-section: calc(21 * var(--privacy-unit));
+  --ui-font-label: calc(14 * var(--privacy-unit));
+  --ui-font-meta: calc(13 * var(--privacy-unit));
+  --ui-field-font: calc(15 * var(--privacy-unit));
+  --ui-control-height: calc(42 * var(--privacy-unit));
+  --ui-icon-target: calc(42 * var(--privacy-unit));
+  --ui-action-glyph: calc(18 * var(--privacy-unit));
+  --ui-space-2: calc(8 * var(--privacy-unit));
+  --ui-space-3: calc(12 * var(--privacy-unit));
+  --ui-space-4: calc(16 * var(--privacy-unit));
+  --ui-panel-padding: calc(20 * var(--privacy-unit));
+  --ui-page-gap: calc(14 * var(--privacy-unit));
+  --ui-form-gap: calc(12 * var(--privacy-unit));
+  --ui-gutter: clamp(14px, 2.8vw, calc(48 * var(--privacy-unit)));
+  --privacy-header-height: calc(70 * var(--privacy-unit));
+  background: var(--ui-background);
+  color: var(--ui-navy);
+  color-scheme: dark;
+}
+
+html:has(.saas-page--privacy), body:has(.saas-page--privacy) {
+  background-color: var(--rh-identity-bg);
+}
+
+.saas-page--privacy .privacy-header {
+  min-height: var(--privacy-header-height);
+  padding-block: calc(8 * var(--privacy-unit));
+  background: var(--ui-surface);
+  color: var(--ui-navy);
+  border-bottom: 0;
+  box-shadow: none;
+}
+.saas-page--privacy .saas-header-title { gap: calc(12 * var(--privacy-unit)); }
+.saas-page--privacy .saas-header-title h1 { font-size: var(--ui-font-section); font-weight: 700; letter-spacing: -.025em; }
+.saas-page--privacy .saas-header-title small { color: var(--ui-muted); }
+.saas-page--privacy .privacy-mascot {
+  display: block;
+  width: calc(44 * var(--privacy-unit));
+  height: calc(44 * var(--privacy-unit));
+  object-fit: contain;
+  flex: none;
+}
+.saas-page--privacy .privacy-logout { flex: none; }
+.saas-page--privacy .privacy-logout svg { color: var(--ui-primary); }
+.saas-page--privacy .saas-content {
+  max-width: calc(1480 * var(--privacy-unit));
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--ui-gutter);
+  padding-bottom: max(var(--ui-gutter), env(safe-area-inset-bottom));
+}
+.saas-page--privacy .compliance-personal { max-width: none; }
+.saas-page--privacy .privacy-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--ui-page-gap);
+  min-width: 0;
+}
+.saas-page--privacy .privacy-view { min-width: 0; container: privacy-view / inline-size; }
+.saas-page--privacy .compliance-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(5 * var(--privacy-unit));
+  padding: calc(6 * var(--privacy-unit));
+  border: 0;
+  background: var(--ui-surface);
+  border-radius: var(--ui-radius);
+}
+.saas-page--privacy .compliance-tab {
+  display: flex;
+  align-items: center;
+  gap: calc(9 * var(--privacy-unit));
+  min-height: var(--saas-control);
+  padding: calc(9 * var(--privacy-unit));
+  border: 0;
+  color: var(--ui-muted);
+  font-weight: 550;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.saas-page--privacy .compliance-tab:hover { background: var(--ui-subtle); color: var(--ui-navy); }
+.saas-page--privacy .compliance-tab[aria-pressed="true"] { background: var(--ui-primary); color: var(--ui-primary-ink); font-weight: 700; }
+.saas-page--privacy .compliance-tab[aria-pressed="true"] svg { color: currentColor; }
+
+.saas-page--privacy :is(.privacy-publications, .privacy-tools) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ui-page-gap);
+  min-width: 0;
+}
+.saas-page--privacy .saas-card { border: 0; box-shadow: none; }
+.saas-page--privacy .privacy-document-card { align-content: start; }
+.saas-page--privacy .privacy-document-card .saas-section-heading { align-items: center; gap: var(--ui-space-3); }
+.saas-page--privacy .privacy-card-title { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; gap: calc(10 * var(--privacy-unit)); }
+.saas-page--privacy .privacy-card-title > svg {
+  flex: none;
+  width: calc(20 * var(--privacy-unit));
+  height: calc(20 * var(--privacy-unit));
+  color: var(--ui-primary);
+}
+.saas-page--privacy .privacy-card-title h3 { font-size: calc(17 * var(--privacy-unit)); font-weight: 650; }
+.saas-page--privacy .privacy-document-card .saas-secondary { margin-left: auto; }
+.saas-page--privacy .privacy-document-card button[aria-expanded] svg { transition: transform 160ms ease; }
+.saas-page--privacy .privacy-document-card button[aria-expanded="true"] svg { transform: rotate(180deg); }
+.saas-page--privacy .privacy-tools > .saas-stack { align-content: start; gap: var(--ui-form-gap); }
+.saas-page--privacy .privacy-tools .privacy-export > button { justify-self: start; align-self: end; }
+.saas-page--privacy .compliance-document {
+  max-height: min(56dvh, calc(600 * var(--privacy-unit)));
+  padding: var(--ui-panel-padding);
+  background: var(--rh-identity-field);
+  border: 0;
+  font-size: var(--ui-font-body);
+  line-height: 1.75;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-border) var(--rh-identity-field);
+}
+.saas-page--privacy .compliance-check {
+  align-items: flex-start;
+  padding: var(--ui-space-3);
+  gap: var(--ui-space-3);
+  border: 0;
+  background: var(--rh-identity-field);
+  font-weight: 500;
+  line-height: 1.55;
+}
+.saas-page--privacy .compliance-check input[type="checkbox"] {
+  flex-basis: calc(19 * var(--privacy-unit));
+  width: calc(19 * var(--privacy-unit));
+  height: calc(19 * var(--privacy-unit));
+}
+.saas-page--privacy .compliance-warning { border: 0; background: #403c24; color: #f0d59b; }
+.saas-page--privacy .compliance-timeline { gap: var(--ui-space-2); }
+.saas-page--privacy .compliance-timeline article {
+  background: var(--rh-identity-field);
+  border: 0;
+  border-inline-start: 2px solid var(--ui-border);
+  padding: var(--ui-space-3);
+}
+.saas-page--privacy .compliance-digest { font-size: var(--ui-font-meta); }
+.saas-page--privacy summary { cursor: pointer; color: var(--ui-primary); }
+
+.saas-page--privacy :is(.saas-primary, .saas-secondary, .saas-icon-btn) {
+  border: 0;
+  gap: var(--ui-space-2);
+  cursor: pointer;
+}
+.saas-page--privacy .saas-secondary { background: var(--ui-subtle); color: var(--ui-navy); }
+.saas-page--privacy .saas-icon-btn { background: var(--ui-background); color: var(--ui-primary); }
+.saas-page--privacy :is(.saas-secondary,.saas-icon-btn):not(:disabled):hover { background: #265342; }
+.saas-page--privacy .saas-primary:not(:disabled):hover { background: #d7f2a8; box-shadow: none; }
+.saas-page--privacy :is(button, a) > svg { flex-shrink: 0; }
+.saas-page--privacy :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  box-sizing: border-box;
+  background: var(--rh-identity-field);
+  border: 0;
+  box-shadow: inset 0 -1px var(--ui-border);
+  padding: var(--ui-space-2) var(--ui-space-3);
+}
+.saas-page--privacy .crm-row { border: 0; background: var(--rh-identity-field); padding: var(--ui-space-3); }
+.saas-page--privacy .crm-row:hover:not(:disabled) { background: var(--ui-subtle); }
+.saas-page--privacy .crm-row.is-selected { background: var(--ui-subtle); box-shadow: inset 3px 0 var(--ui-primary); }
+.saas-page--privacy .crm-badge--success { background: #234d34; color: var(--ui-primary); }
+.saas-page--privacy .crm-badge--warning { background: #403c24; color: #f0d59b; }
+.saas-page--privacy .crm-badge--danger { background: #4b2928; color: #ffc1b7; }
+.saas-page--privacy .saas-notice { background: #234d34; border: 0; }
+.saas-page--privacy .saas-alert, .saas-page--privacy .saas-notice.is-error { background: #4b2928; border: 0; --saas-tone: var(--ui-danger); }
+.saas-page--privacy :is(.saas-notice, .saas-alert) > svg { flex-shrink: 0; color: var(--saas-tone); }
+.saas-page--privacy :is(.saas-notice, .saas-alert) > span { flex: 1; overflow-wrap: anywhere; }
+.saas-page--privacy :is(button,a,input,select,textarea,summary,.compliance-document):focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+
+@container saas-page (min-width: 660px) {
+  .saas-page--privacy .compliance-tabs { grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); }
+}
+@container saas-page (min-width: 1000px) {
+  .saas-page--privacy .privacy-layout { grid-template-columns: minmax(0, calc(218 * var(--privacy-unit))) minmax(0, 1fr); gap: calc(20 * var(--privacy-unit)); }
+  .saas-page--privacy .compliance-tabs { grid-template-columns: minmax(0, 1fr); position: sticky; top: calc(var(--privacy-header-height) + var(--ui-page-gap)); }
+}
+@container privacy-view (min-width: 660px) {
+  .saas-page--privacy :is(.privacy-publications, .privacy-tools) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .saas-page--privacy .privacy-publications:has(button[aria-expanded="true"]) { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .saas-page--privacy { --ui-panel-padding: 15px; }
+  .saas-page--privacy .privacy-logout { width: var(--saas-target); padding-inline: 0; }
+  .saas-page--privacy .privacy-logout span { display: none; }
+  .saas-page--privacy .saas-header-title { gap: 7px; }
+  .saas-page--privacy .privacy-mascot { width: 32px; height: 32px; }
+  .saas-page--privacy .saas-header-title h1 { font-size: 18px; }
+  .saas-page--privacy .compliance-tab { font-size: 13px; padding-inline: 7px; }
+  .saas-page--privacy .privacy-document-card .privacy-card-title { flex-basis: 100%; }
+  .saas-page--privacy .privacy-export > button { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .saas-page--privacy :is(button, button svg) { transition: none; }
+}

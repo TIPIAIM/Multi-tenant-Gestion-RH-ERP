@@ -6,6 +6,8 @@ import { AppError } from "../../core/errors/app-error.js";
 import { requireAuth } from "../../middlewares/auth.middleware.js";
 import { tenantContextMiddleware } from "../../middlewares/tenant-context.middleware.js";
 import { TenantModel } from "../tenants/tenant.model.js";
+import { TenantRegistrationAuditModel } from "../tenants/tenant-registration.model.js";
+import { AuthSessionModel } from "../auth/auth-session.model.js";
 import type { Tenant } from "../tenants/tenant.types.js";
 import { UserModel } from "../users/user.model.js";
 import { SaasBillingModel, SaasEventModel, SaasPlanModel, type Billing } from "./saas.models.js";
@@ -32,7 +34,9 @@ import { resourceUsageQuery } from "./saas-resource-usage.policy.js";
 import { hydrateResourceUsage, resourceUsageMonitor } from "./saas-resource-usage.service.js";
 import { quotaMeasurements, storageOwnerRouter } from "./saas-storage.routes.js";
 import { storageExtensionOwnerRouter, storageExtensionCustomerRouter } from "./saas-storage-extensions.routes.js";
-import { reserveSaasPaymentReference } from "./saas-storage-extensions.model.js";
+import { reserveSaasPaymentReference, StorageExtensionOrderModel } from "./saas-storage-extensions.model.js";
+import { isPurgeableRegistration, isUnusedRegistration, registrationDeletionBlock, registrationDeletionSchema, registrationPurgeSchema } from "./saas-registration-deletion.policy.js";
+import { purgeArchivedRegistrationData, recordRegistrationPurge } from "./saas-registration-purge.service.js";
 import { getProfitability, saveProfitabilitySettings } from "./saas-profitability.service.js";
 import { profitabilityQuery, profitabilitySettingsInput } from "./saas-profitability.policy.js";
 import { requireTrustedMutationOrigin } from "../../middlewares/mutation-origin.middleware.js";
@@ -107,6 +111,16 @@ function licenseView(license?: SaasLicense | null) {
 }
 async function activeUsers(value: string, session?: ClientSession) {
   return UserModel.countDocuments({ tenantId: value, isActive: true }).session(session ?? null).exec();
+}
+async function registrationDeletionPreview(value: string, session?: ClientSession) {
+  const registration = await TenantRegistrationAuditModel.findOne({ tenantId: value, channel: "SELF_SERVICE" }).select("administratorUserId").session(session ?? null).lean().exec();
+  const users = await UserModel.countDocuments({ tenantId: value }).session(session ?? null).exec();
+  const initial = registration && await UserModel.exists({ tenantId: value, _id: registration.administratorUserId, role: "TENANT_ADMIN" }).session(session ?? null);
+  const payment = await SaasBillingModel.exists({ tenantId: value, $or: [{ status: { $in: ["DECLARED", "PAID"] } }, { paidAt: { $ne: null } }, { paymentKey: { $ne: null } }, { declaredAt: { $ne: null } }] }).session(session ?? null);
+  const storageOrder = await StorageExtensionOrderModel.exists({ tenantId: value, status: { $ne: "CANCELLED" } }).session(session ?? null);
+  const reason = registrationDeletionBlock({ registered: Boolean(registration), onlyInitialAdministrator: users === 1 && Boolean(initial), protectedPayment: Boolean(payment), storageOrder: Boolean(storageOrder) });
+  const pendingInvoices = await SaasBillingModel.countDocuments({ tenantId: value, status: "PENDING", open: true }).session(session ?? null).exec();
+  return { allowed: !reason, reason, pendingInvoices };
 }
 async function audit(request: Request, action: string, targetId: string, client: string | undefined, details: Record<string, unknown>, session: ClientSession) {
   await SaasEventModel.create([{ tenantId: client, actorUserId: auth(request).userId, action, targetId, details }], { session });
@@ -357,7 +371,7 @@ platform.get("/overview", handle(async (_request, response) => {
   const timedRenewal = [ { $in: ["$saasLicense.kind", ["TRIAL", "PAID"]] }, { $ne: ["$saasLicense.suspended", true] }, { $gt: ["$saasLicense.endsAt", now] } ];
   const [licenses, billing, annual] = await Promise.all([
     TenantModel.aggregate<{ _id: LicenseStatus; count: number; dueSoon: number; due24h?: number; awaiting?: number; vipPaused?: number }>([
-      { $match: { _id: { $nin: protectedTenants }, saasInternal: { $ne: true } } },
+      { $match: { _id: { $nin: protectedTenants }, saasInternal: { $ne: true }, saasRegistrationDeletedAt: null } },
       { $group: { _id: { $switch: { branches: [
         { case: { $eq: [{ $ifNull: ["$saasLicense", null] }, null] }, then: "LEGACY" },
         { case: { $eq: ["$saasLicense.suspended", true] }, then: "SUSPENDED" },
@@ -453,6 +467,8 @@ platform.get("/clients", handle(async (request, response) => {
     followup: z.enum(commercialFollowups).default("all") }).parse(request.query);
   const escaped = query.q?.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const filter: Record<string, unknown> = escaped ? { $or: [{ name: { $regex: escaped, $options: "i" } }, { slug: { $regex: escaped, $options: "i" } }] } : {};
+  if (query.followup === "deleted_registrations" && request.tenant?.saasInternal !== true) throw forbid();
+  filter.saasRegistrationDeletedAt = query.followup === "deleted_registrations" ? { $ne: null } : null;
   const now = new Date();
   if (query.followup !== "all") {
     filter._id = { $nin: operatorAccounts().map(account => new Types.ObjectId(account.split(":")[0]!)) };
@@ -460,8 +476,8 @@ platform.get("/clients", handle(async (request, response) => {
     Object.assign(filter, commercialLicenseFilter(query.followup, now));
   }
   const offset = (query.page - 1) * 25;
-  const fields = "name legalName slug status contactEmail contactPhone saasLicense saasInternal saasAccessBlocked";
-  type ClientRow = Pick<Tenant, "name" | "legalName" | "slug" | "status" | "contactEmail" | "contactPhone" | "saasLicense" | "saasInternal" | "saasAccessBlocked"> & { _id: Types.ObjectId };
+  const fields = "name legalName slug status contactEmail contactPhone saasLicense saasInternal saasAccessBlocked saasRegistrationDeletedAt";
+  type ClientRow = Pick<Tenant, "name" | "legalName" | "slug" | "status" | "contactEmail" | "contactPhone" | "saasLicense" | "saasInternal" | "saasAccessBlocked" | "saasRegistrationDeletedAt"> & { _id: Types.ObjectId };
   let clients: ClientRow[], total: number;
   if (query.followup === "pending" || query.followup === "declared") {
     const paymentStatus = query.followup === "pending" ? "PENDING" : "DECLARED";
@@ -490,21 +506,80 @@ platform.get("/clients", handle(async (request, response) => {
     id: String(client._id), name: client.name, legalName: client.legalName, slug: client.slug, status: client.status,
     contactEmail: client.contactEmail, contactPhone: client.contactPhone, manageable: !client.saasInternal && mayManageClient(String(client._id)),
     platformBlocked: client.saasAccessBlocked === true,
+    registrationDeletedAt: client.saasRegistrationDeletedAt ?? null,
     license: licenseView(client.saasLicense), activeUsers: counts.get(String(client._id)) ?? 0,
   })) } });
 }));
 platform.get("/clients/:id", handle(async (request, response) => {
   const value = clientId(request);
-  const client = await TenantModel.findById(value).select("name legalName contactEmail contactPhone address taxIdentifier registrationNumber status saasLicense saasInternal saasRevision").exec();
+  const client = await TenantModel.findById(value).select("name legalName slug contactEmail contactPhone address taxIdentifier registrationNumber status saasLicense saasInternal saasRevision saasAccessBlocked saasRegistrationDeletedAt").exec();
   if (!client) throw notFound();
   requireCommercialTenant(client);
+  if (client.saasRegistrationDeletedAt && request.tenant?.saasInternal !== true) throw notFound();
+  const registrationDeletion = request.tenant?.saasInternal === true && isUnusedRegistration(client) ? await registrationDeletionPreview(value) : null;
   const history = await SaasEventModel.find({ tenantId: value }).sort({ createdAt: -1 }).limit(50).lean().exec();
   const [policy, firstEligible] = await Promise.all([getCommercialPolicy(), firstSubscription(value, client.saasLicense)]);
-  response.json({ success: true, data: { id: value, name: client.name, legalName: client.legalName, contactEmail: client.contactEmail,
+  response.json({ success: true, data: { id: value, name: client.name, legalName: client.legalName, slug: client.slug, contactEmail: client.contactEmail,
     contactPhone: client.contactPhone, address: client.address, taxIdentifier: client.taxIdentifier, registrationNumber: client.registrationNumber,
     policy, firstEligible, status: client.status, revision: client.saasRevision ?? 0, license: licenseView(client.saasLicense),
+    registrationDeletedAt: client.saasRegistrationDeletedAt ?? null, registrationDeletion,
+    canPurgeRegistration: request.tenant?.saasInternal === true && isPurgeableRegistration(client),
     activeUsers: await activeUsers(value), invoices: await invoicesFor(value),
     events: history.filter(row => request.tenant?.saasInternal === true || !["PLATFORM_COMPANY_ACCESS_CHANGED", "PLATFORM_USER_ACCESS_CHANGED", "CLIENT_ADMIN_PASSWORD_RESET", "CONTRACT_FOLLOWUP_CHANGED"].includes(row.action)).map(row => ({ id: String(row._id), action: row.action, createdAt: row.createdAt, details: row.details })) } });
+}));
+// Removal is intentionally logical: preserve consent evidence and any commercial history.
+platform.post("/clients/:id/delete-registration", requireOwner, requireTrustedMutationOrigin, handle(async (request, response) => {
+  const value = clientId(request), input = registrationDeletionSchema.parse(request.body);
+  const result = await mongoose.connection.transaction(async session => {
+    const tenant = await TenantModel.findById(value).session(session).exec();
+    if (!tenant) throw notFound();
+    requireCommercialTenant(tenant);
+    if (!isUnusedRegistration(tenant) || (tenant.saasRevision ?? 0) !== input.revision)
+      throw conflict("Cette inscription n'est plus en attente d'une première souscription. Actualisez la fiche.");
+    const preview = await registrationDeletionPreview(value, session);
+    if (!preview.allowed) throw conflict(preview.reason!);
+    const now = new Date(), actor = new Types.ObjectId(auth(request).userId);
+    // Issuing a new subscription also writes the tenant. Declaring a payment
+    // writes the invoice. Both operations conflict with this transaction.
+    tenant.status = "ARCHIVED";
+    tenant.saasRegistrationDeletedAt = now;
+    tenant.saasAccessBlocked = true;
+    tenant.saasAccessRevision = (tenant.saasAccessRevision ?? 0) + 1;
+    tenant.saasRevision = (tenant.saasRevision ?? 0) + 1;
+    if (tenant.saasLicense) tenant.saasLicense.suspended = true;
+    await tenant.save({ session });
+    const pending = await SaasBillingModel.find({ tenantId: value, status: "PENDING", open: true }).session(session).exec();
+    for (const invoice of pending) {
+      invoice.status = "CANCELLED"; invoice.open = false; invoice.cancelledAt = now; invoice.cancelledBy = actor;
+      invoice.note = input.reason; invoice.revision += 1;
+      await invoice.save({ session });
+      await audit(request, "BILLING_CANCELLED", String(invoice._id), value, { reference: invoice.reference, reason: input.reason }, session);
+    }
+    const revoked = await AuthSessionModel.updateMany({ tenantId: value, revokedAt: null }, { $set: { revokedAt: now } }, { session }).exec();
+    await audit(request, "REGISTRATION_DELETED", value, value, { reason: input.reason, cancelledInvoices: pending.length, revokedSessions: revoked.modifiedCount ?? 0 }, session);
+    return { registrationDeletedAt: now, cancelledInvoices: pending.length };
+  });
+  response.json({ success: true, data: result });
+}));
+// Permanent deletion is a second, deliberately separate owner-only operation.
+platform.post("/clients/:id/purge-registration", requireOwner, requireTrustedMutationOrigin, handle(async (request, response) => {
+  const value = clientId(request), input = registrationPurgeSchema.parse(request.body);
+  const deletedRecords = await mongoose.connection.transaction(async session => {
+    const tenant = await TenantModel.findById(value).session(session).exec();
+    if (!tenant) throw notFound();
+    requireCommercialTenant(tenant);
+    if (!isPurgeableRegistration(tenant) || (tenant.saasRevision ?? 0) !== input.revision)
+      throw conflict("Seule une inscription sans abonnement déjà archivée peut être supprimée définitivement. Actualisez la fiche.");
+    if (input.confirmationSlug !== tenant.slug) throw conflict("L'identifiant de confirmation ne correspond pas à cette inscription.");
+    if (tenant.branding?.logoUrl) throw conflict("Un logo est associé à cette inscription. La suppression définitive n'est pas disponible.");
+    const preview = await registrationDeletionPreview(value, session);
+    if (!preview.allowed) throw conflict(preview.reason!);
+    const count = await purgeArchivedRegistrationData(value, session);
+    await recordRegistrationPurge(auth(request).userId, count, session);
+    return count;
+  });
+  resourceUsageMonitor.forgetTenant(value);
+  response.json({ success: true, data: { deletedRecords } });
 }));
 platform.get("/clients/:id/archived-invoices", requireOwner, handle(async (request, response) => {
   const value = clientId(request);
@@ -517,9 +592,10 @@ platform.get("/clients/:id/archived-invoices", requireOwner, handle(async (reque
 // seat limits, first-subscription discounts, notifications or financial exports.
 async function simulationClient(request: Request) {
   const value = clientId(request);
-  const tenant = await TenantModel.findById(value).select("saasInternal").lean().exec();
+  const tenant = await TenantModel.findById(value).select("saasInternal saasRegistrationDeletedAt").lean().exec();
   if (!tenant) throw notFound();
   requireCommercialTenant(tenant);
+  if (tenant.saasRegistrationDeletedAt) throw conflict("Cette inscription est archivée.");
   return value;
 }
 function simulationView(row: PaymentSimulation & { _id: unknown }) {
@@ -587,6 +663,7 @@ platform.post("/clients/:id/license", handle(async (request, response) => {
     const tenant = await TenantModel.findById(value).session(session).exec();
     if (!tenant) throw notFound();
     requireCommercialTenant(tenant);
+    if (tenant.saasRegistrationDeletedAt) throw conflict("Cette inscription a été supprimée.");
     if (tenant.saasLicense?.kind === "VIP") throw conflict("Le statut VIP est géré uniquement par le propriétaire depuis la rubrique Accès VIP.");
     if (input.action === "trial") {
       if (!canStartTrial(tenant.saasLicense)) throw conflict("Une licence ou un essai existe déjà ; aucun nouvel essai ne peut être accordé.");

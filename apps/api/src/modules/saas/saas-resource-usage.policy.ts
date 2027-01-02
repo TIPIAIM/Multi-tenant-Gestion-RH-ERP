@@ -69,6 +69,7 @@ export class ResourceUsageMonitor {
   private job?: Promise<void>;
   private startedAt: number | null = null;
   private saved: boolean | null = null;
+  private forgottenDuringJob = new Set<string>();
   constructor(private readonly reader: Reader, private readonly clock = Date.now, private readonly persist?: (snapshot: SavedResourceUsage) => Promise<void>) {}
 
   // Only aggregate sizes, tenant identifiers and company names are persisted.
@@ -93,6 +94,14 @@ export class ResourceUsageMonitor {
     return true;
   }
 
+  /** Evict a permanently removed registration from the local measurement cache. */
+  forgetTenant(id: string) {
+    if (this.job) this.forgottenDuringJob.add(id);
+    this.tenants = this.tenants.filter(tenant => tenant.id !== id);
+    this.mongo.snapshot?.rows.delete(id);
+    this.cloud.snapshot?.rows.delete(id);
+  }
+
   refresh() {
     const now = this.clock();
     if (this.job || (this.startedAt !== null && now - this.startedAt < RESOURCE_LIMITS.cooldownMs)) return false;
@@ -111,10 +120,11 @@ export class ResourceUsageMonitor {
       try { this.cloud = { ...this.cloud, state: "OK", snapshot: await collected.cloud(this.tenants) }; }
       catch (error) { this.cloud.state = failureState(error); }
     }).then(async () => {
+      for (const id of this.forgottenDuringJob) this.forgetTenant(id);
       const snapshot = this.snapshot();
       if (!this.persist || !snapshot) return;
       try { await this.persist(snapshot); this.saved = true; } catch { this.saved = false; }
-    }).finally(() => { this.job = undefined; });
+    }).finally(() => { this.job = undefined; this.forgottenDuringJob.clear(); });
     return true;
   }
   async drain() { await this.job; }

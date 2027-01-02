@@ -104,6 +104,7 @@ import mongoose, {
         default: undefined,
       },
       saasRevision: { type: Number, default: 0 },
+      saasRegistrationDeletedAt: { type: Date, default: undefined },
       // Owner-only entitlements. Absence preserves existing business modules but denies manual backups.
       saasModuleAccess: {
         type: new Schema({

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import mongoose, { Types } from "mongoose";
+import { Writable } from "node:stream";
+import { v2 as cloudinary } from "cloudinary";
 import type { TenantDocument } from "../src/modules/tenants/tenant.types.js";
 import type { RoadmapActor } from "../src/modules/roadmaps/roadmap.access.js";
 import type { TaskActor } from "../src/modules/tasks/task.access.js";
@@ -15,17 +17,18 @@ Object.assign(process.env, {
   JWT_ACCESS_EXPIRES_IN: "1h",
   JWT_REFRESH_EXPIRES_IN: "1h",
   AGENT_CONTRACT_ALERT_SCHEDULER: "false",
+  CLOUDINARY_CLOUD_NAME: "roadmap-mock-only", CLOUDINARY_API_KEY: "mock-key", CLOUDINARY_API_SECRET: "mock-secret",
 });
 mongoose.set("bufferCommands", false);
 
-const { RoadmapModel } = await import("../src/modules/roadmaps/roadmap.model.js");
+const { RoadmapModel, RoadmapActivityModel } = await import("../src/modules/roadmaps/roadmap.model.js");
 const { TaskModel, TaskSequenceModel, TaskActivityModel } = await import("../src/modules/tasks/task.models.js");
 const roadmapService = await import("../src/modules/roadmaps/roadmap.service.js");
 const taskService = await import("../src/modules/tasks/task.base.service.js");
-const { listRoadmapsQuerySchema } = await import("../src/modules/roadmaps/roadmap.schema.js");
+const { listRoadmapsQuerySchema, createRoadmapSchema, updateRoadmapSchema } = await import("../src/modules/roadmaps/roadmap.schema.js");
 const { createTaskSchema, listTasksQuerySchema, taskBoardQuerySchema } = await import("../src/modules/tasks/task.schema.js");
-const { resolveRoadmapActor, requireOwnRoadmapOwner, getRoadmapScopeFilter } = await import("../src/modules/roadmaps/roadmap.access.js");
-const { noticeAudience } = await import("../src/modules/auth/workspace-notice-policy.js");
+const { resolveRoadmapActor, requireOwnRoadmapOwner, getRoadmapScopeFilter, canSubmitRoadmapKpi, canReviewRoadmap, toPublicRoadmapScope } = await import("../src/modules/roadmaps/roadmap.access.js");
+const { noticeAudience, noticeTarget } = await import("../src/modules/auth/workspace-notice-policy.js");
 const { UserModel } = await import("../src/modules/users/user.model.js");
 const { AgentModel } = await import("../src/modules/agents/agent.model.js");
 const { OrganizationUnitModel } = await import("../src/modules/organisation/organization.model.js");
@@ -184,4 +187,148 @@ test("roadmap scope and notifications prioritize actual managed service; missing
   }
   assert.throws(() => getRoadmapScopeFilter({ ...resolved, serviceId: null }), forbidden);
   assert.throws(() => requireOwnRoadmapOwner({ ...resolved, serviceId: null }), { statusCode: 400 });
+});
+
+test("previously delegated roadmaps remain readable and their KPI lifecycle is preserved", async (t) => {
+  // A pre-existing record, not a new delegation through the application.
+  const created = new RoadmapModel({
+    tenantId: tenant._id, agentId: a.agentId, directionId, serviceId: serviceA,
+    ownerRole: "SERVICE_MANAGER", assignedToUserId: a.userId,
+    assignedToName: a.fullName, assignedServiceName: "Service A",
+    assignedDirectionName: "Département A", createdByUserId: departmentHead.userId,
+    reference: "FDR-2027-0001", title: "Plan du service A", calendarYear: 2027,
+    status: "DRAFT", itemCount: 2, items: [
+      { title: "Mettre à jour le registre", kpiLabel: "Registre validé" },
+      { title: "Publier le bilan", kpiLabel: "Bilan joint" },
+    ],
+  });
+  t.mock.method(RoadmapModel.prototype, "save", async function () { return this; });
+  const activities: Filter[] = [];
+  t.mock.method(RoadmapActivityModel, "create", async (record: Filter) => { activities.push(record); return {}; });
+  t.mock.method(RoadmapModel, "findOne", (filter: Filter) => query(matches(created, filter) ? created : null));
+  const draft = await roadmapService.getRoadmapById(tenant, departmentHead, created.id);
+  assert.equal(draft.createdByUserId, String(departmentHead.userId));
+  assert.equal(draft.assignedToUserId, String(a.userId));
+  assert.equal(draft.serviceId, String(serviceA));
+  assert.equal(draft.ownerRole, "SERVICE_MANAGER");
+  assert.equal(draft.permissions.canEdit, true);
+  assert.equal((await roadmapService.getRoadmapById(tenant, a, draft.id)).permissions.canEdit, false);
+  await assert.rejects(roadmapService.getRoadmapById(tenant, b, draft.id), forbidden);
+  await assert.rejects(roadmapService.getRoadmapById(tenant, c, draft.id), forbidden);
+  const linkedAgent = { ...a, role: "AGENT" } as const;
+  await assert.rejects(roadmapService.getRoadmapById(tenant, linkedAgent, draft.id), forbidden);
+  assert.equal(noticeTarget("roadmaps", { data: { roadmap: draft } }).recipientAgentId, undefined);
+  assert.equal(String(noticeTarget("roadmaps", { data: { roadmap: draft } }).serviceId), String(serviceA));
+
+  const itemId = draft.items[0]!.id;
+  await assert.rejects(roadmapService.submitItemKpi(tenant, a, draft.id, itemId, { kpiText: "Test" }), {statusCode: 400});
+  await roadmapService.submitRoadmap(tenant, departmentHead, draft.id);
+  assert.equal(canReviewRoadmap(departmentHead, created!), true);
+  assert.equal(canReviewRoadmap(a, created!), false);
+  await roadmapService.approveRoadmap(tenant, departmentHead, draft.id, {});
+  assert.equal(canSubmitRoadmapKpi(departmentHead, created!), false);
+  assert.equal(canSubmitRoadmapKpi(a, created!), true);
+  assert.equal(canSubmitRoadmapKpi({ ...a, userId: oid() }, created!), false);
+  await assert.rejects(roadmapService.submitItemKpi(tenant, departmentHead, draft.id, itemId, { kpiText: "Usurpation" }), forbidden);
+  await assert.rejects(roadmapService.submitItemKpi(tenant, b, draft.id, itemId, { kpiText: "Usurpation" }), forbidden);
+  await assert.rejects(roadmapService.submitItemKpi(tenant, a, draft.id, itemId, { kpiText: undefined }), {statusCode:400});
+  const submitted = await roadmapService.submitItemKpi(tenant, a, draft.id, itemId, { kpiText: "Registre terminé et contrôlé" });
+  assert.equal(submitted.items[0]!.kpiText, "Registre terminé et contrôlé");
+  assert.equal(submitted.items[0]!.kpiSubmittedByUserId, String(a.userId));
+  assert.equal(submitted.items[0]!.reviewStatus, "PENDING_REVIEW");
+  assert.equal(submitted.progressPercentage, 50);
+  await assert.rejects(roadmapService.submitItemKpi(tenant, a, draft.id, itemId, { kpiText: "Modification interdite" }), {statusCode:409});
+  await roadmapService.reviewItemKpi(tenant, departmentHead, draft.id, itemId, { decision: "NEEDS_DISCUSSION", comment: "Préciser" });
+  const corrected = await roadmapService.submitItemKpi(tenant, a, draft.id, itemId, { kpiText: "Registre contrôlé et signé" });
+  assert.equal(corrected.items[0]!.reviewStatus, "PENDING_REVIEW");
+  const validated = await roadmapService.reviewItemKpi(tenant, departmentHead, draft.id, itemId, { decision: "VALIDATED", comment: undefined });
+  assert.equal(validated.items[0]!.reviewStatus, "VALIDATED");
+  assert.equal(validated.items[0]!.permissions.isLocked, true);
+  const fileItemId = draft.items[1]!.id;
+  const buffer = Buffer.from("%PDF-synthetic fixture");
+  let uploads = 0;
+  t.mock.method(cloudinary.uploader, "upload_stream", (options: { public_id: string; type: string; resource_type: string }, callback: (error: unknown, result: unknown) => void) => {
+    uploads++;
+    assert.equal(options.type, "private");
+    assert.equal(options.resource_type, "raw");
+    assert.ok(options.public_id.startsWith(`rh-platform/tenants/${tenant._id}/roadmaps/${draft.id}/kpi/`));
+    return new Writable({ write(chunk, _encoding, done) {
+      assert.deepEqual(chunk, buffer);
+      done();
+    }, final(done) {
+      callback(null, { public_id: options.public_id, bytes: buffer.length });
+      done();
+    } });
+  });
+  const file = { originalname: "bilan.pdf", mimetype: "application/pdf", size: buffer.length, buffer } as Express.Multer.File;
+  await assert.rejects(roadmapService.submitItemKpi(tenant, b, draft.id, fileItemId, { kpiText: undefined }, file), forbidden);
+  assert.equal(uploads, 0);
+  const fileOnly = await roadmapService.submitItemKpi(tenant, a, draft.id, fileItemId, { kpiText: undefined }, file);
+  assert.equal(uploads, 1);
+  assert.equal(fileOnly.items[1]!.kpiText, undefined);
+  assert.equal(fileOnly.items[1]!.kpiFile?.originalFileName, "bilan.pdf");
+  assert.equal(fileOnly.items[1]!.reviewStatus, "PENDING_REVIEW");
+  assert.equal(fileOnly.progressPercentage, 100);
+  assert.equal((await roadmapService.getKpiFile(tenant, a, draft.id, fileItemId)).originalName, "bilan.pdf");
+  await assert.rejects(roadmapService.getKpiFile(tenant, b, draft.id, fileItemId), forbidden);
+  assert.equal(activities.filter(event => event.action === "ITEM_COMPLETED").length, 3);
+});
+
+test("all five roles can create only for their own active profile; forged owner fields are rejected", async (t) => {
+  const hr = { userId: oid(), role: "RH_MANAGER", fullName: "RH" } as const;
+  for (const unconfigured of [admin, hr, departmentHead]) {
+    assert.equal(toPublicRoadmapScope(unconfigured).canCreate, false);
+    assert.equal("canAssignService" in toPublicRoadmapScope(unconfigured), false);
+  }
+  const roles: RoadmapActor[] = [
+    { ...admin, agentId: oid(), directionId, serviceId: serviceA },
+    { ...hr, agentId: oid(), directionId, serviceId: serviceA },
+    { ...departmentHead, agentId: oid(), serviceId: null },
+    a,
+    { userId: oid(), fullName: "Agent", role: "AGENT", agentId: oid(), directionId, serviceId: serviceA },
+  ];
+  const input = createRoadmapSchema.parse({
+    title: "Plan personnel annuel", calendarYear: 2027,
+    items: [{ title: "Préparer le bilan", kpiLabel: "Bilan validé" }],
+  });
+  const created: InstanceType<typeof RoadmapModel>[] = [];
+  t.mock.method(RoadmapModel, "countDocuments", () => query(created.length));
+  t.mock.method(RoadmapModel.prototype, "save", async function () { return this; });
+  t.mock.method(RoadmapModel, "create", async (data: Filter) => {
+    const record = new RoadmapModel(data);
+    created.push(record);
+    return record;
+  });
+  t.mock.method(RoadmapActivityModel, "create", async () => ({}));
+  const forbiddenInputs = [
+    { targetServiceId: String(serviceB) },
+    { assignedToUserId: String(b.userId) },
+    { agentId: String(b.agentId), serviceId: String(serviceB) },
+    { directionId: String(otherDirection) },
+    { createdByUserId: String(b.userId), ownerRole: "SERVICE_MANAGER" },
+  ];
+  for (const actor of roles) {
+    assert.equal(toPublicRoadmapScope(actor).canCreate, true);
+    for (const foreign of forbiddenInputs) {
+      const request = { ...input, ...foreign };
+      const count = created.length;
+      assert.equal(createRoadmapSchema.safeParse(request).success, false);
+      assert.equal(updateRoadmapSchema.safeParse({ title: input.title, ...foreign }).success, false);
+      // Even direct service calls that bypass HTTP validation fail closed.
+      await assert.rejects(roadmapService.createRoadmap(tenant, actor, request as never), { statusCode: 403, code: "ROADMAP_PERSONAL_ONLY" });
+      await assert.rejects(roadmapService.updateRoadmap(tenant, actor, String(oid()), { title: input.title, ...foreign } as never), { statusCode: 403, code: "ROADMAP_PERSONAL_ONLY" });
+      assert.equal(created.length, count);
+    }
+    const own = await roadmapService.createRoadmap(tenant, actor, input);
+    assert.equal(own.agentId, String(actor.agentId));
+    assert.equal(own.directionId, String(actor.directionId));
+    assert.equal(own.serviceId, actor.serviceId ? String(actor.serviceId) : null);
+    assert.equal(own.ownerRole, actor.role);
+    assert.equal(own.createdByUserId, String(actor.userId));
+    assert.equal(own.assignedToUserId, undefined);
+  }
+  for (const unconfigured of [admin, hr, departmentHead]) {
+    await assert.rejects(roadmapService.createRoadmap(tenant, unconfigured, input), { statusCode: 400 });
+  }
+  assert.equal(created.length, roles.length);
 });

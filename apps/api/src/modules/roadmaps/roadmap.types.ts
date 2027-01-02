@@ -88,6 +88,10 @@ export interface Roadmap {
   directionId: Types.ObjectId;
   serviceId: Types.ObjectId | null;
   ownerRole: UserRole;
+  assignedToUserId?: Types.ObjectId;
+  assignedToName?: string;
+  assignedServiceName?: string;
+  assignedDirectionName?: string;
   calendarYear: number;
   reference: string;
   title: string;
@@ -192,6 +196,10 @@ export type PublicRoadmap = {
   directionId: string;
   serviceId: string | null;
   ownerRole: UserRole;
+  assignedToUserId?: string;
+  assignedToName?: string;
+  assignedServiceName?: string;
+  assignedDirectionName?: string;
   calendarYear: number;
   reference: string;
   title: string;

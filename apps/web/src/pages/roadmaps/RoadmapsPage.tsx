@@ -63,6 +63,7 @@ const RoadmapDetailsDrawer = lazy(() => import("./RoadmapDetailsDrawer"));
 const RoadmapEditorModal = lazy(() => import("./RoadmapEditorModal"));
 import "./roadmaps-page.css";
 import "./roadmaps-ui.css";
+import "./roadmap-editor.css";
 
 type Filters = {
   search: string;
@@ -666,7 +667,7 @@ export default function RoadmapsPage() {
                       <th scope="row" className="roadmap-register-identity">
                         <strong>{roadmap.title}</strong>
                         <span>{roadmap.reference} · {roadmapRoleLabels[roadmap.ownerRole]}</span>
-                        <small>{getApprovalHelp(roadmap.ownerRole)}</small>
+                        <small>{roadmap.assignedServiceName ? `Service : ${roadmap.assignedServiceName} · ${roadmap.assignedToName ?? ""}` : getApprovalHelp(roadmap.ownerRole)}</small>
                       </th>
                       <td className="roadmap-register-year">{roadmap.calendarYear}</td>
                       <td><span className={`roadmap-status ${statusClass(roadmap.status)}`}>

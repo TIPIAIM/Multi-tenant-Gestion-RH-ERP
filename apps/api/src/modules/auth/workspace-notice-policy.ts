@@ -165,7 +165,8 @@ export function noticeTarget(resource: Resource, payload: unknown, metadata?: un
     resourceVersion: resourceId && version && Number.isFinite(+version) ? version : undefined,
     directionId: objectId(target.directionId),
     serviceId: objectId(target.serviceId),
-    recipientAgentId: resource === "payroll" && !["APPROVED", "PAID"].includes(String(target.status))
+    recipientAgentId: (resource === "roadmaps" && Boolean(objectId(target.assignedToUserId))) ||
+      (resource === "payroll" && !["APPROVED", "PAID"].includes(String(target.status)))
       ? undefined : objectId(target.agentId),
     kind: typeof target.kind === "string" ? target.kind : undefined,
   };

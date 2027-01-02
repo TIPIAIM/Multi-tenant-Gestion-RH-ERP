@@ -75,7 +75,7 @@ export async function writeQuota(scope: Scope, target: string, input: z.infer<ty
   const supplement = "mode" in input;
   if (scope === "PLAN" && (supplement || ("inherit" in input && input.inherit))) throw new AppError("Un supplément ou un héritage est réservé aux entreprises.", 422, "STORAGE_QUOTA_INVALID");
   if (scope === "TENANT" && !mayManageClient(target)) throw new AppError("Entreprise introuvable.", 404, "STORAGE_QUOTA_NOT_FOUND");
-  const exists = scope === "PLAN" ? await SaasPlanModel.exists({ _id: target }) : await TenantModel.exists({ _id: target, saasInternal: { $ne: true } });
+  const exists = scope === "PLAN" ? await SaasPlanModel.exists({ _id: target }) : await TenantModel.exists({ _id: target, saasInternal: { $ne: true }, saasRegistrationDeletedAt: null });
   if (!exists) throw new AppError("Offre ou entreprise introuvable.", 404, "STORAGE_QUOTA_NOT_FOUND");
   const filter = { scope, targetId: new Types.ObjectId(target) };
   try {

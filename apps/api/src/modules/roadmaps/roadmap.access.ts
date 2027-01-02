@@ -259,6 +259,7 @@ export function getRoadmapScopeFilter(
 
   return {
     agentId: actor.agentId,
+    assignedToUserId: null,
   };
 }
 
@@ -297,7 +298,7 @@ export function assertCanReadRoadmap(
     return;
   }
 
-  if (actor.role === "AGENT" && sameId(actor.agentId, roadmap.agentId)) {
+  if (actor.role === "AGENT" && !roadmap.assignedToUserId && sameId(actor.agentId, roadmap.agentId)) {
     return;
   }
 
@@ -310,7 +311,7 @@ export function assertCanReadRoadmap(
 
 /**
  * IMPORTANT :
- * Le propriétaire métier est le COMPTE qui a créé la feuille,
+ * Pour une feuille personnelle, le propriétaire est le COMPTE créateur,
  * pas seulement la fiche Agent.
  *
  * Un même Agent peut être lié à plusieurs comptes ; comparer agentId
@@ -324,6 +325,17 @@ export function isRoadmapCreator(
     actor.userId,
     roadmap.createdByUserId,
   );
+}
+
+/** A delegated roadmap keeps the originating account for audit and draft editing.
+ * Only its assigned service manager performs the objectives. Legacy records
+ * continue to belong to the original creator. */
+export function isRoadmapOwner(actor: RoadmapActor, roadmap: RoadmapDocument): boolean {
+  if (!roadmap.assignedToUserId) return isRoadmapCreator(actor, roadmap);
+  return actor.role === "SERVICE_MANAGER" &&
+    sameId(actor.userId, roadmap.assignedToUserId) &&
+    sameId(actor.directionId, roadmap.directionId) &&
+    sameId(actor.serviceId, roadmap.serviceId);
 }
 
 export function canEditRoadmap(
@@ -351,7 +363,7 @@ export function assertCanManageRoadmap(
 
   if (!isRoadmapCreator(actor, roadmap)) {
     throw new AppError(
-      "Seul le compte propriétaire peut rédiger, modifier ou soumettre sa propre feuille de route.",
+      "Seul le compte auteur peut modifier ou soumettre ce brouillon.",
       403,
       "ROADMAP_CREATOR_WRITE_ONLY",
     );
@@ -400,7 +412,7 @@ function isImmediateReviewer(
   actor: RoadmapActor,
   roadmap: RoadmapDocument,
 ): boolean {
-  if (isRoadmapCreator(actor, roadmap)) {
+  if (isRoadmapOwner(actor, roadmap)) {
     return false;
   }
 
@@ -455,7 +467,7 @@ export function getActorApprovalType(
   actor: RoadmapActor,
   roadmap: RoadmapDocument,
 ): RoadmapApprovalType {
-  if (isRoadmapCreator(actor, roadmap)) {
+  if (isRoadmapOwner(actor, roadmap)) {
     throw new AppError(
       "Vous ne pouvez pas valider votre propre feuille de route.",
       403,
@@ -546,8 +558,8 @@ export function assertCanReviewRoadmap(
 }
 
 /**
- * Dépôt / modification KPI :
- * le propriétaire créateur uniquement.
+ * Dépôt / modification KPI : le compte bénéficiaire exclusivement.
+ * Pour une feuille personnelle, le bénéficiaire reste le créateur.
  *
  * Aucun RH, Admin ou responsable hiérarchique ne peut modifier
  * la réalisation d'une autre personne.
@@ -557,7 +569,7 @@ export function canSubmitRoadmapKpi(
   roadmap: RoadmapDocument,
 ): boolean {
   return (
-    isRoadmapCreator(actor, roadmap) &&
+    isRoadmapOwner(actor, roadmap) &&
     roadmap.status === "APPROVED"
   );
 }

@@ -108,6 +108,10 @@ export type Roadmap = {
   directionId: string;
   serviceId: string | null;
   ownerRole: UserRole;
+  assignedToUserId?: string;
+  assignedToName?: string;
+  assignedServiceName?: string;
+  assignedDirectionName?: string;
   calendarYear: number;
   reference: string;
   title: string;

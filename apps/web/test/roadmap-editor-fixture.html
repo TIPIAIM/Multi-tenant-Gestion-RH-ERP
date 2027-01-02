@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Roadmap editor fixture</title></head>
+<body><div id="root"></div><script type="module">
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
+import RoadmapEditorModal from "../src/pages/roadmaps/RoadmapEditorModal.tsx";
+import "../src/styles/global.css";
+import "../src/styles/ui-system.css";
+import "../src/styles/tenant-appearance.css";
+import "../src/styles/design-system.css";
+import "../src/styles/compact-workspace.css";
+import "../src/pages/roadmaps/roadmaps-page.css";
+import "../src/pages/roadmaps/roadmaps-ui.css";
+import "../src/pages/roadmaps/roadmap-editor.css";
+const saves = [];
+Object.assign(window, { roadmapTestSaves: saves });
+createRoot(document.getElementById("root")).render(createElement("main", {className:"dashboard-content roadmaps-page"},
+  createElement(RoadmapEditorModal, { isSubmitting:false, errorMessage:null, onClose(){}, async onSave(input, submit){saves.push({input,submit});} })));
+</script></body>
+</html>

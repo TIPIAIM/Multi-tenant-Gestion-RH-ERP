@@ -34,6 +34,8 @@ export interface Tenant {
   saasAccessRevision?: number;
   saasLicense?: SaasLicense;
   saasRevision?: number;
+  /** Logically deleted, unpaid self-registration (never a customer data purge). */
+  saasRegistrationDeletedAt?: Date;
   saasModuleAccess?: ModuleAccessOverrides;
   saasModuleRevision?: number;
 }

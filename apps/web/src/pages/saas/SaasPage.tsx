@@ -38,6 +38,8 @@ const SaasServiceBulletin = lazy(() => import("./SaasMaintenancePanel").then(mod
 
 type Run = (action: () => Promise<unknown>, message: string) => Promise<boolean>;
 const eventLabels: Record<string, string> = {
+  REGISTRATION_PURGED: "Inscription effacée définitivement",
+  REGISTRATION_DELETED: "Inscription supprimée",
   PLATFORM_COMPANY_ACCESS_CHANGED: "Accès de l'entreprise modifié", PLATFORM_USER_ACCESS_CHANGED: "Accès utilisateur modifié", CLIENT_ADMIN_PASSWORD_RESET: "Mot de passe administrateur réinitialisé", CONTRACT_FOLLOWUP_CHANGED: "Suivi contractuel mis à jour",
   MODULE_ACCESS_CHANGED: "Autorisation de module modifiée", LICENSE_TRIAL: "Essai ouvert", LICENSE_SUSPEND: "Licence suspendue", LICENSE_RESUME: "Licence réactivée",
   LICENSE_PLAN_CHANGED: "Offre modifiée par le propriétaire",
@@ -387,7 +389,43 @@ function OwnerVipManagement({ client, open, run, busy }: { client: ClientDetail;
   </section>;
 }
 
-function ClientContract({ client, plans, run, busy, owner }: { client: ClientDetail; plans: Plan[]; run: Run; busy: boolean; owner: boolean }) {
+function OwnerRegistrationDeletion({ client, busy, run }: { client: ClientDetail; busy: boolean; run: Run }) {
+  const [open, setOpen] = useState(false), [reason, setReason] = useState(""), [confirmed, setConfirmed] = useState(false);
+  const preview = client.registrationDeletion;
+  if (!preview) return null;
+  return <section className="saas-card saas-stack">
+    <div className="saas-section-heading"><h3><Trash2 size={16} aria-hidden="true" /> Inscription sans abonnement</h3>
+      {preview.allowed && <button type="button" className="saas-secondary saas-danger" aria-expanded={open} disabled={busy} onClick={() => { setOpen(value => !value); setConfirmed(false); }}><Trash2 size={15} aria-hidden="true" /> Supprimer l'inscription</button>}
+    </div>
+    {!preview.allowed ? <small>{preview.reason}</small> : open && <form className="saas-stack" onSubmit={async event => {
+      event.preventDefault(); if (!confirmed || reason.trim().length < 3 || busy) return;
+      if (await run(() => saasPost(`/platform/clients/${client.id}/delete-registration`, { revision: client.revision, reason: reason.trim(), confirmNoPayment: true }), "Inscription supprimée. L'accès est fermé et la trace est conservée dans les archives.")) { setOpen(false); setReason(""); setConfirmed(false); }
+    }}>
+      <small>L'entreprise ne pourra plus se connecter. L'inscription sera retirée de la liste courante et conservée dans les archives.{preview.pendingInvoices > 0 && ` ${preview.pendingInvoices} appel(s) de paiement non réglé(s) seront annulés.`}</small>
+      <label>Motif de la suppression<input required minLength={3} maxLength={250} value={reason} disabled={busy} onChange={event => setReason(event.target.value)} placeholder="Ex. inscription erronée ou non retenue" /></label>
+      <label className="saas-check"><input required type="checkbox" checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.target.checked)} /> Je confirme qu'aucun règlement n'a été reçu et que cette inscription doit être supprimée.</label>
+      <div className="saas-actions"><button type="button" className="saas-secondary" disabled={busy} onClick={() => { setOpen(false); setConfirmed(false); }}>Annuler</button><button type="submit" className="saas-secondary saas-danger" disabled={busy || !confirmed || reason.trim().length < 3}><Trash2 size={15} aria-hidden="true" /> Confirmer la suppression</button></div>
+    </form>}
+  </section>;
+}
+function OwnerRegistrationPurge({ client, busy, run, onPurged }: { client: ClientDetail; busy: boolean; run: Run; onPurged: () => void }) {
+  const [open, setOpen] = useState(false), [slug, setSlug] = useState(""), [confirmed, setConfirmed] = useState(false);
+  if (!client.canPurgeRegistration || !client.slug) return null;
+  const valid = confirmed && slug.trim() === client.slug;
+  return <div className="saas-stack">
+    {!open ? <div className="saas-actions"><button type="button" className="saas-secondary saas-danger" disabled={busy} onClick={() => setOpen(true)}><Trash2 size={16} aria-hidden="true" /> Supprimer définitivement</button></div> :
+      <form className="saas-stack" onSubmit={async event => {
+        event.preventDefault(); if (!valid || busy) return;
+        if (await run(() => saasPost(`/platform/clients/${client.id}/purge-registration`, { revision: client.revision, confirmationSlug: slug.trim(), confirmPermanent: true }), "Inscription effacée définitivement. Son identifiant est de nouveau disponible.")) onPurged();
+      }}>
+        <div className="saas-alert" role="alert"><CircleAlert size={18} aria-hidden="true" /><div><strong>Cette opération est irréversible.</strong><small>Le compte de l'entreprise, l'administrateur et les données d'inscription seront effacés de la base. Si un dossier métier, un paiement ou un fichier protégé est détecté, le serveur refusera l'opération.</small></div></div>
+        <label>Saisissez l'identifiant <strong>{client.slug}</strong> pour confirmer<input required value={slug} maxLength={100} autoComplete="off" spellCheck={false} placeholder={client.slug} disabled={busy} onChange={event => setSlug(event.target.value)} /></label>
+        <label className="saas-check"><input type="checkbox" required checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.target.checked)} /> Je confirme l'effacement définitif de cette inscription, sans restauration possible depuis les archives.</label>
+        <div className="saas-actions"><button type="button" className="saas-secondary" disabled={busy} onClick={() => { setOpen(false); setSlug(""); setConfirmed(false); }}>Annuler</button><button type="submit" className="saas-secondary saas-danger" disabled={busy || !valid}><Trash2 size={16} aria-hidden="true" /> Effacer de la base de données</button></div>
+      </form>}
+  </div>;
+}
+function ClientContract({ client, plans, run, busy, owner, onPurged }: { client: ClientDetail; plans: Plan[]; run: Run; busy: boolean; owner: boolean; onPurged: () => void }) {
   const [planId, setPlanId] = useState("");
   const [months, setMonths] = useState(1);
   const [discount, setDiscount] = useState(0);
@@ -403,7 +441,17 @@ function ClientContract({ client, plans, run, busy, owner }: { client: ClientDet
   const amounts = plan && client.policy ? previewSubscription(plan.monthlyPriceGnf, months, client.policy, Boolean(client.firstEligible), discount) : null;
   const validDiscount = Boolean(amounts && (discount === 0 || discountReason.trim().length >= 3));
   const open = client.invoices.some(row => row.status === "PENDING" || row.status === "DECLARED");
+  if (client.registrationDeletedAt) {
+    const event = client.events.find(row => row.action === "REGISTRATION_DELETED");
+    return <section className="saas-card saas-stack"><div className="saas-section-heading"><h3><Trash2 size={16} aria-hidden="true" /> Inscription supprimée</h3><Status status="SUSPENDED" label="Archivée" /></div>
+      <strong>{client.legalName || client.name}</strong><small>Suppression le {dateLabel(client.registrationDeletedAt)} · Accès fermé</small>
+      {event && <><small>Motif : {String(event.details.reason ?? "")}</small><small>{Number(event.details.cancelledInvoices ?? 0)} appel(s) annulé(s) · {Number(event.details.revokedSessions ?? 0)} session(s) révoquée(s)</small></>}
+      <small>Inscription conservée à titre d'historique. Aucun nouvel abonnement ne peut être activé depuis cette fiche.</small>
+      {owner && <OwnerRegistrationPurge key={`${client.id}:${client.revision}`} client={client} busy={busy} run={run} onPurged={onPurged} />}
+    </section>;
+  }
   return <div className="saas-stack"><LicenseCards license={client.license} activeUsers={client.activeUsers} />
+    {owner && <OwnerRegistrationDeletion key={`${client.id}:${client.revision}`} client={client} busy={busy} run={run} />}
     {owner && <Suspense fallback={<p className="saas-muted" role="status">Chargement des accès.</p>}><SaasPlatformAccessPanel key={client.id} client={client} /></Suspense>}
     <details className="saas-card saas-disclosure"><summary>Identification de l'entreprise</summary><dl className="saas-price-breakdown">
       <div><dt>Dénomination</dt><dd>{client.legalName || client.name}</dd></div>
@@ -485,19 +533,20 @@ function Clients({ plans, run, busy, userKey, owner, initialFollowup = "all", in
     <form className="saas-search" role="search" aria-label="Recherche des entreprises" onSubmit={e => { e.preventDefault(); setQuery(search); setPage(1); }}><div className="saas-search-field"><Search size={16} aria-hidden="true" /><input aria-label="Rechercher une entreprise" value={search} onChange={e => setSearch(e.target.value)} placeholder="Entreprise ou identifiant" />{(search || query) && <IconAction icon={X} label="Effacer la recherche" onClick={() => { setSearch(""); setQuery(""); setPage(1); }} />}</div><IconAction icon={Search} label="Rechercher" type="submit" /></form>
     <label className="saas-followup-filter">Suivi commercial<select value={followup} onChange={e => { setFollowup(e.target.value as Followup); setPage(1); setSelected(null); }}>
       <option value="all">Toutes les entreprises</option>
+      {owner && <option value="deleted_registrations">Inscriptions supprimées</option>}
       <optgroup label="États des licences"><option value="active">Abonnement actif</option><option value="trial">Essai actif</option><option value="awaiting">En attente de souscription</option><option value="vip">Toutes les entreprises VIP</option><option value="vip_active">VIP actifs</option><option value="vip_paused">VIP en pause</option><option value="suspended">Licences suspendues</option><option value="grace">Délai de grâce</option><option value="expired_blocked">Licences expirées</option></optgroup>
       <optgroup label="Échéances et règlements"><option value="renewal">Échéances à 30 jours</option><option value="renewal_urgent">Échéances dans les 24 h</option><option value="expired">Échéances dépassées</option><option value="pending">Appels à régler</option><option value="declared">Paiements à vérifier</option></optgroup>
     </select></label>
     {clients.isLoading && <p className="saas-muted">Chargement…</p>}{clients.isError && <p role="alert">Impossible de charger la liste.</p>}
     <div className="saas-client-list">{clients.data?.items.map(client => <button type="button" key={client.id} disabled={!client.manageable} aria-pressed={selected === client.id} onClick={event => { selectedButton.current = event.currentTarget; setSelected(client.id); }} className={`saas-client-row ${selected === client.id ? "is-selected" : ""}`}>
-      <div className="saas-client-icon"><Building2 size={16} aria-hidden="true" /></div><div className="saas-client-copy"><strong>{client.name}</strong><small>{client.slug} · {client.activeUsers} comptes</small><Status status={client.license.status} label={client.manageable ? licenseDisplayLabel(client.license) : "Propriétaire · protégé"} />{client.platformBlocked && <small className="saas-badge saas-badge--suspended"><LockKeyhole size={12} aria-hidden="true" /> Accès plateforme bloqué</small>}{client.manageable && client.license.reminder && <small className="saas-reminder"><CalendarClock size={13} aria-hidden="true" />{client.license.reminder.days > 0 ? `Échéance dans ${client.license.reminder.days} j` : "Échéance dépassée"}</small>}</div><ChevronRight className="saas-client-chevron" size={16} aria-hidden="true" />
+      <div className="saas-client-icon"><Building2 size={16} aria-hidden="true" /></div><div className="saas-client-copy"><strong>{client.name}</strong><small>{client.slug} · {client.activeUsers} comptes</small><Status status={client.registrationDeletedAt ? "SUSPENDED" : client.license.status} label={client.registrationDeletedAt ? "Inscription supprimée" : client.manageable ? licenseDisplayLabel(client.license) : "Propriétaire · protégé"} />{client.platformBlocked && !client.registrationDeletedAt && <small className="saas-badge saas-badge--suspended"><LockKeyhole size={12} aria-hidden="true" /> Accès plateforme bloqué</small>}{client.manageable && !client.registrationDeletedAt && client.license.reminder && <small className="saas-reminder"><CalendarClock size={13} aria-hidden="true" />{client.license.reminder.days > 0 ? `Échéance dans ${client.license.reminder.days} j` : "Échéance dépassée"}</small>}</div><ChevronRight className="saas-client-chevron" size={16} aria-hidden="true" />
     </button>)}</div>
     {clients.data && clients.data.items.length === 0 && <p className="saas-empty">Aucune entreprise trouvée.</p>}
     {clients.data && <div className="saas-pagination"><small>Page {page} / {Math.max(1, Math.ceil(clients.data.total / clients.data.limit))}</small><div className="saas-actions"><IconAction icon={ChevronLeft} label="Page précédente" disabled={page <= 1} onClick={() => setPage(p => p - 1)} /><IconAction icon={ChevronRight} label="Page suivante" disabled={page * clients.data.limit >= clients.data.total} onClick={() => setPage(p => p + 1)} /></div></div>}
   </section><section className="saas-client-detail">{!selected ? <div className="saas-card saas-empty"><Building2 size={24} /><p>Sélectionnez une entreprise pour gérer son contrat.</p></div> : <>
     <div className="saas-card saas-section-heading saas-client-heading"><div className="saas-client-heading-title"><IconAction icon={ArrowLeft} label="Retour aux entreprises" onClick={() => setSelected(null)} /><h2 ref={detailHeading} tabIndex={-1}>{detail.data?.name ?? "Entreprise sélectionnée"}</h2></div></div>
     {detail.isLoading && <p>Chargement…</p>}{detail.isError && <p role="alert">Impossible de charger cette entreprise.</p>}
-    {detail.data && <ClientContract key={detail.data.id} client={detail.data} plans={plans} run={run} busy={busy} owner={owner} />}
+    {detail.data && <ClientContract key={detail.data.id} client={detail.data} plans={plans} run={run} busy={busy} owner={owner} onPurged={() => { setSelected(null); setPage(1); }} />}
   </>}</section></div>;
 }
 
