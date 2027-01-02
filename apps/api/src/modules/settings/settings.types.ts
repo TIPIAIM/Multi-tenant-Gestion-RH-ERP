@@ -199,6 +199,8 @@ export type DocumentSettings = {
 };
 
 export type NotificationSettings = {
+  roadmapReminderEnabled: boolean; deadlineReminderHours: number[];
+  escalationServiceHours: number; escalationDirectionHours: number; escalationHrHours: number; escalationRepeatDays: number;
   trainingPopupEnabled: boolean; recruitmentPopupEnabled: boolean;
   enabled: boolean;
   inAppEnabled: boolean;

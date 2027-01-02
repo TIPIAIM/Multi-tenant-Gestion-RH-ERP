@@ -1,3 +1,7 @@
+import { Link } from "react-router-dom";
+import { useTenantSettings } from "../../features/settings/settings.context";
+import { useSaasAccount } from "../../features/saas/saas-api";
+import { canOpenPeriodicReport } from "../../features/dashboard/periodic-report";
 import { dashboardFilter, isDashboardLink } from "../../features/dashboard/dashboard-links";
 import { useNoticeLocation } from "../../features/notifications/use-notice-location";
 import DownloadControl from "../../components/DownloadControl";
@@ -92,6 +96,9 @@ function currentYear(): string {
 export default function ReportsPage() {
   const viewTriggerRef = useRef<HTMLButtonElement | null>(null);
   const { user } = useAuth();
+  const tenantSettings = useTenantSettings();
+  const saasAccount = useSaasAccount();
+  const showPeriodicReport = Boolean(user && !tenantSettings.isLoading && !tenantSettings.isError && !saasAccount.isPending && !saasAccount.isError && canOpenPeriodicReport(user.role, tenantSettings.settings?.featureFlags, saasAccount.data?.modules));
   const queryClient = useQueryClient();
   const role = user?.role ?? "";
   const roleCanCreate = [
@@ -332,6 +339,9 @@ export default function ReportsPage() {
           </h2>
         </div>
         <div className="reports-hero-actions">
+          {showPeriodicReport && <Link to="/dashboard?view=periodic" className="report-secondary-button report-periodic-link" title="Rapports périodiques de performances">
+            <BarChart3 size={18} aria-hidden="true"/> Périodiques
+          </Link>}
           <button
             className="report-secondary-button"
             type="button"

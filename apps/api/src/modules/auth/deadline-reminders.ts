@@ -8,7 +8,7 @@ import { buildDefaultTenantSettings } from "../settings/settings.defaults.js";
 import { isModuleAllowed } from "../saas/saas-module-access.policy.js";
 import { hasPermission } from "./permissions.js";
 import { isModuleEnabled } from "./workspace-notice-policy.js";
-import { HOUR_MS, personalRoadmapDeadlineFilter, personalTaskDeadlineFilter, selectDeadlineReminders, type DeadlineCandidate } from "./deadline-reminder-policy.js";
+import { HOUR_MS, normalizeReminderHours, personalRoadmapDeadlineFilter, personalTaskDeadlineFilter, selectDeadlineReminders, type DeadlineCandidate } from "./deadline-reminder-policy.js";
 
 const readSchema = new Schema({
   tenantId: { type: Schema.Types.ObjectId, required: true },
@@ -18,7 +18,7 @@ const readSchema = new Schema({
 });
 readSchema.index({ tenantId: 1, userId: 1, key: 1 }, { unique: true });
 readSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-const DeadlineRead = mongoose.model("DeadlineReminderRead", readSchema);
+export const DeadlineRead = mongoose.model("DeadlineReminderRead", readSchema);
 
 export async function ensureDeadlineReminderIndexes() {
   await DeadlineRead.createIndexes();
@@ -26,18 +26,22 @@ export async function ensureDeadlineReminderIndexes() {
   await TaskModel.collection.createIndex({ tenantId: 1, assignedToAgentId: 1, status: 1, dueDate: 1 });
   await RoadmapModel.collection.createIndex({ tenantId: 1, createdByUserId: 1, status: 1 });
   await RoadmapModel.collection.createIndex({ tenantId: 1, assignedToUserId: 1, status: 1 });
+  // Retard filters start with tenant/status and constrain a single deadline.
+  await TaskModel.collection.createIndex({ tenantId: 1, status: 1, dueDate: 1 });
+  await RoadmapModel.collection.createIndex({ tenantId: 1, status: 1, "items.status": 1, "items.dueDate": 1 });
 }
 
 export async function getPersonalDeadlineReminders(tenant: TenantDocument, userId: string, now = Date.now()) {
   const settings = await resolveTenantSettings({ tenantId: tenant._id }) ?? buildDefaultTenantSettings();
   if (!settings.notifications.enabled || !settings.notifications.inAppEnabled) return [];
-  const taskModule = isModuleAllowed("tasks", tenant.saasModuleAccess) && isModuleEnabled("tasks", settings);
-  const roadmapModule = isModuleAllowed("roadmaps", tenant.saasModuleAccess) && isModuleEnabled("roadmaps", settings);
+  const taskModule = settings.notifications.taskReminderEnabled && isModuleAllowed("tasks", tenant.saasModuleAccess) && isModuleEnabled("tasks", settings);
+  const roadmapModule = settings.notifications.roadmapReminderEnabled && isModuleAllowed("roadmaps", tenant.saasModuleAccess) && isModuleEnabled("roadmaps", settings);
   if (!taskModule && !roadmapModule) return [];
   const actor = await resolveRoadmapActor(tenant, userId);
   const tasks = taskModule && hasPermission(actor.role, "TASK_VIEW") ? personalTaskDeadlineFilter(actor) : null;
   const roadmaps = roadmapModule && hasPermission(actor.role, "ROADMAP_VIEW") ? personalRoadmapDeadlineFilter(actor) : null;
-  const from = new Date(now), to = new Date(now + 48 * HOUR_MS);
+  const thresholds = normalizeReminderHours(settings.notifications.deadlineReminderHours);
+  const from = new Date(now), to = new Date(now + Math.max(...thresholds) * HOUR_MS);
   // Roadmap due dates are YYYY-MM-DD (UTC midnight, like the task date fields).
   const firstDay = from.toISOString().slice(0, 10);
   const lastDay = to.toISOString().slice(0, 10);
@@ -58,7 +62,7 @@ export async function getPersonalDeadlineReminders(tenant: TenantDocument, userI
       candidates.push({ kind: "roadmap", resourceId: String(roadmap._id), itemId: String(item._id), title: item.title, reference: roadmap.reference, dueDate: item.dueDate });
     }
   }
-  const reminders = selectDeadlineReminders(candidates, now);
+  const reminders = selectDeadlineReminders(candidates, now, new Set(), thresholds);
   if (!reminders.length) return [];
   const dismissed = await DeadlineRead.find({ tenantId: tenant._id, userId: actor.userId, expiresAt: { $gt: from }, key: { $in: reminders.map(item => item.key) } }).select("key -_id").lean().exec();
   const hidden = new Set(dismissed.map(item => item.key));

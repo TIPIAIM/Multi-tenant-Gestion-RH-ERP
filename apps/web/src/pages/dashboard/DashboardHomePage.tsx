@@ -1,3 +1,5 @@
+import PeriodicReportPanel from "./PeriodicReportPanel";
+import { canOpenPeriodicReport } from "../../features/dashboard/periodic-report";
 import KpiTrackingPanel from "./KpiTrackingPanel";
 import DashboardPerformancePanel from "./DashboardPerformancePanel";
 import { useAuth } from "../../features/auth/auth.context";
@@ -160,8 +162,8 @@ export default function DashboardHomePage() {
   const account = useSaasAccount();
   const [dashboardParams, setDashboardParams] = useSearchParams();
   const requestedView = dashboardParams.get("view");
-  const view = requestedView === "kpi" || requestedView === "general" ? requestedView : "performance";
-  const setView = (next: "performance" | "general" | "kpi") => {
+  const view = requestedView === "kpi" || requestedView === "general" || requestedView === "periodic" ? requestedView : "performance";
+  const setView = (next: "performance" | "general" | "kpi" | "periodic") => {
     const params = new URLSearchParams(dashboardParams);
     if (next === "performance") params.delete("view");
     else params.set("view", next);
@@ -174,13 +176,15 @@ export default function DashboardHomePage() {
   if (settings.isLoading || account.isPending) return <p className="db-status" role="status">Préparation du tableau de bord…</p>;
   if (!permitted.length || settings.isError || account.isError) return <DashboardGeneralPage/>;
   const allowTasks = permitted.includes("tasks"), allowRoadmaps = permitted.includes("roadmaps");
-  const activeView = view === "kpi" && !allowTasks && !allowRoadmaps ? "performance" : view;
+  const allowReports = Boolean(user && canOpenPeriodicReport(user.role, flags, account.data?.modules));
+  const activeView = (view === "kpi" && !allowTasks && !allowRoadmaps || view === "periodic" && !allowReports) ? "performance" : view;
   return <>
     <nav className="dashboard-view-switch" aria-label="Vues du tableau de bord">
       <button type="button" aria-pressed={activeView === "performance"} onClick={() => setView("performance")}><Activity size={17} aria-hidden="true"/> Performances</button>
       {(allowTasks || allowRoadmaps) && <button type="button" aria-pressed={activeView === "kpi"} onClick={() => setView("kpi")}><Target size={17} aria-hidden="true"/> Suivi des KPI</button>}
+      {allowReports && <button type="button" aria-pressed={activeView === "periodic"} onClick={() => setView("periodic")}><FileBarChart2 size={17} aria-hidden="true"/> Rapports périodiques</button>}
       <button type="button" aria-pressed={activeView === "general"} onClick={() => setView("general")}><LayoutDashboard size={17} aria-hidden="true"/> Vue générale</button>
     </nav>
-    {activeView === "performance" ? <DashboardPerformancePanel accessKey={permitted.join(":")}/> : activeView === "kpi" ? <KpiTrackingPanel allowTasks={allowTasks} allowRoadmaps={allowRoadmaps}/> : <DashboardGeneralPage/>}
+    {activeView === "performance" ? <DashboardPerformancePanel accessKey={permitted.join(":")}/> : activeView === "kpi" ? <KpiTrackingPanel allowTasks={allowTasks} allowRoadmaps={allowRoadmaps}/> : activeView === "periodic" ? <PeriodicReportPanel accessKey={permitted.join(":") + ":reports"}/> : <DashboardGeneralPage/>}
   </>;
 }

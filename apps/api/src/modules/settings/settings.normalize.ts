@@ -12,6 +12,14 @@ export function normalizeTenantSettings(
     {},
     defaults.notifications,
     {
+      roadmapReminderEnabled: fallback?.notifications.roadmapReminderEnabled ?? defaults.notifications.roadmapReminderEnabled,
+      deadlineReminderHours: fallback?.notifications.deadlineReminderHours ?? defaults.notifications.deadlineReminderHours,
+      escalationServiceHours: fallback?.notifications.escalationServiceHours ?? defaults.notifications.escalationServiceHours,
+      escalationDirectionHours: fallback?.notifications.escalationDirectionHours ?? defaults.notifications.escalationDirectionHours,
+      escalationHrHours: fallback?.notifications.escalationHrHours ?? defaults.notifications.escalationHrHours,
+      escalationRepeatDays: fallback?.notifications.escalationRepeatDays ?? defaults.notifications.escalationRepeatDays,
+    },
+    {
       trainingPopupEnabled:
         fallback?.notifications.trainingPopupEnabled ??
         defaults.notifications.trainingPopupEnabled,

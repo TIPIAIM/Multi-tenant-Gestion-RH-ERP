@@ -1,4 +1,6 @@
 import type { Types } from "mongoose";
+import { AppError } from "../../core/errors/app-error.js";
+import type { PerformancePeriod } from "./periodic-report.policy.js";
 import type { TenantDocument } from "../tenants/tenant.types.js";
 import { resolveRoadmapActor } from "../roadmaps/roadmap.access.js";
 import { TaskModel } from "../tasks/task.models.js";
@@ -17,11 +19,14 @@ type WorkFacet = { groups: WorkGroup[]; overdue: DueItem[]; upcoming: DueItem[] 
 const emptyFacet = (): WorkFacet => ({ groups: [], overdue: [], upcoming: [] });
 const MAX_QUERY_MS = 7000;
 
-export async function getDashboardPerformance(tenant: TenantDocument, userId: string, now = new Date()) {
+export async function getDashboardPerformance(tenant: TenantDocument, userId: string, now = new Date(), period?: PerformancePeriod) {
   const [actor, savedSettings] = await Promise.all([
     resolveRoadmapActor(tenant, userId), resolveTenantSettings({ tenantId: tenant._id }),
   ]);
   const settings = savedSettings ?? buildDefaultTenantSettings();
+  if (period && (!settings.featureFlags.reports || !isModuleAllowed("reports", tenant.saasModuleAccess) || !hasPermission(actor.role, "REPORT_VIEW"))) {
+    throw new AppError("Vous n’avez pas accès aux rapports de performances.", 403, "PERFORMANCE_REPORT_FORBIDDEN");
+  }
   const access = performanceScope(actor);
   const enabled = {
     tasks: settings.featureFlags.tasks && isModuleAllowed("tasks", tenant.saasModuleAccess) && hasPermission(actor.role, "TASK_VIEW"),
@@ -31,9 +36,9 @@ export async function getDashboardPerformance(tenant: TenantDocument, userId: st
   const scope = access.scope;
   const errors: (keyof typeof enabled)[] = [];
   const [taskResult, roadmapResult, evaluationResult] = await Promise.allSettled([
-    enabled.tasks && access.tasks ? TaskModel.aggregate<WorkFacet>(taskPerformancePipeline(tenant._id, access.tasks, scope, now)).option({ maxTimeMS: MAX_QUERY_MS }).exec() : Promise.resolve(null),
-    enabled.roadmaps && access.roadmaps ? RoadmapModel.aggregate<WorkFacet>(roadmapPerformancePipeline(tenant._id, access.roadmaps, scope, now)).option({ maxTimeMS: MAX_QUERY_MS }).exec() : Promise.resolve(null),
-    enabled.evaluations && access.evaluations ? EvaluationModel.aggregate<EvaluationGroup>(evaluationPerformancePipeline(tenant._id, access.evaluations, scope)).option({ maxTimeMS: MAX_QUERY_MS }).exec() : Promise.resolve(null),
+    enabled.tasks && access.tasks ? TaskModel.aggregate<WorkFacet>(taskPerformancePipeline(tenant._id, access.tasks, scope, now, period)).option({ maxTimeMS: MAX_QUERY_MS }).exec() : Promise.resolve(null),
+    enabled.roadmaps && access.roadmaps ? RoadmapModel.aggregate<WorkFacet>(roadmapPerformancePipeline(tenant._id, access.roadmaps, scope, now, period)).option({ maxTimeMS: MAX_QUERY_MS }).exec() : Promise.resolve(null),
+    enabled.evaluations && access.evaluations ? EvaluationModel.aggregate<EvaluationGroup>(evaluationPerformancePipeline(tenant._id, access.evaluations, scope, period)).option({ maxTimeMS: MAX_QUERY_MS }).exec() : Promise.resolve(null),
   ]);
   // Independent source failures must not turn into false zero scores.
   if (taskResult.status === "rejected") errors.push("tasks");

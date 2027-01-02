@@ -323,11 +323,11 @@ import {
                   {logoUrl ? <img src={logoUrl} alt={`Logo de ${organizationName}`} className="dashboard-tenant-logo" /> : <span className="dashboard-brand-name">RH</span>}
                 </div>
               </div>
-              <button className="dashboard-sidebar-toggle" aria-controls="dashboard-sidebar" aria-expanded={!isVisuallyCollapsed} aria-pressed={!isSidebarCollapsed} type="button" onClick={toggleSidebar}
+              {!isSidebarOpen && <button className="dashboard-sidebar-toggle" aria-controls="dashboard-sidebar" aria-expanded={!isVisuallyCollapsed} aria-pressed={!isSidebarCollapsed} type="button" onClick={toggleSidebar}
                 aria-label={isSidebarCollapsed ? isSidebarPreview ? "Garder la barre latérale ouverte" : "Déployer la barre latérale" : "Réduire la barre latérale"} data-tooltip={isSidebarCollapsed ? isSidebarPreview ? "Garder ouverte" : "Déployer" : "Réduire"} title={isSidebarCollapsed ? isSidebarPreview ? "Garder la barre latérale ouverte" : "Déployer la barre latérale" : "Réduire la barre latérale"}>
                 {isSidebarCollapsed ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}
-              </button>
-              <button
+              </button>}
+              {isSidebarOpen && <button
                 className="dashboard-sidebar-close"
                 type="button"
                 aria-label="Fermer le menu"
@@ -335,9 +335,9 @@ import {
                 onClick={closeMobileSidebar}
               >
                 <X size={20} />
-              </button>
+              </button>}
             </div>
-              <button className="dashboard-sidebar-search-launch" type="button" aria-label="Rechercher un module" aria-keyshortcuts="Alt+M" title="Rechercher un module (Alt+M)" data-tooltip="Rechercher un module" onClick={activateSidebarSearch}><Search size={17}/></button>
+              {isVisuallyCollapsed && !isSidebarOpen && <button className="dashboard-sidebar-search-launch" type="button" aria-label="Rechercher un module" aria-keyshortcuts="Alt+M" title="Rechercher un module (Alt+M)" data-tooltip="Rechercher un module" onClick={activateSidebarSearch}><Search size={17}/></button>}
               <form className="dashboard-sidebar-search" role="search" aria-label="Recherche des modules" onSubmit={event => { event.preventDefault(); openFirstModule(); }}>
                 <label htmlFor="sidebar-module-search"><Search size={16} aria-hidden="true"/></label>
                 <input id="sidebar-module-search" ref={searchInputRef} type="text" inputMode="search" autoComplete="off" spellCheck={false} maxLength={80} aria-label="Rechercher un module" aria-controls="dashboard-navigation" aria-keyshortcuts="Alt+M" placeholder="Rechercher un module" value={moduleQuery}
@@ -347,7 +347,7 @@ import {
                     if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); focusModule(event.key === "ArrowDown" ? 0 : visibleModules.length - 1); }
                     if (event.key === "Escape" && moduleQuery) { event.preventDefault(); event.stopPropagation(); setModuleQuery(""); }
                   }}/>
-                {moduleQuery ? <button type="button" aria-label="Effacer la recherche" title="Effacer" onClick={() => { setModuleQuery(""); searchInputRef.current?.focus(); }}><X size={15}/></button> : <kbd aria-hidden="true" title="Alt+M">Alt M</kbd>}
+                {moduleQuery ? <button type="button" aria-label="Effacer la recherche" title="Effacer" onClick={() => { setModuleQuery(""); searchInputRef.current?.focus(); }}><X size={15}/></button> : !isSidebarOpen && <kbd aria-hidden="true" title="Alt+M">Alt M</kbd>}
               </form>
             </div>
             <nav className="dashboard-navigation" ref={navigationRef} id="dashboard-navigation" aria-label="Modules disponibles" onKeyDown={event => {
@@ -514,7 +514,7 @@ import {
           <main id="main-content" tabIndex={-1} className="dashboard-content">
             <span className="communication-sr-only" role="status" aria-live="polite" aria-atomic="true">{notificationLabel}</span>
             {showNotificationPopups && <>
-              {publishedSettings && <DeadlineReminderModal tasks={tasksAllowed && publishedSettings.featureFlags.tasks} roadmaps={roadmapsAllowed && publishedSettings.featureFlags.roadmaps} />}
+              {publishedSettings && <DeadlineReminderModal tasks={tasksAllowed && publishedSettings.featureFlags.tasks} roadmaps={roadmapsAllowed && publishedSettings.featureFlags.roadmaps} taskReminders={publishedSettings.notifications.taskReminderEnabled !== false} roadmapReminders={publishedSettings.notifications.roadmapReminderEnabled !== false} escalations={publishedSettings.notifications.overdueEscalationEnabled !== false} settingsVersion={publishedSettings.activeVersion} />}
               {communicationsAllowed && <CommunicationMentionNotice />}
               {tasksAllowed && publishedSettings?.featureFlags.tasks !== false && <TaskNotificationToasts />}
               {roadmapsAllowed && <RoadmapNotificationToasts />}

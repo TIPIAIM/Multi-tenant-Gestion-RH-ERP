@@ -1,4 +1,5 @@
 import { Types, type PipelineStage } from "mongoose";
+import type { PerformancePeriod } from "./periodic-report.policy.js";
 import type { RoadmapActor } from "../roadmaps/roadmap.access.js";
 import { getRoadmapScopeFilter } from "../roadmaps/roadmap.access.js";
 import { getTaskScopeFilter } from "../tasks/task.access.js";
@@ -77,11 +78,11 @@ export function taskKpiEvidenceExpression(prefix: string) {
     { case: { $eq: [prefix + ".kind", "TEXT"] }, then: { $gt: [{ $strLenCP: { $trim: { input: { $ifNull: [prefix + ".resultText", ""] } } } }, 0] } },
   ], default: false } };
 }
-export function taskPerformancePipeline(tenantId: Types.ObjectId, filter: Record<string, unknown>, scope: PerformanceScope, now: Date): PipelineStage[] {
+export function taskPerformancePipeline(tenantId: Types.ObjectId, filter: Record<string, unknown>, scope: PerformanceScope, now: Date, period?: PerformancePeriod): PipelineStage[] {
   const required = { $filter: { input: { $ifNull: ["$kpis", []] }, as: "kpi", cond: { $eq: ["$$kpi.required", true] } } };
   const submitted = { $filter: { input: required, as: "kpi", cond: taskKpiEvidenceExpression("$$kpi") } };
   return [
-    { $match: { tenantId, ...filter, status: { $in: ["TODO", "IN_PROGRESS", "BLOCKED", "COMPLETED"] } } },
+    { $match: { tenantId, ...filter, status: { $in: ["TODO", "IN_PROGRESS", "BLOCKED", "COMPLETED"] }, ...(period ? { dueDate: { $gte: period.start, $lt: period.endExclusive } } : {}) } },
     { $project: { directionId: 1, serviceId: 1, assignedToAgentId: 1, title: 1, reference: 1,
       dueAt: { $ifNull: ["$dueDate", null] }, done: { $eq: ["$status", "COMPLETED"] }, blocked: { $eq: ["$status", "BLOCKED"] },
       kpiTotal: { $size: required }, kpiDone: { $size: submitted }, kpiPending: { $literal: 0 }, kpiDiscussion: { $literal: 0 } } },
@@ -89,9 +90,9 @@ export function taskPerformancePipeline(tenantId: Types.ObjectId, filter: Record
   ];
 }
 
-export function roadmapPerformancePipeline(tenantId: Types.ObjectId, filter: Record<string, unknown>, scope: PerformanceScope, now: Date): PipelineStage[] {
+export function roadmapPerformancePipeline(tenantId: Types.ObjectId, filter: Record<string, unknown>, scope: PerformanceScope, now: Date, period?: PerformancePeriod): PipelineStage[] {
   return [
-    { $match: { tenantId, ...filter, status: { $in: ["APPROVED", "CLOSED"] } } },
+    { $match: { tenantId, ...filter, status: { $in: ["APPROVED", "CLOSED"] }, ...(period ? { items: { $elemMatch: { dueDate: { $gte: period.start.toISOString().slice(0, 10), $lt: period.endExclusive.toISOString().slice(0, 10) } } } } : {}) } },
     { $unwind: "$items" },
     { $match: { "items.status": { $in: ["TODO", "DONE"] } } },
     { $project: { directionId: 1, serviceId: 1, agentId: 1, reference: 1, itemId: "$items._id", title: "$items.title",
@@ -100,13 +101,14 @@ export function roadmapPerformancePipeline(tenantId: Types.ObjectId, filter: Rec
       kpiDone: cond({ $eq: ["$items.reviewStatus", "VALIDATED"] }),
       kpiPending: cond({ $eq: ["$items.reviewStatus", "PENDING_REVIEW"] }),
       kpiDiscussion: cond({ $eq: ["$items.reviewStatus", "NEEDS_DISCUSSION"] }) } },
+    ...(period ? [{ $match: { dueAt: { $gte: period.start, $lt: period.endExclusive } } } as PipelineStage] : []),
     workFacet(scope, "$agentId", now, "roadmap"),
   ];
 }
 
-export function evaluationPerformancePipeline(tenantId: Types.ObjectId, filter: Record<string, unknown>, scope: PerformanceScope): PipelineStage[] {
+export function evaluationPerformancePipeline(tenantId: Types.ObjectId, filter: Record<string, unknown>, scope: PerformanceScope, period?: PerformancePeriod): PipelineStage[] {
   return [
-    { $match: { tenantId, ...filter, status: { $in: ["DRAFT", "SELF_REVIEWED", "MANAGER_REVIEWED", "HR_VALIDATED"] } } },
+    { $match: { tenantId, ...filter, status: { $in: ["DRAFT", "SELF_REVIEWED", "MANAGER_REVIEWED", "HR_VALIDATED"] }, ...(period ? { periodEndDate: { $gte: period.start, $lt: period.endExclusive } } : {}) } },
     { $group: { _id: groupId(scope, "$agentId"), total: { $sum: 1 }, validated: { $sum: cond({ $eq: ["$status", "HR_VALIDATED"] }) } } } as PipelineStage,
   ];
 }

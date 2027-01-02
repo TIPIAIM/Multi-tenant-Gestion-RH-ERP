@@ -50,3 +50,18 @@
 @media (prefers-reduced-motion: reduce) { .deadline-reminder { animation: none; } }
 @media print { .deadline-reminder { display: none !important; } }
 
+
+.deadline-reminder--digest { width:min(430px,calc(100vw - 40px)); }
+.deadline-reminder__digest-summary { padding:12px; margin:12px 0 8px; background:#f4f6f5; border-radius:6px 0 6px 0; font-size:.85rem; }
+.deadline-reminder__digest-counts { display:flex; gap:16px; flex-wrap:wrap; margin-top:8px; }
+.deadline-reminder__digest-counts span { display:inline-flex; align-items:center; gap:5px; color:#4d6258; font-size:.78rem; }
+.deadline-reminder__digest-list { display:grid; max-height: min(32dvh, 290px); overflow:auto; overscroll-behavior:contain; margin:0 0 12px; }
+.deadline-reminder__digest-item { display:grid; grid-template-columns:17px minmax(0,1fr) 15px; align-items:center; gap:10px; min-height:44px; padding:9px 5px; color:inherit; text-decoration:none; border-bottom:1px solid #edf0ee; }
+.deadline-reminder__digest-item:last-child { border:0; }
+.deadline-reminder__digest-item:hover { background:#f1f5f2; color:inherit; }
+.deadline-reminder__digest-item:focus-visible { outline-offset:-2px; }
+.deadline-reminder__digest-item span { min-width:0; display:grid; gap:3px; }
+.deadline-reminder__digest-item strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.82rem; line-height:1.35; }
+.deadline-reminder__digest-item small { font-size:.72rem; color:#607268; overflow-wrap:anywhere; }
+.deadline-reminder--digest .deadline-reminder__remaining { margin:0 0 10px; }
+@media(max-width:480px){ .deadline-reminder--digest{width:auto;max-height:min(75dvh,480px)} .deadline-reminder__digest-list{max-height:25dvh} }

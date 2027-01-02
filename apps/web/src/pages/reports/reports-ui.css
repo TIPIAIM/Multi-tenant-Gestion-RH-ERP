@@ -805,3 +805,17 @@
   :root:root :is(.reports-page,.report-modal,.report-drawer,.report-delete-modal) button:not([class*="backdrop"]) { min-width: 44px; min-height: 44px; }
   :root:root :is(.reports-page,.report-modal,.report-drawer) :is(input,select,textarea) { min-height: 44px; font-size: 16px; }
 }
+
+/* Keep the periodic performance reports visible as a labeled route, including on phones. */
+:root:root .reports-hero-actions .report-periodic-link {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 8px 12px; min-height: 44px; border-radius: var(--ui-radius,6px 0 6px 0);
+  text-decoration: none; white-space: nowrap;
+  color: var(--tenant-primary,#046242);
+  background: var(--tenant-surface,#fff);
+  border: 1px solid var(--tenant-border,#dce5e9);
+  font-size: var(--ui-font-label,.8125rem); font-weight: 650;
+}
+:root:root .reports-hero-actions .report-periodic-link:hover {
+  background: color-mix(in srgb,var(--tenant-primary,#046242) 7%,var(--tenant-surface,#fff));
+}

@@ -132,3 +132,33 @@
     transition: none;
   }
 }
+
+/* Drawer mobile: keep a single search field and a single close action.
+   Explicit scoping wins over the shared dialog/input theme. */
+@media screen and (max-width: 1023px) {
+  :root:root .dashboard-sidebar .dashboard-sidebar-content {
+    padding: 12px 12px 10px;
+  }
+  :root:root .dashboard-sidebar .dashboard-sidebar-top { gap: 10px; padding-bottom: 11px; }
+  :root:root .dashboard-sidebar .dashboard-sidebar-toolbar {
+    display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between;
+    min-height: 44px; gap: 8px;
+  }
+  :root:root .dashboard-sidebar :is(.dashboard-sidebar-toggle,.dashboard-sidebar-search-launch) { display: none; }
+  :root:root .dashboard-sidebar .dashboard-sidebar-close {
+    display: inline-grid; place-items: center; flex: 0 0 44px;
+    margin-left: auto; background: transparent; border: 0;
+  }
+  :root:root .dashboard-sidebar .dashboard-sidebar-close > svg { width: 20px; height: 20px; }
+  :root:root .dashboard-sidebar .dashboard-sidebar-search {
+    display: flex; gap: 8px; padding: 0 10px;
+    background: color-mix(in srgb,var(--sidebar-ink) 10%,transparent);
+    border: 1px solid var(--sidebar-line);
+  }
+  :root:root .dashboard-sidebar[role="dialog"] .dashboard-sidebar-search input#sidebar-module-search {
+    flex: 1 1 0; min-width: 0; width: 0; min-height: 42px;
+    background: transparent; color: var(--sidebar-ink); border: 0; box-shadow: none;
+    font-size: 16px; padding: 0; margin: 0;
+  }
+  :root:root .dashboard-sidebar .dashboard-sidebar-search input#sidebar-module-search::placeholder { color: var(--sidebar-ink); opacity: .78; }
+}

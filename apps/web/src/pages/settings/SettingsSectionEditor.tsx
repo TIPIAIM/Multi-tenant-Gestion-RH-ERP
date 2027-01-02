@@ -279,6 +279,10 @@ export default function SettingsSectionEditor({ section, settings, readOnly, onC
   if (section === "notifications") {
     const value = settings.notifications;
     const patch = (next: Partial<typeof value>) => updateSection("notifications", { ...value, ...next });
+    const thresholds = value.deadlineReminderHours ?? [48, 24];
+    const choices = [...new Set([168, 72, 48, 24, 12, 6, 1, ...thresholds])].sort((a,b) => b-a);
+    const remindersDisabled = disabled || !value.enabled || !value.inAppEnabled;
+    const escalationDisabled = remindersDisabled || !value.overdueEscalationEnabled;
     return <SectionShell title="Notifications et automatisations" description="Activez les canaux et les rappels de votre organisation.">
       <div className="settings-switch-grid">
         <Switch disabled={disabled} checked={value.enabled} onChange={(enabled) => patch({ enabled })} label="Moteur de notifications" />
@@ -288,11 +292,36 @@ export default function SettingsSectionEditor({ section, settings, readOnly, onC
         <Switch disabled={disabled} checked={value.emailEnabled} onChange={(emailEnabled) => patch({ emailEnabled })} label="Email" />
         <Switch disabled={disabled} checked={value.smsEnabled} onChange={(smsEnabled) => patch({ smsEnabled })} label="SMS" />
         <Switch disabled={disabled} checked={value.whatsappEnabled} onChange={(whatsappEnabled) => patch({ whatsappEnabled })} label="WhatsApp Business" />
-        <Switch disabled={disabled} checked={value.taskReminderEnabled} onChange={(taskReminderEnabled) => patch({ taskReminderEnabled })} label="Rappels de tâches" />
-        <Switch disabled={disabled} checked={value.overdueEscalationEnabled} onChange={(overdueEscalationEnabled) => patch({ overdueEscalationEnabled })} label="Escalade des retards" />
+        <Switch disabled={disabled} checked={value.taskReminderEnabled} onChange={(taskReminderEnabled) => patch({ taskReminderEnabled })} label="Rappels de tâches" description="Alerter le destinataire avant échéance." />
+        <Switch disabled={disabled} checked={value.roadmapReminderEnabled ?? true} onChange={roadmapReminderEnabled=>patch({roadmapReminderEnabled})} label="Rappels des objectifs" description="Alerter le responsable de chaque ligne de feuille de route." />
+        <Switch disabled={disabled} checked={value.overdueEscalationEnabled} onChange={(overdueEscalationEnabled) => patch({ overdueEscalationEnabled })} label="Relances hiérarchiques" description="Informer les responsables des retards dans leur périmètre." />
         <Switch disabled={disabled} checked={value.leavePendingReminderEnabled} onChange={(leavePendingReminderEnabled) => patch({ leavePendingReminderEnabled })} label="Congés en attente" />
         <Switch disabled={disabled} checked={value.attendanceMissingReminderEnabled} onChange={(attendanceMissingReminderEnabled) => patch({ attendanceMissingReminderEnabled })} label="Pointage manquant" />
       </div>
+      <fieldset className="settings-deadline-options" disabled={remindersDisabled}>
+        <legend>Rappels avant échéance</legend>
+        <p>Choisissez un ou plusieurs délais. Le rappel s'affiche à la session du destinataire.</p>
+        <div className="settings-deadline-thresholds">
+          {choices.map(hours => <button type="button" key={hours} aria-pressed={thresholds.includes(hours)}
+            disabled={remindersDisabled || (thresholds.includes(hours) ? thresholds.length === 1 : thresholds.length >= 7)}
+            onClick={() => patch({ deadlineReminderHours: (thresholds.includes(hours) ? thresholds.filter(h=>h!==hours) : [...thresholds,hours]).sort((a,b)=>b-a) })}>
+            {hours} h
+          </button>)}
+        </div>
+      </fieldset>
+      <fieldset className="settings-deadline-options" disabled={escalationDisabled}>
+        <legend>Relances après échéance</legend>
+        <p>Délais croissants, en heures de retard. Une seule synthèse par responsable et par période.</p>
+        <div className="settings-form-grid">
+          <Field label="Chef de service (h)"><input disabled={escalationDisabled} type="number" min={1} max={720} value={value.escalationServiceHours ?? 24} onChange={e=>patch({escalationServiceHours:Number(e.target.value)})}/></Field>
+          <Field label="Chef de département (h)"><input disabled={escalationDisabled} type="number" min={1} max={720} value={value.escalationDirectionHours ?? 72} onChange={e=>patch({escalationDirectionHours:Number(e.target.value)})}/></Field>
+          <Field label="RH / administrateur (h)"><input disabled={escalationDisabled} type="number" min={1} max={720} value={value.escalationHrHours ?? 168} onChange={e=>patch({escalationHrHours:Number(e.target.value)})}/></Field>
+          <Field label="Fréquence des relances"><select disabled={escalationDisabled} value={value.escalationRepeatDays ?? 1} onChange={e=>patch({escalationRepeatDays:Number(e.target.value)})}>
+            {Array.from({length:7},(_,i)=>i+1).map(days=><option key={days} value={days}>{days === 1 ? "Chaque jour" : "Tous les "+days+" jours"}</option>)}
+          </select></Field>
+        </div>
+        {((value.escalationServiceHours ?? 24) > (value.escalationDirectionHours ?? 72) || (value.escalationDirectionHours ?? 72) > (value.escalationHrHours ?? 168)) && <p role="alert" className="settings-deadline-error">Le délai du chef de service doit être inférieur ou égal à celui du département, puis à celui du RH.</p>}
+      </fieldset>
       <div className="settings-form-grid"><Field label="Rappel préparation rapport (jours)"><input disabled={disabled} type="number" value={value.reportPreparationReminderDays} onChange={(e) => patch({ reportPreparationReminderDays: Number(e.target.value) })} /></Field></div>
     </SectionShell>;
   }

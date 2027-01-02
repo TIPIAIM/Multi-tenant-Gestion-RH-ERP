@@ -159,6 +159,12 @@ test("repository uses server-side tenant, identity, status and dates; acknowledg
   const first = await getPersonalDeadlineReminders(tenant, String(userId), callTime);
   assert.equal(first.length, 2);
   assert.deepEqual(new Set(first.map(item => item.title)), new Set(["Tâche service A", "Objectif A"]));
+  settings.notifications.taskReminderEnabled = false;
+  assert.deepEqual((await getPersonalDeadlineReminders(tenant, String(userId), callTime)).map(item => item.kind), ["roadmap"]);
+  settings.notifications.taskReminderEnabled = true;
+  settings.notifications.roadmapReminderEnabled = false;
+  assert.deepEqual((await getPersonalDeadlineReminders(tenant, String(userId), callTime)).map(item => item.kind), ["task"]);
+  settings.notifications.roadmapReminderEnabled = true;
   const key = first.find(item => item.kind === "task")!.key;
   await acknowledgeDeadlineReminder(tenant, String(secondUser), key);
   assert.equal(reads.size, 0);
@@ -172,3 +178,22 @@ test("repository uses server-side tenant, identity, status and dates; acknowledg
   assert.deepEqual(await getPersonalDeadlineReminders(tenant, String(userId), callTime), []);
 });
 
+
+test("custom reminder times preserve threshold ordering and distinct acknowledgments", () => {
+  const thresholds = [72, 12, 6];
+  assert.equal(deadlineStage(task(73).dueDate, now, thresholds), null);
+  assert.equal(deadlineStage(task(72).dueDate, now, thresholds), 72);
+  assert.equal(deadlineStage(task(12).dueDate, now, thresholds), 12);
+  assert.equal(deadlineStage(task(6).dueDate, now, thresholds), 6);
+  const candidate = task(72);
+  const first = selectDeadlineReminders([candidate], now, new Set(), thresholds)[0]!;
+  assert.equal(first.stage, 72);
+  assert.ok(isDeadlineKey(first.key));
+  assert.equal(selectDeadlineReminders([candidate], now+HOUR_MS, new Set([first.key]), thresholds).length, 0);
+  const next = selectDeadlineReminders([candidate], now+60*HOUR_MS, new Set([first.key]), thresholds)[0]!;
+  assert.equal(next.stage, 12);
+  assert.notEqual(next.key, first.key);
+  assert.ok(isDeadlineKey(next.key));
+  assert.ok(isDeadlineKey(first.key.replace(/\|72$/, "|168")));
+  assert.equal(isDeadlineKey(first.key.replace(/\|72$/, "|169")), false);
+});

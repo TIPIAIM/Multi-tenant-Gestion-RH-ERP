@@ -133,10 +133,16 @@ const documentsSchema = z.object({
 const notificationsSchema = z.object({
   trainingPopupEnabled: z.boolean().default(true), recruitmentPopupEnabled: z.boolean().default(true),
   enabled: z.boolean(), inAppEnabled: z.boolean(), emailEnabled: z.boolean(), smsEnabled: z.boolean(), whatsappEnabled: z.boolean(),
+  roadmapReminderEnabled: z.boolean().default(true),
+  deadlineReminderHours: z.array(z.number().int().min(1).max(168)).min(1).max(7).refine(values => new Set(values).size === values.length, "Les délais doivent être distincts.").default([48, 24]),
+  escalationServiceHours: z.number().int().min(1).max(720).default(24),
+  escalationDirectionHours: z.number().int().min(1).max(720).default(72),
+  escalationHrHours: z.number().int().min(1).max(720).default(168),
+  escalationRepeatDays: z.number().int().min(1).max(7).default(1),
   taskReminderEnabled: z.boolean(), overdueEscalationEnabled: z.boolean(), leavePendingReminderEnabled: z.boolean(),
   attendanceMissingReminderEnabled: z.boolean(), documentExpiryReminderDays: z.array(z.number().int().min(1).max(3650)).max(20),
   reportPreparationReminderDays: z.number().int().min(0).max(365),
-});
+}).refine(value => value.escalationServiceHours <= value.escalationDirectionHours && value.escalationDirectionHours <= value.escalationHrHours, { message: "Les délais de relance doivent être croissants (service, direction, RH).", path: ["escalationDirectionHours"] });
 
 const securitySchema = z.object({
   sessionDurationMinutes: z.number().int().min(15).max(43200), maxLoginAttempts: z.number().int().min(1).max(50),

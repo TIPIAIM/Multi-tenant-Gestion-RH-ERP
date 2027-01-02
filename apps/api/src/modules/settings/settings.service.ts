@@ -151,7 +151,7 @@ export async function getPublicTenantSettings(tenant: TenantDocument) {
   return {
     training: active.training, recruitment: active.recruitment,
     attendance: { allowManualAttendance: active.attendance.allowManualAttendance },
-    notifications: {enabled:active.notifications.enabled,inAppEnabled:active.notifications.inAppEnabled,trainingPopupEnabled:active.notifications.trainingPopupEnabled,recruitmentPopupEnabled:active.notifications.recruitmentPopupEnabled},
+    notifications: {enabled:active.notifications.enabled,inAppEnabled:active.notifications.inAppEnabled,trainingPopupEnabled:active.notifications.trainingPopupEnabled,recruitmentPopupEnabled:active.notifications.recruitmentPopupEnabled, taskReminderEnabled:active.notifications.taskReminderEnabled, roadmapReminderEnabled:active.notifications.roadmapReminderEnabled, overdueEscalationEnabled:active.notifications.overdueEscalationEnabled},
     institution: active.institution,
     branding: active.branding,
     featureFlags: active.featureFlags,
@@ -177,7 +177,7 @@ export async function getAnonymousTenantAppearance(tenant: TenantDocument) {
   return {
     training: defaults.training,
     recruitment: defaults.recruitment,
-    notifications: { enabled: false, inAppEnabled: false, trainingPopupEnabled: false, recruitmentPopupEnabled: false },
+    notifications: { enabled: false, inAppEnabled: false, trainingPopupEnabled: false, recruitmentPopupEnabled: false, taskReminderEnabled: false, roadmapReminderEnabled: false, overdueEscalationEnabled: false },
     institution: {
       ...defaults.institution,
       legalName: published?.institution.legalName ?? tenant.legalName ?? tenant.name,

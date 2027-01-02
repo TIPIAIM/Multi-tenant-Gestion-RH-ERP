@@ -105,6 +105,8 @@ export type DocumentSettings = {
 };
 
 export type NotificationSettings = {
+  roadmapReminderEnabled: boolean; deadlineReminderHours: number[];
+  escalationServiceHours: number; escalationDirectionHours: number; escalationHrHours: number; escalationRepeatDays: number;
   trainingPopupEnabled: boolean; recruitmentPopupEnabled: boolean;
   enabled: boolean; inAppEnabled: boolean; emailEnabled: boolean; smsEnabled: boolean;
   whatsappEnabled: boolean; taskReminderEnabled: boolean; overdueEscalationEnabled: boolean;
@@ -173,7 +175,7 @@ export type SettingsRevisionList = {
 export type PublicTenantSettings = {
   attendance?: Pick<AttendanceSettings, "allowManualAttendance">;
   training: TrainingSettings; recruitment: RecruitmentSettings;
-  notifications: Pick<NotificationSettings,"enabled"|"inAppEnabled"|"trainingPopupEnabled"|"recruitmentPopupEnabled">;
+  notifications: Pick<NotificationSettings,"enabled"|"inAppEnabled"|"trainingPopupEnabled"|"recruitmentPopupEnabled"> & Partial<Pick<NotificationSettings,"taskReminderEnabled"|"roadmapReminderEnabled"|"overdueEscalationEnabled">>;
   institution: InstitutionSettings;
   branding: BrandingSettings;
   featureFlags: FeatureFlagSettings;

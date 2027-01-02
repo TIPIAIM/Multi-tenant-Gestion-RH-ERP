@@ -1,0 +1,43 @@
+.periodic-report-page .report-controls { gap: 10px; }
+.report-period-switch { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); }
+.report-period-switch button { min-width: 0; padding-inline: 5px; }
+.report-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.report-period-date,.report-exports { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.report-period-date > button { flex: 0 0 auto; }
+.report-period-date > label,.report-search { display: flex; align-items: center; gap: 7px; min-width: 0; border: 1px solid var(--perf-line); border-radius: var(--perf-radius); padding: 0 9px; min-height: 42px; color: var(--perf-muted); background: var(--perf-surface); }
+.report-period-date input,.report-search input { border: 0; background: transparent; color: var(--perf-ink); font: inherit; min-width: 0; width: 100%; padding: 8px 0; }
+.report-period-date input:focus,.report-search input:focus { outline: none; }
+.report-period-date label:focus-within,.report-search:focus-within { outline: 2px solid var(--perf-accent); }
+.report-period-date .performance-icon-link { width: 40px; height: 42px; }
+.report-exports .performance-filter { min-height: 42px; min-width: 82px; }
+.report-exports .report-export-pdf:not(:disabled) { color: var(--tenant-on-primary,#fff); background: var(--perf-primary); border-color: var(--perf-primary); }
+.report-exports button:disabled { cursor: not-allowed; opacity: .48; }
+.report-export-note { color: var(--perf-muted); }
+.report-date-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 0; }
+.report-date-banner span { display: flex; align-items: center; gap: 7px; font-weight: 650; }
+.report-date-banner small { color: var(--perf-muted); }
+.report-metrics { grid-template-columns: repeat(auto-fit,minmax(min(100%,165px),1fr)); }
+.report-metric progress { accent-color: var(--perf-primary); width: 100%; height: 6px; }
+.report-metric { gap: 7px; }
+.report-group-switch { flex: 0 1 260px !important; }
+.report-table-filters { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+.report-search { flex: 1 1 190px; max-width: 320px; }
+.report-search svg { flex: none; }
+.report-table tbody th { min-width: 120px; }
+.report-method { gap: 8px; font-size: var(--ui-font-label,.8125rem); color: var(--perf-muted); }
+.report-method summary { color: var(--perf-ink); font-weight: 650; cursor: pointer; }
+.report-method p { margin: 5px 0 0; line-height: 1.55; }
+@media(max-width:650px) {
+  .dashboard-view-switch { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .dashboard-view-switch button { min-width: 0; font-size: .78rem; white-space: normal; padding-inline: 5px; }
+  .report-period-switch button { font-size: .75rem; }
+  .report-period-date { flex: 1 1 100%; justify-content: space-between; }
+  .report-period-date label { flex: 1 1 120px; }
+  .report-period-date input,.report-search input { font-size: 16px; }
+  .report-current { width: auto; }
+  .report-exports { width: 100%; }
+  .report-exports button { flex: 1 1 0; width: auto; }
+  .report-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .report-group-switch { flex: 1 1 100% !important; }
+  .report-search { max-width: none; }
+}

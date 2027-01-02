@@ -1,3 +1,5 @@
+import { isEscalationKey } from "./performance-escalation.policy.js";
+import { acknowledgePerformanceEscalation, getPerformanceEscalation } from "./performance-escalations.js";
 import { isDeadlineKey } from "./deadline-reminder-policy.js";
 import { acknowledgeDeadlineReminder, ensureDeadlineReminderIndexes, getPersonalDeadlineReminders } from "./deadline-reminders.js";
 import { isModuleAllowed } from "../saas/saas-module-access.policy.js";
@@ -139,6 +141,17 @@ workspaceNoticeRouter.put("/deadlines/acknowledge", async (req, res) => {
   const key: unknown = req.body?.key;
   if (!isDeadlineKey(key)) return res.sendStatus(400);
   await acknowledgeDeadlineReminder(req.tenant!, req.auth!.userId, key);
+  return res.sendStatus(204);
+});
+workspaceNoticeRouter.get("/performance-escalations", async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const digest = await getPerformanceEscalation(req.tenant!, req.auth!.userId);
+  return res.json({ data: digest });
+});
+workspaceNoticeRouter.put("/performance-escalations/acknowledge", async (req, res) => {
+  const key: unknown = req.body?.key;
+  if (!isEscalationKey(key)) return res.sendStatus(400);
+  await acknowledgePerformanceEscalation(req.tenant!, req.auth!.userId, key);
   return res.sendStatus(204);
 });
 workspaceNoticeRouter.get("/", async (req, res) => {
