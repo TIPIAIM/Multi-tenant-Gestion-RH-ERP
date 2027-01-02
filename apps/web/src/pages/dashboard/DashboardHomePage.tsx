@@ -7,7 +7,7 @@ import { useTenantSettings } from "../../features/settings/settings.context";
 import { useSaasAccount } from "../../features/saas/saas-api";
 import { canAccessModulePath } from "../../config/navigation";
 import { isModuleAllowedForPath } from "../../features/saas/module-access";
-import { Activity, LayoutDashboard, Target } from "lucide-react";
+import DashboardViewSwitch from "./DashboardViewSwitch";
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -179,12 +179,7 @@ export default function DashboardHomePage() {
   const allowReports = Boolean(user && canOpenPeriodicReport(user.role, flags, account.data?.modules));
   const activeView = (view === "kpi" && !allowTasks && !allowRoadmaps || view === "periodic" && !allowReports) ? "performance" : view;
   return <>
-    <nav className="dashboard-view-switch" aria-label="Vues du tableau de bord">
-      <button type="button" aria-pressed={activeView === "performance"} onClick={() => setView("performance")}><Activity size={17} aria-hidden="true"/> Performances</button>
-      {(allowTasks || allowRoadmaps) && <button type="button" aria-pressed={activeView === "kpi"} onClick={() => setView("kpi")}><Target size={17} aria-hidden="true"/> Suivi des KPI</button>}
-      {allowReports && <button type="button" aria-pressed={activeView === "periodic"} onClick={() => setView("periodic")}><FileBarChart2 size={17} aria-hidden="true"/> Rapports périodiques</button>}
-      <button type="button" aria-pressed={activeView === "general"} onClick={() => setView("general")}><LayoutDashboard size={17} aria-hidden="true"/> Vue générale</button>
-    </nav>
+    <DashboardViewSwitch activeView={activeView} allowKpi={allowTasks || allowRoadmaps} allowReports={allowReports} onChange={setView}/>
     {activeView === "performance" ? <DashboardPerformancePanel accessKey={permitted.join(":")}/> : activeView === "kpi" ? <KpiTrackingPanel allowTasks={allowTasks} allowRoadmaps={allowRoadmaps}/> : activeView === "periodic" ? <PeriodicReportPanel accessKey={permitted.join(":") + ":reports"}/> : <DashboardGeneralPage/>}
   </>;
 }

@@ -1,13 +1,14 @@
 import { getPublishedModuleSettings } from "../settings/settings.module-runtime.js";
 import type { AttendanceSettings } from "../settings/settings.types.js";
 import { Types } from "mongoose";
-import { TaskModel } from "../tasks/task.models.js";
+import { loadEvaluationOperations } from "./evaluation-operational.service.js";
+import { kpiCoverage, objectiveSuggestion, percentage } from "./evaluation-operational.policy.js";
 import { AttendanceModel } from "../attendance/attendance.models.js";
-import { RoadmapModel } from "../roadmaps/roadmap.model.js";
+
 import { LeaveBalanceModel, LeaveRequestModel } from "../leaves/leave.model.js";
 import { AppError } from "../../core/errors/app-error.js";
 import { AgentModel } from "../agents/agent.model.js";
-import { UserModel } from "../users/user.model.js";
+
 import { OrganizationUnitModel } from "../organisation/organization.model.js";
 import type { TenantDocument } from "../tenants/tenant.types.js";
 import {
@@ -121,7 +122,7 @@ function escapeRegex(value: string): string {
 }
 
 function normalizeScore(value?: number): number | undefined {
-  if (value === undefined || Number.isNaN(value)) return undefined;
+  if (value == null || !Number.isFinite(value)) return undefined;
   return Math.max(0, Math.min(5, Number(value)));
 }
 
@@ -141,17 +142,6 @@ function scoreLabel(score: number): string {
   return "performance insuffisante nécessitant un accompagnement rapproché";
 }
 
-function getNumericValue(source: any, keys: string[], fallback = 0): number {
-  for (const key of keys) {
-    const value = source?.[key];
-    if (value !== undefined && value !== null && Number.isFinite(Number(value))) {
-      return Number(value);
-    }
-  }
-
-  return fallback;
-}
-
 function safeNumber(value: unknown, fallback = 0): number {
   const numericValue = Number(value);
   return Number.isFinite(numericValue) ? numericValue : fallback;
@@ -167,27 +157,6 @@ function getSafeArray<T = unknown>(value: T[] | undefined | null): T[] {
 
 function normalizeStatus(value?: unknown): string {
   return String(value ?? "").trim().toUpperCase();
-}
-
-function isCompletedStatus(value?: unknown): boolean {
-  return ["COMPLETED", "DONE", "FINISHED", "CLOSED", "VALIDATED", "APPROVED", "REALIZED", "REALISE", "REALISÉ"].includes(normalizeStatus(value));
-}
-
-function isBlockedStatus(value?: unknown): boolean {
-  return ["BLOCKED", "CANCELLED", "CANCELED", "SUSPENDED", "ON_HOLD"].includes(normalizeStatus(value));
-}
-
-function getProgressValue(source: any): number {
-  return clampIndex(getNumericValue(source, [
-    "progressPercentage",
-    "progressPercent",
-    "progress",
-    "completionRate",
-    "completionPercentage",
-    "realizationRate",
-    "realisationRate",
-    "globalProgress",
-  ], 0));
 }
 
 function startOfUtcDayForEvaluation(date: Date): Date {
@@ -314,289 +283,9 @@ function createEmptyLeaveBreakdown(): EvaluationLeaveBreakdownItem[] {
   }));
 }
 
-function collectRoadmapUnits(value: any, depth = 0): any[] {
-  if (!value || depth > 4) return [];
-
-  if (Array.isArray(value)) {
-    return value.flatMap((item) => collectRoadmapUnits(item, depth + 1));
-  }
-
-  if (typeof value !== "object") return [];
-
-  const units: any[] = [];
-  const hasOperationalShape =
-    value.status !== undefined ||
-    value.progress !== undefined ||
-    value.progressPercentage !== undefined ||
-    value.completionRate !== undefined ||
-    value.weight !== undefined ||
-    value.title !== undefined ||
-    value.label !== undefined ||
-    value.description !== undefined;
-
-  if (hasOperationalShape && depth > 0) units.push(value);
-
-  for (const key of ["activities", "actions", "milestones", "kpis", "keyResults", "objectives", "items", "quarters", "steps", "results"]) {
-    if (Array.isArray(value[key])) units.push(...collectRoadmapUnits(value[key], depth + 1));
-  }
-
-  return units;
-}
-
 function computePercentFromParts(done: number, total: number, fallback = 0): number {
   if (!total) return fallback;
   return clampIndex((done / total) * 100);
-}
-
-
-type RoadmapEvaluationCandidate = {
-  _id?: Types.ObjectId;
-  agentId?: Types.ObjectId | string | null;
-  createdByUserId?: Types.ObjectId | string | null;
-  calendarYear?: number;
-  reference?: string;
-  title?: string;
-  status?: string;
-  items?: Array<Record<string, any>>;
-  itemCount?: number;
-  completedItemCount?: number;
-  progressPercentage?: number;
-  updatedAt?: Date | string;
-  createdAt?: Date | string;
-};
-
-function dateTimeValue(value?: Date | string): number {
-  if (!value) return 0;
-  const date = value instanceof Date ? value : new Date(value);
-  return Number.isNaN(date.getTime()) ? 0 : date.getTime();
-}
-
-function roadmapCandidateScore(input: {
-  roadmap: RoadmapEvaluationCandidate;
-  agentId: Types.ObjectId;
-  evaluationYear: number;
-  periodStartDate: Date;
-  periodEndDate: Date;
-}): number {
-  const year = Number(input.roadmap.calendarYear ?? 0);
-  const periodYears = new Set([
-    input.evaluationYear,
-    input.periodStartDate.getUTCFullYear(),
-    input.periodEndDate.getUTCFullYear(),
-  ]);
-
-  let score = 0;
-
-  if (input.roadmap.agentId?.toString() === input.agentId.toString()) score += 10_000;
-  if (year === input.evaluationYear) score += 5_000;
-  else if (periodYears.has(year)) score += 3_000;
-
-  const status = normalizeStatus(input.roadmap.status);
-  if (["APPROVED", "CLOSED"].includes(status)) score += 400;
-  else if (["SUBMITTED", "PARTIALLY_APPROVED"].includes(status)) score += 250;
-  else if (["DRAFT", "RETURNED"].includes(status)) score += 120;
-
-  score += Math.min(999, Math.floor(dateTimeValue(input.roadmap.updatedAt ?? input.roadmap.createdAt) / 86_400_000) % 1000);
-
-  return score;
-}
-
-function readRoadmapStats(roadmap?: RoadmapEvaluationCandidate | null): {
-  roadmapProgress: number | undefined;
-  roadmapStatus: string | undefined;
-  roadmapTotalItems: number;
-  roadmapCompletedItems: number;
-  roadmapRemainingItems: number;
-  roadmapRemainingPercent: number | undefined;
-  roadmapReference?: string;
-  roadmapTitle?: string;
-} {
-  if (!roadmap) {
-    return {
-      roadmapProgress: undefined,
-      roadmapStatus: undefined,
-      roadmapTotalItems: 0,
-      roadmapCompletedItems: 0,
-      roadmapRemainingItems: 0,
-      roadmapRemainingPercent: undefined,
-    };
-  }
-
-  const items = Array.isArray(roadmap.items) ? roadmap.items : [];
-  const completedFromItems = items.filter((item) => normalizeStatus(item.status) === "DONE").length;
-
-  const nativeTotal = safeInteger(roadmap.itemCount, 0);
-  const nativeCompleted = safeInteger(roadmap.completedItemCount, 0);
-
-  const roadmapTotalItems = nativeTotal > 0 ? nativeTotal : items.length;
-  const roadmapCompletedItems = roadmapTotalItems > 0
-    ? Math.min(roadmapTotalItems, nativeCompleted > 0 ? nativeCompleted : completedFromItems)
-    : 0;
-
-  const computedProgress = computePercentFromParts(
-    roadmapCompletedItems,
-    roadmapTotalItems,
-    0,
-  );
-
-  const nativeProgress = clampIndex(safeNumber(roadmap.progressPercentage, Number.NaN));
-  const hasNativeProgress = Number.isFinite(Number(roadmap.progressPercentage));
-  const roadmapProgress = roadmapTotalItems > 0
-    ? (hasNativeProgress && nativeProgress > 0 ? nativeProgress : computedProgress)
-    : undefined;
-
-  const roadmapRemainingItems = Math.max(0, roadmapTotalItems - roadmapCompletedItems);
-  const roadmapRemainingPercent = roadmapProgress === undefined
-    ? undefined
-    : clampIndex(100 - roadmapProgress);
-
-  return {
-    roadmapProgress,
-    roadmapStatus: String(roadmap.status ?? ""),
-    roadmapTotalItems,
-    roadmapCompletedItems,
-    roadmapRemainingItems,
-    roadmapRemainingPercent,
-    roadmapReference: roadmap.reference,
-    roadmapTitle: roadmap.title,
-  };
-}
-
-async function findEvaluationRoadmap(input: {
-  tenant: TenantDocument;
-  agentId: Types.ObjectId;
-  periodStartDate: Date;
-  periodEndDate: Date;
-  evaluationYear: number;
-}): Promise<RoadmapEvaluationCandidate | null> {
-  const tenantId = input.tenant._id;
-
-  const agent = (await (AgentModel as any)
-    .findOne({
-      _id: input.agentId,
-      tenantId,
-    })
-    .select("_id userId email matricule firstName lastName")
-    .lean()
-    .exec()) as {
-      _id: Types.ObjectId;
-      userId?: Types.ObjectId | string | null;
-      email?: string | null;
-      matricule?: string | null;
-      firstName?: string | null;
-      lastName?: string | null;
-    } | null;
-
-  const relatedAgentOrClauses: Record<string, any>[] = [
-    { _id: input.agentId },
-  ];
-
-  const normalizedAgentEmail = agent?.email?.trim().toLowerCase();
-  const normalizedMatricule = agent?.matricule?.trim().toUpperCase();
-
-  if (normalizedAgentEmail) {
-    relatedAgentOrClauses.push({ email: normalizedAgentEmail });
-  }
-
-  if (normalizedMatricule) {
-    relatedAgentOrClauses.push({ matricule: normalizedMatricule });
-  }
-
-  const relatedAgents = (await (AgentModel as any)
-    .find({
-      tenantId,
-      $or: relatedAgentOrClauses,
-    })
-    .select("_id userId email matricule")
-    .lean()
-    .exec()) as Array<{
-      _id: Types.ObjectId;
-      userId?: Types.ObjectId | string | null;
-      email?: string | null;
-      matricule?: string | null;
-    }>;
-
-  const relatedAgentIds = [
-    ...new Map(
-      relatedAgents.map((item) => [item._id.toString(), item._id]),
-    ).values(),
-  ];
-
-  const relatedLegacyUserIds = relatedAgents
-    .map((item) => item.userId)
-    .filter(Boolean);
-
-  const relatedEmails = [
-    ...new Set(
-      relatedAgents
-        .map((item) => item.email?.trim().toLowerCase())
-        .filter(Boolean) as string[],
-    ),
-  ];
-
-  const linkedUserOrClauses: Record<string, any>[] = [
-    { agentId: { $in: relatedAgentIds.length ? relatedAgentIds : [input.agentId] } },
-  ];
-
-  if (relatedLegacyUserIds.length > 0) {
-    linkedUserOrClauses.push({ _id: { $in: relatedLegacyUserIds } });
-  }
-
-  if (relatedEmails.length > 0) {
-    linkedUserOrClauses.push({ email: { $in: relatedEmails } });
-  }
-
-  const linkedUsers = (await (UserModel as any)
-    .find({
-      tenantId,
-      $or: linkedUserOrClauses,
-    })
-    .select("_id")
-    .lean()
-    .exec()) as Array<{ _id: Types.ObjectId }>;
-
-  const linkedUserIds = linkedUsers.map((user) => user._id);
-
-  const orClauses: Record<string, any>[] = [
-    { agentId: { $in: relatedAgentIds.length ? relatedAgentIds : [input.agentId] } },
-  ];
-
-  if (linkedUserIds.length > 0) {
-    orClauses.push({ createdByUserId: { $in: linkedUserIds } });
-  }
-
-  const candidates = (await (RoadmapModel as any)
-    .find({
-      tenantId,
-      $or: orClauses,
-    })
-    .select(
-      "_id agentId createdByUserId calendarYear reference title status items itemCount completedItemCount progressPercentage updatedAt createdAt",
-    )
-    .sort({
-      calendarYear: -1,
-      updatedAt: -1,
-      createdAt: -1,
-    })
-    .lean()
-    .exec()) as RoadmapEvaluationCandidate[];
-
-  if (candidates.length === 0) {
-    return null;
-  }
-
-  return candidates
-    .map((roadmap) => ({
-      roadmap,
-      score: roadmapCandidateScore({
-        roadmap,
-        agentId: input.agentId,
-        evaluationYear: input.evaluationYear,
-        periodStartDate: input.periodStartDate,
-        periodEndDate: input.periodEndDate,
-      }),
-    }))
-    .sort((first, second) => second.score - first.score)[0]?.roadmap ?? null;
 }
 
 function decisionLabel(value?: string): string {
@@ -624,20 +313,17 @@ function scoreForCriterion(criteria: EvaluationCriterion[], key: EvaluationCrite
 }
 
 function computeFinalScore(criteria: EvaluationCriterion[]): number {
-  const totalWeight = criteria.reduce((sum, criterion) => sum + criterion.weight, 0) || 100;
-  const weighted = criteria.reduce((sum, criterion) => {
-    const score =
-      normalizeScore(criterion.hrScore) ??
-      normalizeScore(criterion.managerScore) ??
-      normalizeScore(criterion.selfScore) ??
-      normalizeScore(criterion.systemSuggestedScore) ??
-      0;
-
+  let totalWeight = 0;
+  let weighted = 0;
+  for (const criterion of criteria) {
+    const score = normalizeScore(criterion.hrScore) ?? normalizeScore(criterion.managerScore) ??
+      normalizeScore(criterion.selfScore) ?? normalizeScore(criterion.systemSuggestedScore);
     criterion.finalScore = score;
-    return sum + (score / 5) * criterion.weight;
-  }, 0);
-
-  return Math.round((weighted / totalWeight) * 100);
+    if (score === undefined) continue;
+    totalWeight += criterion.weight;
+    weighted += score / 5 * criterion.weight;
+  }
+  return totalWeight ? Math.round(weighted / totalWeight * 100) : 0;
 }
 
 function formatNarrativeNumber(
@@ -830,6 +516,8 @@ function buildEvaluationIntelligence(
   ) {
     recommendedDecision = "NO_DECISION";
   }
+
+  if (!taskDataAvailable && !roadmapDataAvailable && !evaluation.managerReview && !evaluation.hrValidation) recommendedDecision = "NO_DECISION";
 
   const taskInterpretation = !taskDataAvailable
     ? "Aucune tâche exploitable n’est disponible ; le système ne déduit donc pas une contre-performance de cette absence de données."
@@ -1304,6 +992,18 @@ function serializePerformanceSnapshot(
     roadmapCompletedItems: safeInteger(snapshot?.roadmapCompletedItems),
     roadmapRemainingItems: safeInteger(snapshot?.roadmapRemainingItems),
     roadmapRemainingPercent: snapshot?.roadmapRemainingPercent === undefined ? undefined : clampIndex(safeNumber(snapshot.roadmapRemainingPercent)),
+    operationalEvidence: snapshot?.operationalEvidence?.version === 1 ? {
+      version: 1 as const,
+      tasksEnabled: Boolean(snapshot.operationalEvidence.tasksEnabled),
+      roadmapsEnabled: Boolean(snapshot.operationalEvidence.roadmapsEnabled),
+      calculatedThrough: snapshot.operationalEvidence.calculatedThrough,
+      taskKpiRequired: safeInteger(snapshot.operationalEvidence.taskKpiRequired),
+      taskKpiSubmitted: safeInteger(snapshot.operationalEvidence.taskKpiSubmitted),
+      roadmapKpiRequired: safeInteger(snapshot.operationalEvidence.roadmapKpiRequired),
+      roadmapKpiValidated: safeInteger(snapshot.operationalEvidence.roadmapKpiValidated),
+      roadmapKpiPending: safeInteger(snapshot.operationalEvidence.roadmapKpiPending),
+      roadmapKpiDiscussion: safeInteger(snapshot.operationalEvidence.roadmapKpiDiscussion),
+    } : undefined,
     automaticDataSummary: getSafeArray(snapshot?.automaticDataSummary),
     dataSources: getSafeArray(snapshot?.dataSources),
     generatedAt: generatedAt.toISOString(),
@@ -1703,12 +1403,15 @@ async function refreshEvaluationListIdentities(
 async function buildPerformanceSnapshot(input: {
   tenant: TenantDocument;
   agentId: Types.ObjectId;
+  directionId: Types.ObjectId;
+  serviceId: Types.ObjectId | null;
   periodStartDate: Date;
   periodEndDate: Date;
   evaluationYear: number;
 }): Promise<EvaluationPerformanceSnapshot> {
-  const { tenant, agentId, periodStartDate, periodEndDate, evaluationYear } = input;
-  const calendar = (await getPublishedModuleSettings(tenant._id)).attendance;
+  const { tenant, agentId, directionId, serviceId, periodStartDate, periodEndDate, evaluationYear } = input;
+  const published = await getPublishedModuleSettings(tenant._id);
+  const calendar = published.attendance;
 
   const todayUtc = startOfUtcDayForEvaluation(new Date());
   const todayEndUtc = endOfUtcDayForEvaluation(todayUtc);
@@ -1733,65 +1436,26 @@ async function buildPerformanceSnapshot(input: {
     );
   }
 
-  let taskData = {
-    tasksTotal: 0,
-    tasksCompleted: 0,
-    tasksNotCompleted: 0,
-    tasksInProgress: 0,
-    tasksBlocked: 0,
-    tasksOverdue: 0,
-    taskCompletionRate: 0,
-    averageTaskProgress: 0,
+  const operationalEnd = new Date(Math.min(Date.now(), requestedEndInclusive.getTime()));
+  const { task, roadmap, evidence: operationalEvidence } = await loadEvaluationOperations(
+    tenant, agentId, { start: startOfUtcDayForEvaluation(periodStartDate), end: operationalEnd }, published.featureFlags, { directionId, serviceId },
+  );
+  const taskData = {
+    tasksTotal: task.total,
+    tasksCompleted: task.completed,
+    tasksNotCompleted: Math.max(0, task.total-task.completed),
+    tasksInProgress: task.inProgress,
+    tasksBlocked: task.blocked,
+    tasksOverdue: task.overdue,
+    taskCompletionRate: percentage(task.completed,task.total) ?? 0,
+    averageTaskProgress: clampIndex(safeNumber(task.averageProgress)),
   };
-
-  {
-    dataSources.push("Tâches");
-    const tasks = await (TaskModel as any).find({
-      tenantId: tenant._id,
-      $and: [
-        {
-          $or: [
-            { assignedToAgentId: agentId },
-            { assignedAgentId: agentId },
-            { agentId },
-            { ownerAgentId: agentId },
-            { responsibleAgentId: agentId },
-            { responsibleAgentIds: agentId },
-            { assignedAgentIds: agentId },
-            { assigneeAgentIds: agentId },
-            { "assignees.agentId": agentId },
-          ],
-        },
-        {
-          $or: [
-            { startDate: { $gte: periodStartDate, $lte: calculationEndDate } },
-            { dueDate: { $gte: periodStartDate, $lte: calculationEndDate } },
-            { completedAt: { $gte: periodStartDate, $lte: calculationEndDate } },
-            { createdAt: { $gte: periodStartDate, $lte: calculationEndDate } },
-            { updatedAt: { $gte: periodStartDate, $lte: calculationEndDate } },
-            { startDate: { $lte: calculationEndDate }, dueDate: { $gte: periodStartDate } },
-            { dueDate: { $exists: false }, createdAt: { $lte: calculationEndDate }, status: { $ne: "COMPLETED" } },
-          ],
-        },
-      ],
-    })
-      .lean()
-      .exec();
-
-    const completedTasks = tasks.filter((task: any) => isCompletedStatus(task.status));
-    const totalProgress = tasks.reduce((sum: number, task: any) => sum + safeNumber(getProgressValue(task), 0), 0);
-
-    taskData = {
-      tasksTotal: tasks.length,
-      tasksCompleted: completedTasks.length,
-      tasksNotCompleted: Math.max(0, tasks.length - completedTasks.length),
-      tasksInProgress: tasks.filter((task: any) => ["IN_PROGRESS", "ONGOING", "ACTIVE"].includes(normalizeStatus(task.status))).length,
-      tasksBlocked: tasks.filter((task: any) => isBlockedStatus(task.status)).length,
-      tasksOverdue: tasks.filter((task: any) => task.dueDate && !isCompletedStatus(task.status) && new Date(task.dueDate).getTime() < calculationEndDate.getTime()).length,
-      taskCompletionRate: computePercentFromParts(completedTasks.length, tasks.length),
-      averageTaskProgress: tasks.length ? clampIndex(Math.round(totalProgress / tasks.length)) : 0,
-    };
-  }
+  if (operationalEvidence.tasksEnabled) dataSources.push("Tâches : échéances ou réalisations de la période, hors annulations.");
+  else dataSources.push("Tâches : module désactivé, non pris en compte.");
+  if (operationalEvidence.roadmapsEnabled) dataSources.push("Feuilles de route approuvées ou clôturées : objectifs datés ou réalisés/documentés durant la période.");
+  else dataSources.push("Feuilles de route : module désactivé, non pris en compte.");
+  dataSources.push("KPI : comptage des preuves requises et des états de revue, sans importer le contenu des pièces.");
+  dataSources.push("Instantané des enregistrements disponibles : les modifications historiques non conservées ne sont pas reconstruites.");
 
   let approvedLeaveCoverageByDate = new Map<string, number>();
   let leaveData = {
@@ -2080,43 +1744,13 @@ async function buildPerformanceSnapshot(input: {
     };
   }
 
-  let roadmapProgress: number | undefined;
-  let roadmapStatus: string | undefined;
-  let roadmapTotalItems = 0;
-  let roadmapCompletedItems = 0;
-  let roadmapRemainingItems = 0;
-  let roadmapRemainingPercent: number | undefined;
-
-  {
-    dataSources.push("Feuilles de route");
-
-    const roadmap = await findEvaluationRoadmap({
-      tenant,
-      agentId,
-      periodStartDate,
-      periodEndDate,
-      evaluationYear,
-    });
-
-    const roadmapStats = readRoadmapStats(roadmap);
-
-    roadmapProgress = roadmapStats.roadmapProgress;
-    roadmapStatus = roadmapStats.roadmapStatus;
-    roadmapTotalItems = roadmapStats.roadmapTotalItems;
-    roadmapCompletedItems = roadmapStats.roadmapCompletedItems;
-    roadmapRemainingItems = roadmapStats.roadmapRemainingItems;
-    roadmapRemainingPercent = roadmapStats.roadmapRemainingPercent;
-
-    if (roadmapStats.roadmapReference || roadmapStats.roadmapTitle) {
-      dataSources.push(
-        `Feuille de route retenue : ${roadmapStats.roadmapReference ?? "sans référence"} · ${roadmapStats.roadmapTitle ?? "sans intitulé"}`
-      );
-    } else {
-      dataSources.push(
-        `Aucune feuille de route trouvée pour l'agent ${agentId.toString()} sur l'année ${evaluationYear}.`
-      );
-    }
-  }
+  const roadmapTotalItems = roadmap.total;
+  const roadmapCompletedItems = roadmap.completed;
+  const roadmapRemainingItems = Math.max(0, roadmapTotalItems-roadmapCompletedItems);
+  const roadmapProgress = percentage(roadmapCompletedItems,roadmapTotalItems);
+  const roadmapRemainingPercent = roadmapProgress===undefined?undefined:100-roadmapProgress;
+  const roadmapStatus = undefined; // Multiple approved/closed roadmaps may contribute.
+  const coverage = kpiCoverage(operationalEvidence);
 
   const automaticDataSummary = [
     ...(isFuturePeriodEnd
@@ -2124,6 +1758,7 @@ async function buildPerformanceSnapshot(input: {
       : []),
     `Tâches : ${taskData.tasksCompleted}/${taskData.tasksTotal} terminée(s), ${taskData.tasksNotCompleted} non terminée(s), taux de réalisation ${taskData.taskCompletionRate}%.`,
     `Feuille de route : ${roadmapCompletedItems}/${roadmapTotalItems} élément(s) réalisé(s), ${roadmapRemainingItems} restant(s), progression ${roadmapProgress ?? 0}%.`,
+    `KPI requis : ${coverage.submitted}/${coverage.required} documenté(s), ${coverage.missing} non renseigné(s). Objectifs : ${operationalEvidence.roadmapKpiValidated} validé(s), ${operationalEvidence.roadmapKpiPending} en revue, ${operationalEvidence.roadmapKpiDiscussion} à clarifier.`,
     `Congés : ${leaveData.leaveApprovedRequests} demande(s) approuvée(s), ${leaveData.leaveApprovedDays} jour(s) autorisé(s), ${leaveData.leavePendingDays} jour(s) encore en validation.`,
     `Solde annuel : ${leaveData.annualLeaveBalanceConfigured ? `${leaveData.annualLeaveAvailableDays} jour(s) disponible(s) sur ${evaluationYear}` : `non configuré pour ${evaluationYear}`}.`,
     `Pointage : ${attendanceData.absentDays} jour(s) d'absence non couverte sur ${attendanceData.workingDaysExpected} jour(s) ouvré(s) ; ${leaveData.leaveCoveredWorkdays} jour(s) de congé approuvé ont été neutralisés.`,
@@ -2143,6 +1778,7 @@ async function buildPerformanceSnapshot(input: {
     roadmapCompletedItems,
     roadmapRemainingItems,
     roadmapRemainingPercent,
+    operationalEvidence,
     automaticDataSummary,
     dataSources,
     generatedAt: new Date(),
@@ -2155,11 +1791,12 @@ function scoreFromPercent(percent: number): number {
 }
 
 function buildDefaultCriteria(snapshot: EvaluationPerformanceSnapshot): EvaluationCriterion[] {
-  const taskCompletionRate = snapshot.taskCompletionRate ?? (snapshot.tasksTotal ? Math.round((snapshot.tasksCompleted / snapshot.tasksTotal) * 100) : 0);
-  const roadmapPercent = snapshot.roadmapProgress ?? (snapshot.roadmapTotalItems ? computePercentFromParts(snapshot.roadmapCompletedItems, snapshot.roadmapTotalItems) : undefined);
-  const objectivePercent = roadmapPercent === undefined
-    ? (snapshot.tasksTotal ? taskCompletionRate : 60)
-    : Math.round(taskCompletionRate * 0.6 + roadmapPercent * 0.4);
+
+
+  const objective = objectiveSuggestion(snapshot.tasksTotal,snapshot.tasksCompleted,snapshot.roadmapTotalItems,snapshot.roadmapCompletedItems,snapshot.operationalEvidence);
+  // KPI coverage is weighted only once, in the objective/results criterion.
+  const objectivePercent = objectiveSuggestion(snapshot.tasksTotal,snapshot.tasksCompleted,snapshot.roadmapTotalItems,snapshot.roadmapCompletedItems).percent ?? 60;
+  const coverage = snapshot.operationalEvidence ? kpiCoverage(snapshot.operationalEvidence) : undefined;
 
   const attendanceBase = snapshot.workingDaysExpected
     ? Math.round((Math.max(0, snapshot.workingDaysExpected - snapshot.absentDays) / snapshot.workingDaysExpected) * 100)
@@ -2206,9 +1843,13 @@ function buildDefaultCriteria(snapshot: EvaluationPerformanceSnapshot): Evaluati
       label: "Réalisation des objectifs et résultats attendus",
       description: "Apprécie le niveau d’atteinte des objectifs, la contribution aux feuilles de route, l’exécution des tâches et la production de résultats mesurables. La note automatique combine principalement les tâches terminées/non terminées et la progression de la feuille de route.",
       weight: 25,
-      systemSuggestedScore: scoreFromPercent(objectivePercent),
-      scoreBasis: `Score automatique : tâches ${taskCompletionRate}% et feuille de route ${roadmapPercent ?? 0}%, soit ${objectivePercent}%.`,
-      automationDetails: [...taskDetails, ...roadmapDetails],
+      systemSuggestedScore: objective.percent===undefined?undefined:scoreFromPercent(objective.percent),
+      scoreBasis: objective.basis,
+      automationDetails: [...taskDetails, ...roadmapDetails, ...(coverage ? [
+        `KPI requis documentés : ${coverage.submitted}/${coverage.required} ; manquants : ${coverage.missing}.`,
+        `Objectifs : ${snapshot.operationalEvidence!.roadmapKpiValidated} KPI validé(s), ${snapshot.operationalEvidence!.roadmapKpiPending} en attente de revue, ${snapshot.operationalEvidence!.roadmapKpiDiscussion} à clarifier.`,
+        "La couverture des preuves renseigne la traçabilité ; elle ne garantit ni la qualité du travail ni l'atteinte d'une cible numérique.",
+      ] : [])],
       evidenceLinks: [],
     },
     {
@@ -2370,6 +2011,8 @@ async function refreshEvaluationAutomaticSnapshot(
   evaluation.performanceSnapshot = await buildPerformanceSnapshot({
     tenant,
     agentId: evaluation.agentId,
+    directionId: evaluation.directionId,
+    serviceId: evaluation.serviceId,
     periodStartDate: evaluation.periodStartDate,
     periodEndDate: evaluation.periodEndDate,
     evaluationYear: evaluation.evaluationYear,
@@ -2467,6 +2110,8 @@ export async function createEvaluation(
   const performanceSnapshot = await buildPerformanceSnapshot({
     tenant,
     agentId: agent._id,
+    directionId: identity.directionId,
+    serviceId: identity.serviceId,
     periodStartDate,
     periodEndDate,
     evaluationYear,
@@ -2538,8 +2183,11 @@ export async function getEvaluationById(
   const evaluation = await getEvaluationOrThrow(tenant, evaluationId);
   await refreshEvaluationAgentIdentity(tenant, evaluation);
   assertCanReadEvaluation(evaluation, actor);
-  await refreshEvaluationAutomaticSnapshot(tenant, evaluation);
-  await evaluation.save();
+  // Refresh only provisional sheets, never alter a validated snapshot on read.
+  if (evaluation.status !== "HR_VALIDATED" && evaluation.status !== "ARCHIVED") {
+    await refreshEvaluationAutomaticSnapshot(tenant, evaluation);
+    await evaluation.save();
+  }
   return serializeEvaluation(evaluation);
 }
 
@@ -2575,20 +2223,29 @@ export async function listEvaluations(
 
   await refreshEvaluationListIdentities(tenant, evaluations);
 
-  await Promise.all(
-    evaluations.map(async (evaluation) => {
-      await refreshEvaluationAutomaticSnapshot(tenant, evaluation);
+  // Listing uses stored snapshots rather than recalculating an entire page in
+  // parallel. A provisional detail view or the explicit refresh updates them.
+  const visible: EvaluationDocument[] = [];
+  for (const evaluation of evaluations) {
+    if (evaluation.isModified("directionId") || evaluation.isModified("serviceId")) {
       await evaluation.save();
-    }),
-  );
+    }
+    try {
+      assertCanReadEvaluation(evaluation, actor);
+      visible.push(evaluation);
+    } catch (error) {
+      if (!(error instanceof AppError) || error.code !== "EVALUATION_SCOPE_FORBIDDEN") throw error;
+    }
+  }
+  const scopedTotal = visible.length===evaluations.length ? total : await EvaluationModel.countDocuments(filter).exec();
 
   return {
-    items: evaluations.map(serializeEvaluation),
+    items: visible.map(serializeEvaluation),
     pagination: {
       page: query.page,
       limit: query.limit,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / query.limit)),
+      total: scopedTotal,
+      totalPages: Math.max(1, Math.ceil(scopedTotal / query.limit)),
     },
   };
 }
@@ -2710,7 +2367,11 @@ export async function updateEvaluation(
   assertCanReadEvaluation(evaluation, actor);
 
   const shouldRecomputePerformance =
-    input.periodStartDate !== undefined || input.periodEndDate !== undefined;
+    (input.periodStartDate !== undefined && +parseDate(input.periodStartDate) !== +evaluation.periodStartDate) ||
+    (input.periodEndDate !== undefined && +parseDate(input.periodEndDate) !== +evaluation.periodEndDate);
+  if (shouldRecomputePerformance && (evaluation.status === "HR_VALIDATED" || evaluation.status === "ARCHIVED")) {
+    throw new AppError("La période ne peut pas être recalculée après validation ou archivage.", 409, "EVALUATION_SNAPSHOT_LOCKED");
+  }
 
   if (input.title !== undefined) evaluation.title = input.title;
   if (input.periodStartDate !== undefined) {
@@ -2736,6 +2397,8 @@ export async function updateEvaluation(
     evaluation.performanceSnapshot = await buildPerformanceSnapshot({
       tenant,
       agentId: evaluation.agentId,
+      directionId: evaluation.directionId,
+      serviceId: evaluation.serviceId,
       periodStartDate: evaluation.periodStartDate,
       periodEndDate: evaluation.periodEndDate,
       evaluationYear: evaluation.evaluationYear,
@@ -2780,6 +2443,7 @@ export async function submitManagerReview(
   input: ReviewBlockInput,
 ): Promise<PublicEvaluation> {
   const evaluation = await getEvaluationOrThrow(tenant, evaluationId);
+  await refreshEvaluationAgentIdentity(tenant, evaluation);
   assertCanManagerReviewEvaluation(evaluation, actor);
 
   evaluation.managerReview = buildReviewBlock(input, actor);
@@ -2830,6 +2494,9 @@ export async function recomputeEvaluationIntelligence(
   await refreshEvaluationAgentIdentity(tenant, evaluation);
   assertCanReadEvaluation(evaluation, actor);
 
+  if (evaluation.status === "HR_VALIDATED" || evaluation.status === "ARCHIVED") {
+    throw new AppError("Une évaluation validée ou archivée conserve son instantané de performance.", 409, "EVALUATION_SNAPSHOT_LOCKED");
+  }
   await refreshEvaluationAutomaticSnapshot(tenant, evaluation);
 
   evaluation.lastUpdatedByUserId = actor.userId;

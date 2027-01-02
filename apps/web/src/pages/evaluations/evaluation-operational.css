@@ -1,0 +1,15 @@
+.evaluation-evidence-panel{display:grid;gap:10px;min-width:0;background:var(--tenant-surface,#fff);margin:12px 0 16px;padding:12px;border-radius:var(--ui-radius,6px 0 6px 0);border:1px solid var(--tenant-border,#dce5e9)}
+.evaluation-evidence-head,.evaluation-evidence-head>span{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-width:0}
+.evaluation-evidence-head>span{justify-content:flex-start;color:var(--tenant-link,#046242)}
+.evaluation-evidence-head small,.evaluation-evidence-note{color:var(--tenant-muted,#526774);font-size:.76rem;line-height:1.5}
+.evaluation-evidence-sources{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:8px}
+.evaluation-evidence-sources article{display:grid;align-content:start;min-width:0;gap:6px;padding:10px;background:color-mix(in srgb,var(--tenant-primary,#046242) 5%,var(--tenant-surface,#fff));border-radius:var(--ui-radius,6px 0 6px 0)}
+.evaluation-evidence-sources article>span,.evaluation-evidence-line,.evaluation-evidence-states span{display:flex;align-items:center;gap:6px;font-size:.78rem;line-height:1.4;flex-wrap:wrap}
+.evaluation-evidence-sources article svg,.evaluation-evidence-line svg,.evaluation-evidence-states svg{flex:none;color:var(--tenant-link,#046242)}
+.evaluation-evidence-sources article strong{font-size:1.35rem;font-variant-numeric:tabular-nums;line-height:1.15}
+.evaluation-evidence-sources article small{color:var(--tenant-muted,#526774);font-size:.72rem;line-height:1.4}
+.evaluation-evidence-sources progress{max-width:100%;width:100%;height:6px;accent-color:var(--tenant-primary,#046242)}
+.evaluation-evidence-states{display:flex;flex-wrap:wrap;gap:6px 14px}
+.evaluation-evidence-missing,.evaluation-evidence-missing svg{color:var(--tenant-danger,#aa392e)}
+.evaluation-evidence-note{margin:0;overflow-wrap:anywhere}
+@media(max-width:440px){.evaluation-evidence-panel{padding:9px}.evaluation-evidence-sources{grid-template-columns:repeat(2,minmax(0,1fr))}.evaluation-evidence-sources article:last-child{grid-column:1/-1}.evaluation-evidence-sources article>span{font-size:.75rem}}

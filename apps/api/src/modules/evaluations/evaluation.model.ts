@@ -90,6 +90,19 @@ const leaveBreakdownSchema = new Schema<EvaluationLeaveBreakdownItem>(
   { _id: false },
 );
 
+const operationalEvidenceSchema = new Schema({
+  version: { type: Number, required: true, enum: [1] },
+  tasksEnabled: { type: Boolean, required: true },
+  roadmapsEnabled: { type: Boolean, required: true },
+  calculatedThrough: { type: String, required: true },
+  taskKpiRequired: { type: Number, min: 0, required: true },
+  taskKpiSubmitted: { type: Number, min: 0, required: true },
+  roadmapKpiRequired: { type: Number, min: 0, required: true },
+  roadmapKpiValidated: { type: Number, min: 0, required: true },
+  roadmapKpiPending: { type: Number, min: 0, required: true },
+  roadmapKpiDiscussion: { type: Number, min: 0, required: true },
+}, { _id: false });
+
 const performanceSnapshotSchema = new Schema<EvaluationPerformanceSnapshot>(
   {
     periodStartDate: { type: Date, required: true },
@@ -148,6 +161,7 @@ const performanceSnapshotSchema = new Schema<EvaluationPerformanceSnapshot>(
     roadmapCompletedItems: { type: Number, required: true, default: 0, min: 0 },
     roadmapRemainingItems: { type: Number, required: true, default: 0, min: 0 },
     roadmapRemainingPercent: { type: Number, min: 0, max: 100 },
+    operationalEvidence: { type: operationalEvidenceSchema, default: undefined },
     automaticDataSummary: { type: [String], default: [] },
     dataSources: { type: [String], default: [] },
     generatedAt: { type: Date, required: true, default: Date.now },

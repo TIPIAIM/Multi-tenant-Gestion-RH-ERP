@@ -104,6 +104,19 @@ export type EvaluationAgentSnapshot = {
   employmentEndDate?: string;
 };
 
+export type EvaluationOperationalEvidence = {
+  version: 1;
+  tasksEnabled: boolean;
+  roadmapsEnabled: boolean;
+  calculatedThrough: string;
+  taskKpiRequired: number;
+  taskKpiSubmitted: number;
+  roadmapKpiRequired: number;
+  roadmapKpiValidated: number;
+  roadmapKpiPending: number;
+  roadmapKpiDiscussion: number;
+};
+
 export type EvaluationPerformanceSnapshot = {
   periodStartDate: string;
   periodEndDate: string;
@@ -161,6 +174,7 @@ export type EvaluationPerformanceSnapshot = {
   roadmapCompletedItems: number;
   roadmapRemainingItems: number;
   roadmapRemainingPercent?: number;
+  operationalEvidence?: EvaluationOperationalEvidence;
   automaticDataSummary: string[];
   dataSources: string[];
   generatedAt: string;

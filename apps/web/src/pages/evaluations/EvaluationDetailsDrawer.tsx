@@ -1,3 +1,4 @@
+import EvaluationOperationalEvidence from "./EvaluationOperationalEvidence";
 import DownloadControl from "../../components/DownloadControl";
 import type { jsPDF } from 'jspdf';
 import type { UserOptions, Table as AutoTableResult, autoTable as drawAutoTable } from 'jspdf-autotable';
@@ -3822,7 +3823,7 @@ async function downloadEvaluationPdf(
       (criterion) => [
         criterion.label,
         `${criterion.weight} %`,
-        `${criterion.finalScore ?? criterion.systemSuggestedScore ?? 0} / 5`,
+        (criterion.finalScore ?? criterion.systemSuggestedScore) === undefined ? "Non noté" : `${criterion.finalScore ?? criterion.systemSuggestedScore} / 5`,
         [
           criterion.description,
           criterion.scoreBasis,
@@ -5956,7 +5957,7 @@ function docxCriteriaTable(
             ),
             docxCell(
               docx,
-              `${criterion.finalScore ?? criterion.systemSuggestedScore ?? 0} / 5`,
+              (criterion.finalScore ?? criterion.systemSuggestedScore) === undefined ? "Non noté" : `${criterion.finalScore ?? criterion.systemSuggestedScore} / 5`,
               {
                 fill,
                 widthPercent: 10,
@@ -7530,8 +7531,8 @@ export default function EvaluationDetailsDrawer({
             )}
            
           </button>
-          {canHrValidate && onRecomputeIntelligence && (
-            <button data-ui-action="compact" aria-label="Réanalyser HRS" className="evaluation-secondary-button" type="button" disabled={isRecomputing} onClick={() => void onRecomputeIntelligence()}>
+          {canHrValidate && onRecomputeIntelligence && evaluation.status !== "HR_VALIDATED" && evaluation.status !== "ARCHIVED" && (
+            <button data-ui-action="compact" aria-label="Actualiser les performances et KPI" title="Actualiser les performances et KPI" className="evaluation-secondary-button" type="button" disabled={isRecomputing} onClick={() => void onRecomputeIntelligence()}>
               {isRecomputing ? <LoaderCircle size={17} className="is-spinning" /> : <Sparkles size={17} />}
            
             </button>
@@ -7644,12 +7645,14 @@ export default function EvaluationDetailsDrawer({
                 Les congés définitivement approuvés sont neutralisés dans le calcul de l’assiduité.
               </p>
 
+              <EvaluationOperationalEvidence snapshot={performanceSnapshot} locked={evaluation.status === "HR_VALIDATED" || evaluation.status === "ARCHIVED"} />
+
               <div className="snapshot-grid">
                 <span>Tâches terminées : {performanceSnapshot.tasksCompleted}/{performanceSnapshot.tasksTotal}</span>
                 <span>Tâches non terminées : {performanceSnapshot.tasksNotCompleted}</span>
-                <span>Taux réalisation tâches : {performanceSnapshot.taskCompletionRate}%</span>
+                <span>Taux réalisation tâches : {performanceSnapshot.tasksTotal ? performanceSnapshot.taskCompletionRate+"%" : "—"}</span>
                 <span>Progression moyenne tâches : {performanceSnapshot.averageTaskProgress}%</span>
-                <span>Feuille de route réalisée : {performanceSnapshot.roadmapProgress ?? 0}%</span>
+                <span>Feuille de route réalisée : {performanceSnapshot.roadmapTotalItems ? (performanceSnapshot.roadmapProgress ?? 0)+"%" : "—"}</span>
                 <span>Feuille de route : {performanceSnapshot.roadmapCompletedItems}/{performanceSnapshot.roadmapTotalItems} élément(s)</span>
                 <span>Reste feuille de route : {performanceSnapshot.roadmapRemainingItems}</span>
                 <span>Jours ouvrés évalués : {performanceSnapshot.workingDaysExpected}</span>
@@ -7729,7 +7732,7 @@ export default function EvaluationDetailsDrawer({
                 <article key={criterion.key} className="criterion-print">
                   <div>
                     <strong>{criterion.label}</strong>
-                    <span>Poids : {criterion.weight}% · Score final : {criterion.finalScore ?? criterion.systemSuggestedScore ?? 0}/5</span>
+                    <span>Poids : {criterion.weight}% · Score final : {(criterion.finalScore ?? criterion.systemSuggestedScore) === undefined ? "Non noté" : `${criterion.finalScore ?? criterion.systemSuggestedScore}/5`}</span>
                   </div>
                   <p>{criterion.description}</p>
                   {criterion.scoreBasis && <small className="criterion-score-basis">{criterion.scoreBasis}</small>}

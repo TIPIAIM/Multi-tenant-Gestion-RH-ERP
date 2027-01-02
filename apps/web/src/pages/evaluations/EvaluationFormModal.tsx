@@ -245,7 +245,7 @@ export default function EvaluationFormModal({
             <h4>Cadre de l’évaluation</h4>
             <p>
               Cette fiche est alimentée par les données RH disponibles :
-              tâches, pointages, congés, soldes annuels, feuilles de route,
+              tâches, KPI documentés, feuilles de route, pointages, congés, soldes annuels,
               assiduité et informations administratives de l’agent. La RH conserve la
               maîtrise de l’appréciation finale.
             </p>

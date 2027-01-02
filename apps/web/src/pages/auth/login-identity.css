@@ -231,12 +231,12 @@ html:has(.rh-sign-in) { scroll-padding-block: 12px; scrollbar-color: #39604f #09
   :root:root .rh-sign-in .auth-form-panel { padding: 27px; border-radius: 12px 0 12px 0; }
 }
 @media (max-width: 600px) {
-  :root:root .auth-page.rh-sign-in { --login-pad: 14px; --ui-field-font: 16px; --ui-form-gap: 14px; padding-top: max(10px, env(safe-area-inset-top)); gap: 14px; }
+  :root:root .auth-page.rh-sign-in { --login-pad: 14px; --ui-field-font: 16px; --ui-form-gap: 14px; padding-top: max(10px, env(safe-area-inset-top)); padding-bottom: max(var(--login-pad), env(safe-area-inset-bottom)); grid-template-rows: auto minmax(min-content, 1fr); gap: 14px; }
   .rh-sign-in .rh-signin-brand { font-size: 18px; }
   .rh-sign-in .rh-signin-brand img { width: 38px; height: 38px; }
   .rh-sign-in .rh-signin-home { padding: 7px; min-width: 42px; }
   .rh-sign-in .rh-signin-home span, .rh-sign-in .rh-signin-register { display: none; }
-  :root:root .rh-sign-in .auth-layout { place-self: start center; }
+  :root:root .rh-sign-in .auth-layout { place-self: center; }
   :root:root .rh-sign-in .auth-form-panel { padding: 21px 17px; }
   .rh-sign-in .form-heading { gap: 5px; margin-bottom: 16px; }
   :root:root .rh-sign-in .form-heading h1 { font-size: 30px; }

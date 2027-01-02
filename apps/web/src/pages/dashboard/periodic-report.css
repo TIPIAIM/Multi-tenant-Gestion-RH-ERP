@@ -28,8 +28,8 @@
 .report-method summary { color: var(--perf-ink); font-weight: 650; cursor: pointer; }
 .report-method p { margin: 5px 0 0; line-height: 1.55; }
 @media(max-width:650px) {
-  .dashboard-view-switch { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .dashboard-view-switch button { min-width: 0; font-size: .78rem; white-space: normal; padding-inline: 5px; }
+
+
   .report-period-switch button { font-size: .75rem; }
   .report-period-date { flex: 1 1 100%; justify-content: space-between; }
   .report-period-date label { flex: 1 1 120px; }

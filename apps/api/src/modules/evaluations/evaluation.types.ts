@@ -1,3 +1,4 @@
+import type { EvaluationOperationalEvidence } from "./evaluation-operational.policy.js";
 import type { HydratedDocument, Types } from "mongoose";
 
 export const evaluationStatuses = [
@@ -181,6 +182,7 @@ export interface EvaluationPerformanceSnapshot {
   roadmapCompletedItems: number;
   roadmapRemainingItems: number;
   roadmapRemainingPercent?: number;
+  operationalEvidence?: EvaluationOperationalEvidence;
   automaticDataSummary: string[];
   dataSources: string[];
   generatedAt: Date;
